@@ -1,4 +1,0 @@
-title: Appliances
-views:
-  - !include views/heat_pump.yaml
-  - !include views/ventilation.yaml

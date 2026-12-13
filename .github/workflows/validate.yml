@@ -3,14 +3,29 @@ name: Validate
 on:
   push:
   pull_request:
+  schedule:
+    - cron: "0 0 * * 1"
+  workflow_dispatch:
 
 jobs:
-  yamllint:
+  hacs:
+    name: HACS
+    runs-on: ubuntu-latest
+    steps:
+      - uses: hacs/action@main
+        with:
+          category: plugin
+
+  test:
+    name: Tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Test
+        run: npm test
       - uses: astral-sh/setup-uv@v6
       - name: YAML lint
         run: uvx yamllint --strict .
-      - name: Entity checker compiles
-        run: python3 -m py_compile tools/check_entities.py

@@ -1,0 +1,2564 @@
+{
+ "entities": {
+  "binary_sensor.airpack4_anti_freeze_system": {
+   "device_id": "dev_airpack",
+   "entity_id": "binary_sensor.airpack4_anti_freeze_system",
+   "platform": "thesslagreen",
+   "translation_key": "antifreeze"
+  },
+  "binary_sensor.airpack4_bypass_damper": {
+   "device_id": "dev_airpack",
+   "entity_id": "binary_sensor.airpack4_bypass_damper",
+   "platform": "thesslagreen",
+   "translation_key": "bypass_damper"
+  },
+  "binary_sensor.airpack4_constant_flow": {
+   "device_id": "dev_airpack",
+   "entity_id": "binary_sensor.airpack4_constant_flow",
+   "platform": "thesslagreen",
+   "translation_key": "constant_flow"
+  },
+  "binary_sensor.airpack4_error": {
+   "device_id": "dev_airpack",
+   "entity_id": "binary_sensor.airpack4_error",
+   "platform": "thesslagreen",
+   "translation_key": "error"
+  },
+  "binary_sensor.airpack4_fans": {
+   "device_id": "dev_airpack",
+   "entity_id": "binary_sensor.airpack4_fans",
+   "platform": "thesslagreen",
+   "translation_key": "fans"
+  },
+  "binary_sensor.airpack4_ground_heat_exchanger": {
+   "device_id": "dev_airpack",
+   "entity_id": "binary_sensor.airpack4_ground_heat_exchanger",
+   "platform": "thesslagreen",
+   "translation_key": "gwc"
+  },
+  "binary_sensor.airpack4_ground_heat_exchanger_regeneration": {
+   "device_id": "dev_airpack",
+   "entity_id": "binary_sensor.airpack4_ground_heat_exchanger_regeneration",
+   "platform": "thesslagreen",
+   "translation_key": "gwc_regeneration"
+  },
+  "binary_sensor.airpack4_heating_cable": {
+   "device_id": "dev_airpack",
+   "entity_id": "binary_sensor.airpack4_heating_cable",
+   "platform": "thesslagreen",
+   "translation_key": "heating_cable"
+  },
+  "binary_sensor.airpack4_hood_damper": {
+   "device_id": "dev_airpack",
+   "entity_id": "binary_sensor.airpack4_hood_damper",
+   "platform": "thesslagreen",
+   "translation_key": "hood"
+  },
+  "binary_sensor.airpack4_post_heater": {
+   "device_id": "dev_airpack",
+   "entity_id": "binary_sensor.airpack4_post_heater",
+   "platform": "thesslagreen",
+   "translation_key": "post_heater"
+  },
+  "binary_sensor.airpack4_power": {
+   "device_id": "dev_airpack",
+   "entity_id": "binary_sensor.airpack4_power",
+   "platform": "thesslagreen"
+  },
+  "binary_sensor.airpack4_warning": {
+   "device_id": "dev_airpack",
+   "entity_id": "binary_sensor.airpack4_warning",
+   "platform": "thesslagreen",
+   "translation_key": "warning"
+  },
+  "binary_sensor.airpack4_water_removal_procedure": {
+   "device_id": "dev_airpack",
+   "entity_id": "binary_sensor.airpack4_water_removal_procedure",
+   "platform": "thesslagreen",
+   "translation_key": "water_removal"
+  },
+  "binary_sensor.aquami_3_way_valve_sv1": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_3_way_valve_sv1",
+   "platform": "rotenso_aquami",
+   "translation_key": "three_way_valve"
+  },
+  "binary_sensor.aquami_anti_freeze": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_anti_freeze",
+   "platform": "rotenso_aquami",
+   "translation_key": "anti_freeze"
+  },
+  "binary_sensor.aquami_auxiliary_heat_source": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_auxiliary_heat_source",
+   "platform": "rotenso_aquami",
+   "translation_key": "auxiliary_heat_source"
+  },
+  "binary_sensor.aquami_backup_heater_1": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_backup_heater_1",
+   "platform": "rotenso_aquami",
+   "translation_key": "backup_heater_1"
+  },
+  "binary_sensor.aquami_backup_heater_2": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_backup_heater_2",
+   "platform": "rotenso_aquami",
+   "translation_key": "backup_heater_2"
+  },
+  "binary_sensor.aquami_compressor": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_compressor",
+   "platform": "rotenso_aquami",
+   "translation_key": "compressor"
+  },
+  "binary_sensor.aquami_cooling_enabled": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_cooling_enabled",
+   "platform": "rotenso_aquami",
+   "translation_key": "cooling_enabled"
+  },
+  "binary_sensor.aquami_defrost": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_defrost",
+   "platform": "rotenso_aquami",
+   "translation_key": "defrost"
+  },
+  "binary_sensor.aquami_disinfection": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_disinfection",
+   "platform": "rotenso_aquami",
+   "translation_key": "disinfection"
+  },
+  "binary_sensor.aquami_eco_mode": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_eco_mode",
+   "platform": "rotenso_aquami",
+   "translation_key": "eco"
+  },
+  "binary_sensor.aquami_external_pump": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_external_pump",
+   "platform": "rotenso_aquami",
+   "translation_key": "external_pump"
+  },
+  "binary_sensor.aquami_heating_enabled": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_heating_enabled",
+   "platform": "rotenso_aquami",
+   "translation_key": "heating_enabled"
+  },
+  "binary_sensor.aquami_holiday_away": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_holiday_away",
+   "platform": "rotenso_aquami",
+   "translation_key": "holiday_away"
+  },
+  "binary_sensor.aquami_holiday_home": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_holiday_home",
+   "platform": "rotenso_aquami",
+   "translation_key": "holiday_home"
+  },
+  "binary_sensor.aquami_hot_water": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_hot_water",
+   "platform": "rotenso_aquami",
+   "translation_key": "hot_water"
+  },
+  "binary_sensor.aquami_hot_water_enabled": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_hot_water_enabled",
+   "platform": "rotenso_aquami",
+   "translation_key": "water_heating_enabled"
+  },
+  "binary_sensor.aquami_hot_water_recirculation": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_hot_water_recirculation",
+   "platform": "rotenso_aquami",
+   "translation_key": "dhw_recirculation"
+  },
+  "binary_sensor.aquami_hot_water_return_pump": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_hot_water_return_pump",
+   "platform": "rotenso_aquami",
+   "translation_key": "return_pump"
+  },
+  "binary_sensor.aquami_internal_pump": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_internal_pump",
+   "platform": "rotenso_aquami",
+   "translation_key": "internal_pump"
+  },
+  "binary_sensor.aquami_mixing_pump": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_mixing_pump",
+   "platform": "rotenso_aquami",
+   "translation_key": "mixing_pump"
+  },
+  "binary_sensor.aquami_oil_return": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_oil_return",
+   "platform": "rotenso_aquami",
+   "translation_key": "oil_return"
+  },
+  "binary_sensor.aquami_power": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_power",
+   "platform": "rotenso_aquami"
+  },
+  "binary_sensor.aquami_problem": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_problem",
+   "platform": "rotenso_aquami"
+  },
+  "binary_sensor.aquami_room_thermostat_cooling_request": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_room_thermostat_cooling_request",
+   "platform": "rotenso_aquami",
+   "translation_key": "thermostat_cooling"
+  },
+  "binary_sensor.aquami_room_thermostat_heating_request": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_room_thermostat_heating_request",
+   "platform": "rotenso_aquami",
+   "translation_key": "thermostat_heating"
+  },
+  "binary_sensor.aquami_running": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_running",
+   "platform": "rotenso_aquami",
+   "translation_key": "running"
+  },
+  "binary_sensor.aquami_silent_mode": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_silent_mode",
+   "platform": "rotenso_aquami",
+   "translation_key": "silent_mode"
+  },
+  "binary_sensor.aquami_smart_grid_enabled": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_smart_grid_enabled",
+   "platform": "rotenso_aquami",
+   "translation_key": "smart_grid"
+  },
+  "binary_sensor.aquami_solar_pump": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_solar_pump",
+   "platform": "rotenso_aquami",
+   "translation_key": "solar_pump"
+  },
+  "binary_sensor.aquami_tank_anti_freeze": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_tank_anti_freeze",
+   "platform": "rotenso_aquami",
+   "translation_key": "tank_anti_freeze"
+  },
+  "binary_sensor.aquami_tank_heater": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_tank_heater",
+   "platform": "rotenso_aquami",
+   "translation_key": "tank_heater"
+  },
+  "binary_sensor.aquami_zone_1": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_zone_1",
+   "platform": "rotenso_aquami",
+   "translation_key": "zone1"
+  },
+  "binary_sensor.aquami_zone_1_climate_curve_active": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_zone_1_climate_curve_active",
+   "platform": "rotenso_aquami",
+   "translation_key": "zone1_curve_enabled"
+  },
+  "binary_sensor.aquami_zone_1_room_control": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_zone_1_room_control",
+   "platform": "rotenso_aquami",
+   "translation_key": "zone1_room_control"
+  },
+  "binary_sensor.aquami_zone_2": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_zone_2",
+   "platform": "rotenso_aquami",
+   "translation_key": "zone2"
+  },
+  "binary_sensor.aquami_zone_2_climate_curve_active": {
+   "device_id": "dev_aquami",
+   "entity_id": "binary_sensor.aquami_zone_2_climate_curve_active",
+   "platform": "rotenso_aquami",
+   "translation_key": "zone2_curve_enabled"
+  },
+  "binary_sensor.homevap_32_airflow_switch_alarm": {
+   "device_id": "dev_homevap",
+   "entity_id": "binary_sensor.homevap_32_airflow_switch_alarm",
+   "platform": "homevap",
+   "translation_key": "alarm_airflow_switch"
+  },
+  "binary_sensor.homevap_32_airflow_switch_input": {
+   "device_id": "dev_homevap",
+   "entity_id": "binary_sensor.homevap_32_airflow_switch_input",
+   "platform": "homevap",
+   "translation_key": "airflow_switch_input"
+  },
+  "binary_sensor.homevap_32_cool_input": {
+   "device_id": "dev_homevap",
+   "entity_id": "binary_sensor.homevap_32_cool_input",
+   "platform": "homevap",
+   "translation_key": "cool_input"
+  },
+  "binary_sensor.homevap_32_drain_blocked_alarm": {
+   "device_id": "dev_homevap",
+   "entity_id": "binary_sensor.homevap_32_drain_blocked_alarm",
+   "platform": "homevap",
+   "translation_key": "alarm_drain_blocked"
+  },
+  "binary_sensor.homevap_32_external_demand_enabled": {
+   "device_id": "dev_homevap",
+   "entity_id": "binary_sensor.homevap_32_external_demand_enabled",
+   "platform": "homevap",
+   "translation_key": "external_demand_enabled"
+  },
+  "binary_sensor.homevap_32_fan_input": {
+   "device_id": "dev_homevap",
+   "entity_id": "binary_sensor.homevap_32_fan_input",
+   "platform": "homevap",
+   "translation_key": "fan_input"
+  },
+  "binary_sensor.homevap_32_fan_option": {
+   "device_id": "dev_homevap",
+   "entity_id": "binary_sensor.homevap_32_fan_option",
+   "platform": "homevap",
+   "translation_key": "fan_option"
+  },
+  "binary_sensor.homevap_32_heater_alarm": {
+   "device_id": "dev_homevap",
+   "entity_id": "binary_sensor.homevap_32_heater_alarm",
+   "platform": "homevap",
+   "translation_key": "alarm_heater"
+  },
+  "binary_sensor.homevap_32_heater_option": {
+   "device_id": "dev_homevap",
+   "entity_id": "binary_sensor.homevap_32_heater_option",
+   "platform": "homevap",
+   "translation_key": "heater_option"
+  },
+  "binary_sensor.homevap_32_input_option": {
+   "device_id": "dev_homevap",
+   "entity_id": "binary_sensor.homevap_32_input_option",
+   "platform": "homevap",
+   "translation_key": "input_option"
+  },
+  "binary_sensor.homevap_32_main_enable": {
+   "device_id": "dev_homevap",
+   "entity_id": "binary_sensor.homevap_32_main_enable",
+   "platform": "homevap",
+   "translation_key": "enable_main"
+  },
+  "binary_sensor.homevap_32_main_enable_input": {
+   "device_id": "dev_homevap",
+   "entity_id": "binary_sensor.homevap_32_main_enable_input",
+   "platform": "homevap",
+   "translation_key": "enable_main_input"
+  },
+  "binary_sensor.homevap_32_no_air_alarm": {
+   "device_id": "dev_homevap",
+   "entity_id": "binary_sensor.homevap_32_no_air_alarm",
+   "platform": "homevap",
+   "translation_key": "alarm_no_air"
+  },
+  "binary_sensor.homevap_32_no_airflow_alarm": {
+   "device_id": "dev_homevap",
+   "entity_id": "binary_sensor.homevap_32_no_airflow_alarm",
+   "platform": "homevap",
+   "translation_key": "alarm_no_airflow"
+  },
+  "binary_sensor.homevap_32_no_cooling_alarm": {
+   "device_id": "dev_homevap",
+   "entity_id": "binary_sensor.homevap_32_no_cooling_alarm",
+   "platform": "homevap",
+   "translation_key": "alarm_no_cooling"
+  },
+  "binary_sensor.homevap_32_no_water_alarm": {
+   "device_id": "dev_homevap",
+   "entity_id": "binary_sensor.homevap_32_no_water_alarm",
+   "platform": "homevap",
+   "translation_key": "alarm_no_water"
+  },
+  "binary_sensor.homevap_32_oem_option": {
+   "device_id": "dev_homevap",
+   "entity_id": "binary_sensor.homevap_32_oem_option",
+   "platform": "homevap",
+   "translation_key": "oem_option"
+  },
+  "binary_sensor.homevap_32_outdoor_sensor_alarm": {
+   "device_id": "dev_homevap",
+   "entity_id": "binary_sensor.homevap_32_outdoor_sensor_alarm",
+   "platform": "homevap",
+   "translation_key": "alarm_outdoor_sensor"
+  },
+  "binary_sensor.homevap_32_power": {
+   "device_id": "dev_homevap",
+   "entity_id": "binary_sensor.homevap_32_power",
+   "platform": "homevap"
+  },
+  "binary_sensor.homevap_32_problem": {
+   "device_id": "dev_homevap",
+   "entity_id": "binary_sensor.homevap_32_problem",
+   "platform": "homevap"
+  },
+  "binary_sensor.homevap_32_return_sensor_alarm": {
+   "device_id": "dev_homevap",
+   "entity_id": "binary_sensor.homevap_32_return_sensor_alarm",
+   "platform": "homevap",
+   "translation_key": "alarm_return_sensor"
+  },
+  "binary_sensor.homevap_32_rh_heat_input": {
+   "device_id": "dev_homevap",
+   "entity_id": "binary_sensor.homevap_32_rh_heat_input",
+   "platform": "homevap",
+   "translation_key": "rh_heat_input"
+  },
+  "binary_sensor.homevap_32_service_alarm": {
+   "device_id": "dev_homevap",
+   "entity_id": "binary_sensor.homevap_32_service_alarm",
+   "platform": "homevap",
+   "translation_key": "alarm_service"
+  },
+  "binary_sensor.homevap_32_supply_sensor_alarm": {
+   "device_id": "dev_homevap",
+   "entity_id": "binary_sensor.homevap_32_supply_sensor_alarm",
+   "platform": "homevap",
+   "translation_key": "alarm_supply_sensor"
+  },
+  "binary_sensor.homevap_32_t2_sensor_alarm": {
+   "device_id": "dev_homevap",
+   "entity_id": "binary_sensor.homevap_32_t2_sensor_alarm",
+   "platform": "homevap",
+   "translation_key": "alarm_t2_sensor"
+  },
+  "binary_sensor.homevap_32_user_enable": {
+   "device_id": "dev_homevap",
+   "entity_id": "binary_sensor.homevap_32_user_enable",
+   "platform": "homevap",
+   "translation_key": "enable_user"
+  },
+  "binary_sensor.homevap_32_user_enable_input": {
+   "device_id": "dev_homevap",
+   "entity_id": "binary_sensor.homevap_32_user_enable_input",
+   "platform": "homevap",
+   "translation_key": "enable_user_input"
+  },
+  "binary_sensor.homevap_32_wireless_communication_alarm": {
+   "device_id": "dev_homevap",
+   "entity_id": "binary_sensor.homevap_32_wireless_communication_alarm",
+   "platform": "homevap",
+   "translation_key": "alarm_wireless"
+  },
+  "binary_sensor.particle_error": {
+   "device_id": "dev_particle",
+   "entity_id": "binary_sensor.particle_error",
+   "platform": "thesslagreen",
+   "translation_key": "error"
+  },
+  "binary_sensor.particle_external_enable_signal": {
+   "device_id": "dev_particle",
+   "entity_id": "binary_sensor.particle_external_enable_signal",
+   "platform": "thesslagreen",
+   "translation_key": "enable_signal"
+  },
+  "binary_sensor.particle_filtration_paused": {
+   "device_id": "dev_particle",
+   "entity_id": "binary_sensor.particle_filtration_paused",
+   "platform": "thesslagreen",
+   "translation_key": "filtration_paused"
+  },
+  "binary_sensor.particle_power": {
+   "device_id": "dev_particle",
+   "entity_id": "binary_sensor.particle_power",
+   "platform": "thesslagreen"
+  },
+  "binary_sensor.particle_warning": {
+   "device_id": "dev_particle",
+   "entity_id": "binary_sensor.particle_warning",
+   "platform": "thesslagreen",
+   "translation_key": "warning"
+  },
+  "sensor.airpack4_anti_freeze_stage": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_anti_freeze_stage",
+   "platform": "thesslagreen",
+   "translation_key": "antifreeze_stage"
+  },
+  "sensor.airpack4_bypass": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_bypass",
+   "platform": "thesslagreen",
+   "translation_key": "bypass"
+  },
+  "sensor.airpack4_comfort_mode": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_comfort_mode",
+   "platform": "thesslagreen",
+   "translation_key": "comfort"
+  },
+  "sensor.airpack4_comfort_temperature": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_comfort_temperature",
+   "platform": "thesslagreen",
+   "translation_key": "comfort_temperature"
+  },
+  "sensor.airpack4_cooler_control_voltage": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_cooler_control_voltage",
+   "platform": "thesslagreen",
+   "translation_key": "dac_cooler"
+  },
+  "sensor.airpack4_exhaust_airflow": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_exhaust_airflow",
+   "platform": "thesslagreen",
+   "translation_key": "exhaust_air_flow"
+  },
+  "sensor.airpack4_exhaust_airflow_constant_flow": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_exhaust_airflow_constant_flow",
+   "platform": "thesslagreen",
+   "translation_key": "exhaust_flowrate"
+  },
+  "sensor.airpack4_exhaust_fan_control_voltage": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_exhaust_fan_control_voltage",
+   "platform": "thesslagreen",
+   "translation_key": "dac_exhaust"
+  },
+  "sensor.airpack4_exhaust_filter_replacement_date": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_exhaust_filter_replacement_date",
+   "platform": "thesslagreen",
+   "translation_key": "exhaust_filter_date"
+  },
+  "sensor.airpack4_exhaust_filter_wear": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_exhaust_filter_wear",
+   "platform": "thesslagreen",
+   "translation_key": "exhaust_filter_wear"
+  },
+  "sensor.airpack4_exhaust_intensity": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_exhaust_intensity",
+   "platform": "thesslagreen",
+   "translation_key": "exhaust_percentage"
+  },
+  "sensor.airpack4_extract_temperature": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_extract_temperature",
+   "platform": "thesslagreen",
+   "translation_key": "exhaust_temperature"
+  },
+  "sensor.airpack4_filter_type": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_filter_type",
+   "platform": "thesslagreen",
+   "translation_key": "filter_type"
+  },
+  "sensor.airpack4_ground_heat_exchanger_mode": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_ground_heat_exchanger_mode",
+   "platform": "thesslagreen",
+   "translation_key": "gwc_mode"
+  },
+  "sensor.airpack4_ground_heat_exchanger_temperature": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_ground_heat_exchanger_temperature",
+   "platform": "thesslagreen",
+   "translation_key": "gwc_temperature"
+  },
+  "sensor.airpack4_heat_recovery_efficiency": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_heat_recovery_efficiency",
+   "platform": "thesslagreen",
+   "translation_key": "heat_recovery_efficiency"
+  },
+  "sensor.airpack4_heat_recovery_power": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_heat_recovery_power",
+   "platform": "thesslagreen",
+   "translation_key": "heat_recovery_power"
+  },
+  "sensor.airpack4_heater_control_voltage": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_heater_control_voltage",
+   "platform": "thesslagreen",
+   "translation_key": "dac_heater"
+  },
+  "sensor.airpack4_manual_mode_intensity": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_manual_mode_intensity",
+   "platform": "thesslagreen",
+   "translation_key": "airflow_rate_manual"
+  },
+  "sensor.airpack4_maximum_intensity": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_maximum_intensity",
+   "platform": "thesslagreen",
+   "translation_key": "max_percentage"
+  },
+  "sensor.airpack4_minimum_intensity": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_minimum_intensity",
+   "platform": "thesslagreen",
+   "translation_key": "min_percentage"
+  },
+  "sensor.airpack4_mode": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_mode",
+   "platform": "thesslagreen",
+   "translation_key": "mode"
+  },
+  "sensor.airpack4_outside_temperature": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_outside_temperature",
+   "platform": "thesslagreen",
+   "translation_key": "outside_temperature"
+  },
+  "sensor.airpack4_season": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_season",
+   "platform": "thesslagreen",
+   "translation_key": "season"
+  },
+  "sensor.airpack4_special_function": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_special_function",
+   "platform": "thesslagreen",
+   "translation_key": "special_mode"
+  },
+  "sensor.airpack4_supply_airflow": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_supply_airflow",
+   "platform": "thesslagreen",
+   "translation_key": "supply_air_flow"
+  },
+  "sensor.airpack4_supply_airflow_constant_flow": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_supply_airflow_constant_flow",
+   "platform": "thesslagreen",
+   "translation_key": "supply_flowrate"
+  },
+  "sensor.airpack4_supply_fan_control_voltage": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_supply_fan_control_voltage",
+   "platform": "thesslagreen",
+   "translation_key": "dac_supply"
+  },
+  "sensor.airpack4_supply_filter_replacement_date": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_supply_filter_replacement_date",
+   "platform": "thesslagreen",
+   "translation_key": "supply_filter_date"
+  },
+  "sensor.airpack4_supply_filter_wear": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_supply_filter_wear",
+   "platform": "thesslagreen",
+   "translation_key": "supply_filter_wear"
+  },
+  "sensor.airpack4_supply_intensity": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_supply_intensity",
+   "platform": "thesslagreen",
+   "translation_key": "supply_percentage"
+  },
+  "sensor.airpack4_supply_temperature": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_supply_temperature",
+   "platform": "thesslagreen",
+   "translation_key": "supply_temperature"
+  },
+  "sensor.airpack4_temperature_after_duct_heater": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_temperature_after_duct_heater",
+   "platform": "thesslagreen",
+   "translation_key": "duct_supply_temperature"
+  },
+  "sensor.airpack4_temperature_after_pre_heater": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_temperature_after_pre_heater",
+   "platform": "thesslagreen",
+   "translation_key": "fpx_temperature"
+  },
+  "sensor.airpack4_temporary_mode_intensity": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_temporary_mode_intensity",
+   "platform": "thesslagreen",
+   "translation_key": "airflow_rate_temporary"
+  },
+  "sensor.airpack4_unit_room_temperature": {
+   "device_id": "dev_airpack",
+   "entity_id": "sensor.airpack4_unit_room_temperature",
+   "platform": "thesslagreen",
+   "translation_key": "ambient_temperature"
+  },
+  "sensor.aquami_backup_heater_1_power": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_backup_heater_1_power",
+   "platform": "rotenso_aquami",
+   "translation_key": "backup_heater_1_power"
+  },
+  "sensor.aquami_backup_heater_2_power": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_backup_heater_2_power",
+   "platform": "rotenso_aquami",
+   "translation_key": "backup_heater_2_power"
+  },
+  "sensor.aquami_backup_heater_delay": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_backup_heater_delay",
+   "platform": "rotenso_aquami",
+   "translation_key": "backup_heater_delay"
+  },
+  "sensor.aquami_backup_heater_outdoor_temperature": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_backup_heater_outdoor_temperature",
+   "platform": "rotenso_aquami",
+   "translation_key": "backup_heater_outdoor_on"
+  },
+  "sensor.aquami_buffer_tank_lower_temperature": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_buffer_tank_lower_temperature",
+   "platform": "rotenso_aquami",
+   "translation_key": "buffer_tank_lower_temperature"
+  },
+  "sensor.aquami_buffer_tank_upper_temperature": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_buffer_tank_upper_temperature",
+   "platform": "rotenso_aquami",
+   "translation_key": "buffer_tank_upper_temperature"
+  },
+  "sensor.aquami_compressor_discharge_temperature": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_compressor_discharge_temperature",
+   "platform": "rotenso_aquami",
+   "translation_key": "discharge_temperature"
+  },
+  "sensor.aquami_compressor_frequency": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_compressor_frequency",
+   "platform": "rotenso_aquami",
+   "translation_key": "compressor_frequency"
+  },
+  "sensor.aquami_compressor_operating_time": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_compressor_operating_time",
+   "platform": "rotenso_aquami",
+   "translation_key": "compressor_hours"
+  },
+  "sensor.aquami_compressor_suction_temperature": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_compressor_suction_temperature",
+   "platform": "rotenso_aquami",
+   "translation_key": "suction_temperature"
+  },
+  "sensor.aquami_compressor_target_frequency": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_compressor_target_frequency",
+   "platform": "rotenso_aquami",
+   "translation_key": "target_frequency"
+  },
+  "sensor.aquami_condenser_temperature": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_condenser_temperature",
+   "platform": "rotenso_aquami",
+   "translation_key": "condenser_temperature"
+  },
+  "sensor.aquami_cop": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_cop",
+   "platform": "rotenso_aquami",
+   "translation_key": "cop"
+  },
+  "sensor.aquami_curve_9_outdoor_temperature_cold": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_curve_9_outdoor_temperature_cold",
+   "platform": "rotenso_aquami",
+   "translation_key": "curve9_cold_outdoor"
+  },
+  "sensor.aquami_curve_9_outdoor_temperature_warm": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_curve_9_outdoor_temperature_warm",
+   "platform": "rotenso_aquami",
+   "translation_key": "curve9_warm_outdoor"
+  },
+  "sensor.aquami_curve_9_water_temperature_cold": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_curve_9_water_temperature_cold",
+   "platform": "rotenso_aquami",
+   "translation_key": "curve9_cold_water"
+  },
+  "sensor.aquami_curve_9_water_temperature_warm": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_curve_9_water_temperature_warm",
+   "platform": "rotenso_aquami",
+   "translation_key": "curve9_warm_water"
+  },
+  "sensor.aquami_disinfection_temperature": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_disinfection_temperature",
+   "platform": "rotenso_aquami",
+   "translation_key": "disinfection_temperature"
+  },
+  "sensor.aquami_electricity_consumption": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_electricity_consumption",
+   "platform": "rotenso_aquami",
+   "translation_key": "energy_consumption"
+  },
+  "sensor.aquami_electricity_price_signal": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_electricity_price_signal",
+   "platform": "rotenso_aquami",
+   "translation_key": "electricity"
+  },
+  "sensor.aquami_expansion_valve_opening": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_expansion_valve_opening",
+   "platform": "rotenso_aquami",
+   "translation_key": "expansion_valve"
+  },
+  "sensor.aquami_fan_speed": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_fan_speed",
+   "platform": "rotenso_aquami",
+   "translation_key": "fan_speed"
+  },
+  "sensor.aquami_fast_hot_water": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_fast_hot_water",
+   "platform": "rotenso_aquami",
+   "translation_key": "fast_dhw"
+  },
+  "sensor.aquami_fault": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_fault",
+   "platform": "rotenso_aquami",
+   "translation_key": "fault"
+  },
+  "sensor.aquami_forced_backup_heater": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_forced_backup_heater",
+   "platform": "rotenso_aquami",
+   "translation_key": "forced_backup_heater"
+  },
+  "sensor.aquami_forced_tank_heater": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_forced_tank_heater",
+   "platform": "rotenso_aquami",
+   "translation_key": "forced_tank_heater"
+  },
+  "sensor.aquami_heat_output": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_heat_output",
+   "platform": "rotenso_aquami",
+   "translation_key": "heat_output"
+  },
+  "sensor.aquami_heat_produced": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_heat_produced",
+   "platform": "rotenso_aquami",
+   "translation_key": "heat_energy"
+  },
+  "sensor.aquami_heating_maximum_outdoor_temperature": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_heating_maximum_outdoor_temperature",
+   "platform": "rotenso_aquami",
+   "translation_key": "heating_outdoor_max"
+  },
+  "sensor.aquami_heating_minimum_outdoor_temperature": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_heating_minimum_outdoor_temperature",
+   "platform": "rotenso_aquami",
+   "translation_key": "heating_outdoor_min"
+  },
+  "sensor.aquami_hot_water_heat_pump_maximum_time": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_hot_water_heat_pump_maximum_time",
+   "platform": "rotenso_aquami",
+   "translation_key": "dhw_heat_pump_max_time"
+  },
+  "sensor.aquami_hot_water_restart_difference": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_hot_water_restart_difference",
+   "platform": "rotenso_aquami",
+   "translation_key": "dhw_restart_difference"
+  },
+  "sensor.aquami_hot_water_tank_set_point": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_hot_water_tank_set_point",
+   "platform": "rotenso_aquami",
+   "translation_key": "tank_setpoint"
+  },
+  "sensor.aquami_hot_water_tank_temperature": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_hot_water_tank_temperature",
+   "platform": "rotenso_aquami",
+   "translation_key": "tank_temperature"
+  },
+  "sensor.aquami_inverter_module_temperature": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_inverter_module_temperature",
+   "platform": "rotenso_aquami",
+   "translation_key": "module_temperature"
+  },
+  "sensor.aquami_lifetime_cop": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_lifetime_cop",
+   "platform": "rotenso_aquami",
+   "translation_key": "lifetime_cop"
+  },
+  "sensor.aquami_mode_setting": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_mode_setting",
+   "platform": "rotenso_aquami",
+   "translation_key": "mode_setting"
+  },
+  "sensor.aquami_operating_mode": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_operating_mode",
+   "platform": "rotenso_aquami",
+   "translation_key": "operating_mode"
+  },
+  "sensor.aquami_outdoor_temperature": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_outdoor_temperature",
+   "platform": "rotenso_aquami",
+   "translation_key": "outdoor_temperature"
+  },
+  "sensor.aquami_outdoor_unit_apparent_power": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_outdoor_unit_apparent_power",
+   "platform": "rotenso_aquami",
+   "translation_key": "outdoor_apparent_power"
+  },
+  "sensor.aquami_outdoor_unit_current": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_outdoor_unit_current",
+   "platform": "rotenso_aquami",
+   "translation_key": "outdoor_current"
+  },
+  "sensor.aquami_outdoor_unit_voltage": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_outdoor_unit_voltage",
+   "platform": "rotenso_aquami",
+   "translation_key": "outdoor_voltage"
+  },
+  "sensor.aquami_previous_fault_1": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_previous_fault_1",
+   "platform": "rotenso_aquami",
+   "translation_key": "fault_1"
+  },
+  "sensor.aquami_previous_fault_2": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_previous_fault_2",
+   "platform": "rotenso_aquami",
+   "translation_key": "fault_2"
+  },
+  "sensor.aquami_previous_fault_3": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_previous_fault_3",
+   "platform": "rotenso_aquami",
+   "translation_key": "fault_3"
+  },
+  "sensor.aquami_refrigerant_gas_temperature": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_refrigerant_gas_temperature",
+   "platform": "rotenso_aquami",
+   "translation_key": "refrigerant_gas_temperature"
+  },
+  "sensor.aquami_refrigerant_liquid_temperature": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_refrigerant_liquid_temperature",
+   "platform": "rotenso_aquami",
+   "translation_key": "refrigerant_liquid_temperature"
+  },
+  "sensor.aquami_room_set_point": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_room_set_point",
+   "platform": "rotenso_aquami",
+   "translation_key": "room_setpoint"
+  },
+  "sensor.aquami_room_temperature": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_room_temperature",
+   "platform": "rotenso_aquami",
+   "translation_key": "room_temperature"
+  },
+  "sensor.aquami_smart_grid_maximum_heating_time": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_smart_grid_maximum_heating_time",
+   "platform": "rotenso_aquami",
+   "translation_key": "sg_max_hours"
+  },
+  "sensor.aquami_tank_heater_delay": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_tank_heater_delay",
+   "platform": "rotenso_aquami",
+   "translation_key": "tank_heater_delay"
+  },
+  "sensor.aquami_tank_heater_outdoor_temperature": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_tank_heater_outdoor_temperature",
+   "platform": "rotenso_aquami",
+   "translation_key": "tank_heater_outdoor_on"
+  },
+  "sensor.aquami_tank_heater_power": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_tank_heater_power",
+   "platform": "rotenso_aquami",
+   "translation_key": "tank_heater_power"
+  },
+  "sensor.aquami_total_water_outlet_temperature": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_total_water_outlet_temperature",
+   "platform": "rotenso_aquami",
+   "translation_key": "total_water_outlet_temperature"
+  },
+  "sensor.aquami_water_flow": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_water_flow",
+   "platform": "rotenso_aquami",
+   "translation_key": "water_flow"
+  },
+  "sensor.aquami_water_inlet_temperature": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_water_inlet_temperature",
+   "platform": "rotenso_aquami",
+   "translation_key": "water_inlet_temperature"
+  },
+  "sensor.aquami_water_outlet_temperature": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_water_outlet_temperature",
+   "platform": "rotenso_aquami",
+   "translation_key": "water_outlet_temperature"
+  },
+  "sensor.aquami_zone_1_climate_curve": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_zone_1_climate_curve",
+   "platform": "rotenso_aquami",
+   "translation_key": "zone1_curve"
+  },
+  "sensor.aquami_zone_1_curve_water_target": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_zone_1_curve_water_target",
+   "platform": "rotenso_aquami",
+   "translation_key": "zone1_curve_target"
+  },
+  "sensor.aquami_zone_1_water_set_point": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_zone_1_water_set_point",
+   "platform": "rotenso_aquami",
+   "translation_key": "zone1_water_setpoint"
+  },
+  "sensor.aquami_zone_2_climate_curve": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_zone_2_climate_curve",
+   "platform": "rotenso_aquami",
+   "translation_key": "zone2_curve"
+  },
+  "sensor.aquami_zone_2_curve_water_target": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_zone_2_curve_water_target",
+   "platform": "rotenso_aquami",
+   "translation_key": "zone2_curve_target"
+  },
+  "sensor.aquami_zone_2_water_set_point": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_zone_2_water_set_point",
+   "platform": "rotenso_aquami",
+   "translation_key": "zone2_water_setpoint"
+  },
+  "sensor.aquami_zone_2_water_temperature": {
+   "device_id": "dev_aquami",
+   "entity_id": "sensor.aquami_zone_2_water_temperature",
+   "platform": "rotenso_aquami",
+   "translation_key": "zone2_water_temperature"
+  },
+  "sensor.homevap_32_direct_cooling_demand": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_direct_cooling_demand",
+   "platform": "homevap",
+   "translation_key": "direct_cooling_demand"
+  },
+  "sensor.homevap_32_duct_humidity": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_duct_humidity",
+   "platform": "homevap",
+   "translation_key": "duct_humidity"
+  },
+  "sensor.homevap_32_duct_humidity_alarm_limit": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_duct_humidity_alarm_limit",
+   "platform": "homevap",
+   "translation_key": "duct_humidity_alarm_limit"
+  },
+  "sensor.homevap_32_duct_humidity_setpoint": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_duct_humidity_setpoint",
+   "platform": "homevap",
+   "translation_key": "duct_humidity_setpoint"
+  },
+  "sensor.homevap_32_duct_temperature": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_duct_temperature",
+   "platform": "homevap",
+   "translation_key": "duct_temperature"
+  },
+  "sensor.homevap_32_duct_temperature_setpoint": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_duct_temperature_setpoint",
+   "platform": "homevap",
+   "translation_key": "duct_temperature_setpoint"
+  },
+  "sensor.homevap_32_external_demand": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_external_demand",
+   "platform": "homevap",
+   "translation_key": "external_demand"
+  },
+  "sensor.homevap_32_fan_output": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_fan_output",
+   "platform": "homevap",
+   "translation_key": "fan_output"
+  },
+  "sensor.homevap_32_heater_output": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_heater_output",
+   "platform": "homevap",
+   "translation_key": "heater_output"
+  },
+  "sensor.homevap_32_heating_demand": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_heating_demand",
+   "platform": "homevap",
+   "translation_key": "heating_demand"
+  },
+  "sensor.homevap_32_humidity_alarm_threshold": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_humidity_alarm_threshold",
+   "platform": "homevap",
+   "translation_key": "humidity_alarm_threshold"
+  },
+  "sensor.homevap_32_humidity_control_sensor": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_humidity_control_sensor",
+   "platform": "homevap",
+   "translation_key": "humidity_control_sensor"
+  },
+  "sensor.homevap_32_humidity_demand": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_humidity_demand",
+   "platform": "homevap",
+   "translation_key": "humidity_demand"
+  },
+  "sensor.homevap_32_indirect_cooling_demand": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_indirect_cooling_demand",
+   "platform": "homevap",
+   "translation_key": "indirect_cooling_demand"
+  },
+  "sensor.homevap_32_mode": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_mode",
+   "platform": "homevap",
+   "translation_key": "system_mode"
+  },
+  "sensor.homevap_32_oem_temperature_high": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_oem_temperature_high",
+   "platform": "homevap",
+   "translation_key": "oem_temperature_high"
+  },
+  "sensor.homevap_32_oem_temperature_low": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_oem_temperature_low",
+   "platform": "homevap",
+   "translation_key": "oem_temperature_low"
+  },
+  "sensor.homevap_32_oem_temperature_medium": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_oem_temperature_medium",
+   "platform": "homevap",
+   "translation_key": "oem_temperature_medium"
+  },
+  "sensor.homevap_32_room_humidity": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_room_humidity",
+   "platform": "homevap",
+   "translation_key": "room_humidity"
+  },
+  "sensor.homevap_32_room_humidity_setpoint": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_room_humidity_setpoint",
+   "platform": "homevap",
+   "translation_key": "room_humidity_setpoint"
+  },
+  "sensor.homevap_32_room_humidity_setpoint_maximum": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_room_humidity_setpoint_maximum",
+   "platform": "homevap",
+   "translation_key": "room_humidity_setpoint_max"
+  },
+  "sensor.homevap_32_room_humidity_setpoint_minimum": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_room_humidity_setpoint_minimum",
+   "platform": "homevap",
+   "translation_key": "room_humidity_setpoint_min"
+  },
+  "sensor.homevap_32_room_temperature": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_room_temperature",
+   "platform": "homevap",
+   "translation_key": "room_temperature"
+  },
+  "sensor.homevap_32_room_temperature_setpoint": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_room_temperature_setpoint",
+   "platform": "homevap",
+   "translation_key": "room_temperature_setpoint"
+  },
+  "sensor.homevap_32_room_temperature_setpoint_maximum": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_room_temperature_setpoint_maximum",
+   "platform": "homevap",
+   "translation_key": "room_temperature_setpoint_max"
+  },
+  "sensor.homevap_32_room_temperature_setpoint_minimum": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_room_temperature_setpoint_minimum",
+   "platform": "homevap",
+   "translation_key": "room_temperature_setpoint_min"
+  },
+  "sensor.homevap_32_service_interval": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_service_interval",
+   "platform": "homevap",
+   "translation_key": "service_interval"
+  },
+  "sensor.homevap_32_t2_cooling_setpoint": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_t2_cooling_setpoint",
+   "platform": "homevap",
+   "translation_key": "t2_cooling_setpoint"
+  },
+  "sensor.homevap_32_t2_temperature": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_t2_temperature",
+   "platform": "homevap",
+   "translation_key": "t2_temperature"
+  },
+  "sensor.homevap_32_t3_temperature": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_t3_temperature",
+   "platform": "homevap",
+   "translation_key": "t3_temperature"
+  },
+  "sensor.homevap_32_temperature_control_sensor": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_temperature_control_sensor",
+   "platform": "homevap",
+   "translation_key": "temperature_control_sensor"
+  },
+  "sensor.homevap_32_valve_1_cycles": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_valve_1_cycles",
+   "platform": "homevap",
+   "translation_key": "valve_1_cycles"
+  },
+  "sensor.homevap_32_valve_1_output": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_valve_1_output",
+   "platform": "homevap",
+   "translation_key": "valve_1_output"
+  },
+  "sensor.homevap_32_valve_2_cycles": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_valve_2_cycles",
+   "platform": "homevap",
+   "translation_key": "valve_2_cycles"
+  },
+  "sensor.homevap_32_valve_2_output": {
+   "device_id": "dev_homevap",
+   "entity_id": "sensor.homevap_32_valve_2_output",
+   "platform": "homevap",
+   "translation_key": "valve_2_output"
+  },
+  "sensor.particle_fan": {
+   "device_id": "dev_particle",
+   "entity_id": "sensor.particle_fan",
+   "platform": "thesslagreen",
+   "translation_key": "fan"
+  },
+  "sensor.particle_filter_message": {
+   "device_id": "dev_particle",
+   "entity_id": "sensor.particle_filter_message",
+   "platform": "thesslagreen",
+   "translation_key": "message"
+  },
+  "sensor.particle_hepa_filter_pressure_drop": {
+   "device_id": "dev_particle",
+   "entity_id": "sensor.particle_hepa_filter_pressure_drop",
+   "platform": "thesslagreen",
+   "translation_key": "hepa_pressure_drop"
+  },
+  "sensor.particle_hepa_filter_wear": {
+   "device_id": "dev_particle",
+   "entity_id": "sensor.particle_hepa_filter_wear",
+   "platform": "thesslagreen",
+   "translation_key": "hepa_wear"
+  },
+  "sensor.particle_indoor_pm10": {
+   "device_id": "dev_particle",
+   "entity_id": "sensor.particle_indoor_pm10",
+   "platform": "thesslagreen",
+   "translation_key": "pm_indoor_pm10"
+  },
+  "sensor.particle_indoor_pm2_5": {
+   "device_id": "dev_particle",
+   "entity_id": "sensor.particle_indoor_pm2_5",
+   "platform": "thesslagreen",
+   "translation_key": "pm_indoor_pm25"
+  },
+  "sensor.particle_manual_mode_fan": {
+   "device_id": "dev_particle",
+   "entity_id": "sensor.particle_manual_mode_fan",
+   "platform": "thesslagreen",
+   "translation_key": "fan_manual"
+  },
+  "sensor.particle_mode": {
+   "device_id": "dev_particle",
+   "entity_id": "sensor.particle_mode",
+   "platform": "thesslagreen",
+   "translation_key": "particle_mode"
+  },
+  "sensor.particle_outdoor_pm10": {
+   "device_id": "dev_particle",
+   "entity_id": "sensor.particle_outdoor_pm10",
+   "platform": "thesslagreen",
+   "translation_key": "pm_outdoor_pm10"
+  },
+  "sensor.particle_outdoor_pm2_5": {
+   "device_id": "dev_particle",
+   "entity_id": "sensor.particle_outdoor_pm2_5",
+   "platform": "thesslagreen",
+   "translation_key": "pm_outdoor_pm25"
+  },
+  "sensor.particle_pm10_set_point": {
+   "device_id": "dev_particle",
+   "entity_id": "sensor.particle_pm10_set_point",
+   "platform": "thesslagreen",
+   "translation_key": "pm_setpoint_pm10"
+  },
+  "sensor.particle_pm2_5_set_point": {
+   "device_id": "dev_particle",
+   "entity_id": "sensor.particle_pm2_5_set_point",
+   "platform": "thesslagreen",
+   "translation_key": "pm_setpoint_pm25"
+  },
+  "sensor.particle_pre_filter_pressure_drop": {
+   "device_id": "dev_particle",
+   "entity_id": "sensor.particle_pre_filter_pressure_drop",
+   "platform": "thesslagreen",
+   "translation_key": "prefilter_pressure_drop"
+  },
+  "sensor.particle_pre_filter_wear": {
+   "device_id": "dev_particle",
+   "entity_id": "sensor.particle_pre_filter_wear",
+   "platform": "thesslagreen",
+   "translation_key": "prefilter_wear"
+  },
+  "sensor.particle_set_point_type": {
+   "device_id": "dev_particle",
+   "entity_id": "sensor.particle_set_point_type",
+   "platform": "thesslagreen",
+   "translation_key": "regulation"
+  }
+ },
+ "states": {
+  "binary_sensor.airpack4_anti_freeze_system": {
+   "attributes": {},
+   "entity_id": "binary_sensor.airpack4_anti_freeze_system",
+   "state": "1"
+  },
+  "binary_sensor.airpack4_bypass_damper": {
+   "attributes": {},
+   "entity_id": "binary_sensor.airpack4_bypass_damper",
+   "state": "1"
+  },
+  "binary_sensor.airpack4_constant_flow": {
+   "attributes": {},
+   "entity_id": "binary_sensor.airpack4_constant_flow",
+   "state": "1"
+  },
+  "binary_sensor.airpack4_error": {
+   "attributes": {},
+   "entity_id": "binary_sensor.airpack4_error",
+   "state": "1"
+  },
+  "binary_sensor.airpack4_fans": {
+   "attributes": {},
+   "entity_id": "binary_sensor.airpack4_fans",
+   "state": "1"
+  },
+  "binary_sensor.airpack4_ground_heat_exchanger": {
+   "attributes": {},
+   "entity_id": "binary_sensor.airpack4_ground_heat_exchanger",
+   "state": "1"
+  },
+  "binary_sensor.airpack4_ground_heat_exchanger_regeneration": {
+   "attributes": {},
+   "entity_id": "binary_sensor.airpack4_ground_heat_exchanger_regeneration",
+   "state": "1"
+  },
+  "binary_sensor.airpack4_heating_cable": {
+   "attributes": {},
+   "entity_id": "binary_sensor.airpack4_heating_cable",
+   "state": "1"
+  },
+  "binary_sensor.airpack4_hood_damper": {
+   "attributes": {},
+   "entity_id": "binary_sensor.airpack4_hood_damper",
+   "state": "1"
+  },
+  "binary_sensor.airpack4_post_heater": {
+   "attributes": {},
+   "entity_id": "binary_sensor.airpack4_post_heater",
+   "state": "1"
+  },
+  "binary_sensor.airpack4_power": {
+   "attributes": {
+    "device_class": "power"
+   },
+   "entity_id": "binary_sensor.airpack4_power",
+   "state": "1"
+  },
+  "binary_sensor.airpack4_warning": {
+   "attributes": {},
+   "entity_id": "binary_sensor.airpack4_warning",
+   "state": "1"
+  },
+  "binary_sensor.airpack4_water_removal_procedure": {
+   "attributes": {},
+   "entity_id": "binary_sensor.airpack4_water_removal_procedure",
+   "state": "1"
+  },
+  "binary_sensor.aquami_3_way_valve_sv1": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_3_way_valve_sv1",
+   "state": "1"
+  },
+  "binary_sensor.aquami_anti_freeze": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_anti_freeze",
+   "state": "1"
+  },
+  "binary_sensor.aquami_auxiliary_heat_source": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_auxiliary_heat_source",
+   "state": "1"
+  },
+  "binary_sensor.aquami_backup_heater_1": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_backup_heater_1",
+   "state": "1"
+  },
+  "binary_sensor.aquami_backup_heater_2": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_backup_heater_2",
+   "state": "1"
+  },
+  "binary_sensor.aquami_compressor": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_compressor",
+   "state": "1"
+  },
+  "binary_sensor.aquami_cooling_enabled": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_cooling_enabled",
+   "state": "1"
+  },
+  "binary_sensor.aquami_defrost": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_defrost",
+   "state": "1"
+  },
+  "binary_sensor.aquami_disinfection": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_disinfection",
+   "state": "1"
+  },
+  "binary_sensor.aquami_eco_mode": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_eco_mode",
+   "state": "1"
+  },
+  "binary_sensor.aquami_external_pump": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_external_pump",
+   "state": "1"
+  },
+  "binary_sensor.aquami_heating_enabled": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_heating_enabled",
+   "state": "1"
+  },
+  "binary_sensor.aquami_holiday_away": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_holiday_away",
+   "state": "1"
+  },
+  "binary_sensor.aquami_holiday_home": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_holiday_home",
+   "state": "1"
+  },
+  "binary_sensor.aquami_hot_water": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_hot_water",
+   "state": "1"
+  },
+  "binary_sensor.aquami_hot_water_enabled": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_hot_water_enabled",
+   "state": "1"
+  },
+  "binary_sensor.aquami_hot_water_recirculation": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_hot_water_recirculation",
+   "state": "1"
+  },
+  "binary_sensor.aquami_hot_water_return_pump": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_hot_water_return_pump",
+   "state": "1"
+  },
+  "binary_sensor.aquami_internal_pump": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_internal_pump",
+   "state": "1"
+  },
+  "binary_sensor.aquami_mixing_pump": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_mixing_pump",
+   "state": "1"
+  },
+  "binary_sensor.aquami_oil_return": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_oil_return",
+   "state": "1"
+  },
+  "binary_sensor.aquami_power": {
+   "attributes": {
+    "device_class": "power"
+   },
+   "entity_id": "binary_sensor.aquami_power",
+   "state": "1"
+  },
+  "binary_sensor.aquami_problem": {
+   "attributes": {
+    "device_class": "problem"
+   },
+   "entity_id": "binary_sensor.aquami_problem",
+   "state": "1"
+  },
+  "binary_sensor.aquami_room_thermostat_cooling_request": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_room_thermostat_cooling_request",
+   "state": "1"
+  },
+  "binary_sensor.aquami_room_thermostat_heating_request": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_room_thermostat_heating_request",
+   "state": "1"
+  },
+  "binary_sensor.aquami_running": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_running",
+   "state": "1"
+  },
+  "binary_sensor.aquami_silent_mode": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_silent_mode",
+   "state": "1"
+  },
+  "binary_sensor.aquami_smart_grid_enabled": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_smart_grid_enabled",
+   "state": "1"
+  },
+  "binary_sensor.aquami_solar_pump": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_solar_pump",
+   "state": "1"
+  },
+  "binary_sensor.aquami_tank_anti_freeze": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_tank_anti_freeze",
+   "state": "1"
+  },
+  "binary_sensor.aquami_tank_heater": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_tank_heater",
+   "state": "1"
+  },
+  "binary_sensor.aquami_zone_1": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_zone_1",
+   "state": "1"
+  },
+  "binary_sensor.aquami_zone_1_climate_curve_active": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_zone_1_climate_curve_active",
+   "state": "1"
+  },
+  "binary_sensor.aquami_zone_1_room_control": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_zone_1_room_control",
+   "state": "1"
+  },
+  "binary_sensor.aquami_zone_2": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_zone_2",
+   "state": "1"
+  },
+  "binary_sensor.aquami_zone_2_climate_curve_active": {
+   "attributes": {},
+   "entity_id": "binary_sensor.aquami_zone_2_climate_curve_active",
+   "state": "1"
+  },
+  "binary_sensor.homevap_32_airflow_switch_alarm": {
+   "attributes": {},
+   "entity_id": "binary_sensor.homevap_32_airflow_switch_alarm",
+   "state": "1"
+  },
+  "binary_sensor.homevap_32_airflow_switch_input": {
+   "attributes": {},
+   "entity_id": "binary_sensor.homevap_32_airflow_switch_input",
+   "state": "1"
+  },
+  "binary_sensor.homevap_32_cool_input": {
+   "attributes": {},
+   "entity_id": "binary_sensor.homevap_32_cool_input",
+   "state": "1"
+  },
+  "binary_sensor.homevap_32_drain_blocked_alarm": {
+   "attributes": {},
+   "entity_id": "binary_sensor.homevap_32_drain_blocked_alarm",
+   "state": "1"
+  },
+  "binary_sensor.homevap_32_external_demand_enabled": {
+   "attributes": {},
+   "entity_id": "binary_sensor.homevap_32_external_demand_enabled",
+   "state": "1"
+  },
+  "binary_sensor.homevap_32_fan_input": {
+   "attributes": {},
+   "entity_id": "binary_sensor.homevap_32_fan_input",
+   "state": "1"
+  },
+  "binary_sensor.homevap_32_fan_option": {
+   "attributes": {},
+   "entity_id": "binary_sensor.homevap_32_fan_option",
+   "state": "1"
+  },
+  "binary_sensor.homevap_32_heater_alarm": {
+   "attributes": {},
+   "entity_id": "binary_sensor.homevap_32_heater_alarm",
+   "state": "1"
+  },
+  "binary_sensor.homevap_32_heater_option": {
+   "attributes": {},
+   "entity_id": "binary_sensor.homevap_32_heater_option",
+   "state": "1"
+  },
+  "binary_sensor.homevap_32_input_option": {
+   "attributes": {},
+   "entity_id": "binary_sensor.homevap_32_input_option",
+   "state": "1"
+  },
+  "binary_sensor.homevap_32_main_enable": {
+   "attributes": {},
+   "entity_id": "binary_sensor.homevap_32_main_enable",
+   "state": "1"
+  },
+  "binary_sensor.homevap_32_main_enable_input": {
+   "attributes": {},
+   "entity_id": "binary_sensor.homevap_32_main_enable_input",
+   "state": "1"
+  },
+  "binary_sensor.homevap_32_no_air_alarm": {
+   "attributes": {},
+   "entity_id": "binary_sensor.homevap_32_no_air_alarm",
+   "state": "1"
+  },
+  "binary_sensor.homevap_32_no_airflow_alarm": {
+   "attributes": {},
+   "entity_id": "binary_sensor.homevap_32_no_airflow_alarm",
+   "state": "1"
+  },
+  "binary_sensor.homevap_32_no_cooling_alarm": {
+   "attributes": {},
+   "entity_id": "binary_sensor.homevap_32_no_cooling_alarm",
+   "state": "1"
+  },
+  "binary_sensor.homevap_32_no_water_alarm": {
+   "attributes": {},
+   "entity_id": "binary_sensor.homevap_32_no_water_alarm",
+   "state": "1"
+  },
+  "binary_sensor.homevap_32_oem_option": {
+   "attributes": {},
+   "entity_id": "binary_sensor.homevap_32_oem_option",
+   "state": "1"
+  },
+  "binary_sensor.homevap_32_outdoor_sensor_alarm": {
+   "attributes": {},
+   "entity_id": "binary_sensor.homevap_32_outdoor_sensor_alarm",
+   "state": "1"
+  },
+  "binary_sensor.homevap_32_power": {
+   "attributes": {
+    "device_class": "power"
+   },
+   "entity_id": "binary_sensor.homevap_32_power",
+   "state": "1"
+  },
+  "binary_sensor.homevap_32_problem": {
+   "attributes": {
+    "device_class": "problem"
+   },
+   "entity_id": "binary_sensor.homevap_32_problem",
+   "state": "1"
+  },
+  "binary_sensor.homevap_32_return_sensor_alarm": {
+   "attributes": {},
+   "entity_id": "binary_sensor.homevap_32_return_sensor_alarm",
+   "state": "1"
+  },
+  "binary_sensor.homevap_32_rh_heat_input": {
+   "attributes": {},
+   "entity_id": "binary_sensor.homevap_32_rh_heat_input",
+   "state": "1"
+  },
+  "binary_sensor.homevap_32_service_alarm": {
+   "attributes": {},
+   "entity_id": "binary_sensor.homevap_32_service_alarm",
+   "state": "1"
+  },
+  "binary_sensor.homevap_32_supply_sensor_alarm": {
+   "attributes": {},
+   "entity_id": "binary_sensor.homevap_32_supply_sensor_alarm",
+   "state": "1"
+  },
+  "binary_sensor.homevap_32_t2_sensor_alarm": {
+   "attributes": {},
+   "entity_id": "binary_sensor.homevap_32_t2_sensor_alarm",
+   "state": "1"
+  },
+  "binary_sensor.homevap_32_user_enable": {
+   "attributes": {},
+   "entity_id": "binary_sensor.homevap_32_user_enable",
+   "state": "1"
+  },
+  "binary_sensor.homevap_32_user_enable_input": {
+   "attributes": {},
+   "entity_id": "binary_sensor.homevap_32_user_enable_input",
+   "state": "1"
+  },
+  "binary_sensor.homevap_32_wireless_communication_alarm": {
+   "attributes": {},
+   "entity_id": "binary_sensor.homevap_32_wireless_communication_alarm",
+   "state": "1"
+  },
+  "binary_sensor.particle_error": {
+   "attributes": {},
+   "entity_id": "binary_sensor.particle_error",
+   "state": "1"
+  },
+  "binary_sensor.particle_external_enable_signal": {
+   "attributes": {},
+   "entity_id": "binary_sensor.particle_external_enable_signal",
+   "state": "1"
+  },
+  "binary_sensor.particle_filtration_paused": {
+   "attributes": {},
+   "entity_id": "binary_sensor.particle_filtration_paused",
+   "state": "1"
+  },
+  "binary_sensor.particle_power": {
+   "attributes": {
+    "device_class": "power"
+   },
+   "entity_id": "binary_sensor.particle_power",
+   "state": "1"
+  },
+  "binary_sensor.particle_warning": {
+   "attributes": {},
+   "entity_id": "binary_sensor.particle_warning",
+   "state": "1"
+  },
+  "sensor.airpack4_anti_freeze_stage": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_anti_freeze_stage",
+   "state": "1"
+  },
+  "sensor.airpack4_bypass": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_bypass",
+   "state": "1"
+  },
+  "sensor.airpack4_comfort_mode": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_comfort_mode",
+   "state": "1"
+  },
+  "sensor.airpack4_comfort_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_comfort_temperature",
+   "state": "1"
+  },
+  "sensor.airpack4_cooler_control_voltage": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_cooler_control_voltage",
+   "state": "1"
+  },
+  "sensor.airpack4_exhaust_airflow": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_exhaust_airflow",
+   "state": "1"
+  },
+  "sensor.airpack4_exhaust_airflow_constant_flow": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_exhaust_airflow_constant_flow",
+   "state": "1"
+  },
+  "sensor.airpack4_exhaust_fan_control_voltage": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_exhaust_fan_control_voltage",
+   "state": "1"
+  },
+  "sensor.airpack4_exhaust_filter_replacement_date": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_exhaust_filter_replacement_date",
+   "state": "1"
+  },
+  "sensor.airpack4_exhaust_filter_wear": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_exhaust_filter_wear",
+   "state": "1"
+  },
+  "sensor.airpack4_exhaust_intensity": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_exhaust_intensity",
+   "state": "1"
+  },
+  "sensor.airpack4_extract_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_extract_temperature",
+   "state": "1"
+  },
+  "sensor.airpack4_filter_type": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_filter_type",
+   "state": "1"
+  },
+  "sensor.airpack4_ground_heat_exchanger_mode": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_ground_heat_exchanger_mode",
+   "state": "1"
+  },
+  "sensor.airpack4_ground_heat_exchanger_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_ground_heat_exchanger_temperature",
+   "state": "1"
+  },
+  "sensor.airpack4_heat_recovery_efficiency": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_heat_recovery_efficiency",
+   "state": "1"
+  },
+  "sensor.airpack4_heat_recovery_power": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_heat_recovery_power",
+   "state": "1"
+  },
+  "sensor.airpack4_heater_control_voltage": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_heater_control_voltage",
+   "state": "1"
+  },
+  "sensor.airpack4_manual_mode_intensity": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_manual_mode_intensity",
+   "state": "1"
+  },
+  "sensor.airpack4_maximum_intensity": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_maximum_intensity",
+   "state": "1"
+  },
+  "sensor.airpack4_minimum_intensity": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_minimum_intensity",
+   "state": "1"
+  },
+  "sensor.airpack4_mode": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_mode",
+   "state": "1"
+  },
+  "sensor.airpack4_outside_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_outside_temperature",
+   "state": "1"
+  },
+  "sensor.airpack4_season": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_season",
+   "state": "1"
+  },
+  "sensor.airpack4_special_function": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_special_function",
+   "state": "1"
+  },
+  "sensor.airpack4_supply_airflow": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_supply_airflow",
+   "state": "1"
+  },
+  "sensor.airpack4_supply_airflow_constant_flow": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_supply_airflow_constant_flow",
+   "state": "1"
+  },
+  "sensor.airpack4_supply_fan_control_voltage": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_supply_fan_control_voltage",
+   "state": "1"
+  },
+  "sensor.airpack4_supply_filter_replacement_date": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_supply_filter_replacement_date",
+   "state": "1"
+  },
+  "sensor.airpack4_supply_filter_wear": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_supply_filter_wear",
+   "state": "1"
+  },
+  "sensor.airpack4_supply_intensity": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_supply_intensity",
+   "state": "1"
+  },
+  "sensor.airpack4_supply_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_supply_temperature",
+   "state": "1"
+  },
+  "sensor.airpack4_temperature_after_duct_heater": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_temperature_after_duct_heater",
+   "state": "1"
+  },
+  "sensor.airpack4_temperature_after_pre_heater": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_temperature_after_pre_heater",
+   "state": "1"
+  },
+  "sensor.airpack4_temporary_mode_intensity": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_temporary_mode_intensity",
+   "state": "1"
+  },
+  "sensor.airpack4_unit_room_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.airpack4_unit_room_temperature",
+   "state": "1"
+  },
+  "sensor.aquami_backup_heater_1_power": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_backup_heater_1_power",
+   "state": "1"
+  },
+  "sensor.aquami_backup_heater_2_power": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_backup_heater_2_power",
+   "state": "1"
+  },
+  "sensor.aquami_backup_heater_delay": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_backup_heater_delay",
+   "state": "1"
+  },
+  "sensor.aquami_backup_heater_outdoor_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_backup_heater_outdoor_temperature",
+   "state": "1"
+  },
+  "sensor.aquami_buffer_tank_lower_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_buffer_tank_lower_temperature",
+   "state": "1"
+  },
+  "sensor.aquami_buffer_tank_upper_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_buffer_tank_upper_temperature",
+   "state": "1"
+  },
+  "sensor.aquami_compressor_discharge_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_compressor_discharge_temperature",
+   "state": "1"
+  },
+  "sensor.aquami_compressor_frequency": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_compressor_frequency",
+   "state": "1"
+  },
+  "sensor.aquami_compressor_operating_time": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_compressor_operating_time",
+   "state": "1"
+  },
+  "sensor.aquami_compressor_suction_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_compressor_suction_temperature",
+   "state": "1"
+  },
+  "sensor.aquami_compressor_target_frequency": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_compressor_target_frequency",
+   "state": "1"
+  },
+  "sensor.aquami_condenser_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_condenser_temperature",
+   "state": "1"
+  },
+  "sensor.aquami_cop": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_cop",
+   "state": "1"
+  },
+  "sensor.aquami_curve_9_outdoor_temperature_cold": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_curve_9_outdoor_temperature_cold",
+   "state": "1"
+  },
+  "sensor.aquami_curve_9_outdoor_temperature_warm": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_curve_9_outdoor_temperature_warm",
+   "state": "1"
+  },
+  "sensor.aquami_curve_9_water_temperature_cold": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_curve_9_water_temperature_cold",
+   "state": "1"
+  },
+  "sensor.aquami_curve_9_water_temperature_warm": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_curve_9_water_temperature_warm",
+   "state": "1"
+  },
+  "sensor.aquami_disinfection_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_disinfection_temperature",
+   "state": "1"
+  },
+  "sensor.aquami_electricity_consumption": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_electricity_consumption",
+   "state": "1"
+  },
+  "sensor.aquami_electricity_price_signal": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_electricity_price_signal",
+   "state": "1"
+  },
+  "sensor.aquami_expansion_valve_opening": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_expansion_valve_opening",
+   "state": "1"
+  },
+  "sensor.aquami_fan_speed": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_fan_speed",
+   "state": "1"
+  },
+  "sensor.aquami_fast_hot_water": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_fast_hot_water",
+   "state": "1"
+  },
+  "sensor.aquami_fault": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_fault",
+   "state": "1"
+  },
+  "sensor.aquami_forced_backup_heater": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_forced_backup_heater",
+   "state": "1"
+  },
+  "sensor.aquami_forced_tank_heater": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_forced_tank_heater",
+   "state": "1"
+  },
+  "sensor.aquami_heat_output": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_heat_output",
+   "state": "1"
+  },
+  "sensor.aquami_heat_produced": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_heat_produced",
+   "state": "1"
+  },
+  "sensor.aquami_heating_maximum_outdoor_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_heating_maximum_outdoor_temperature",
+   "state": "1"
+  },
+  "sensor.aquami_heating_minimum_outdoor_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_heating_minimum_outdoor_temperature",
+   "state": "1"
+  },
+  "sensor.aquami_hot_water_heat_pump_maximum_time": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_hot_water_heat_pump_maximum_time",
+   "state": "1"
+  },
+  "sensor.aquami_hot_water_restart_difference": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_hot_water_restart_difference",
+   "state": "1"
+  },
+  "sensor.aquami_hot_water_tank_set_point": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_hot_water_tank_set_point",
+   "state": "1"
+  },
+  "sensor.aquami_hot_water_tank_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_hot_water_tank_temperature",
+   "state": "1"
+  },
+  "sensor.aquami_inverter_module_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_inverter_module_temperature",
+   "state": "1"
+  },
+  "sensor.aquami_lifetime_cop": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_lifetime_cop",
+   "state": "1"
+  },
+  "sensor.aquami_mode_setting": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_mode_setting",
+   "state": "1"
+  },
+  "sensor.aquami_operating_mode": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_operating_mode",
+   "state": "1"
+  },
+  "sensor.aquami_outdoor_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_outdoor_temperature",
+   "state": "1"
+  },
+  "sensor.aquami_outdoor_unit_apparent_power": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_outdoor_unit_apparent_power",
+   "state": "1"
+  },
+  "sensor.aquami_outdoor_unit_current": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_outdoor_unit_current",
+   "state": "1"
+  },
+  "sensor.aquami_outdoor_unit_voltage": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_outdoor_unit_voltage",
+   "state": "1"
+  },
+  "sensor.aquami_previous_fault_1": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_previous_fault_1",
+   "state": "1"
+  },
+  "sensor.aquami_previous_fault_2": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_previous_fault_2",
+   "state": "1"
+  },
+  "sensor.aquami_previous_fault_3": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_previous_fault_3",
+   "state": "1"
+  },
+  "sensor.aquami_refrigerant_gas_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_refrigerant_gas_temperature",
+   "state": "1"
+  },
+  "sensor.aquami_refrigerant_liquid_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_refrigerant_liquid_temperature",
+   "state": "1"
+  },
+  "sensor.aquami_room_set_point": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_room_set_point",
+   "state": "1"
+  },
+  "sensor.aquami_room_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_room_temperature",
+   "state": "1"
+  },
+  "sensor.aquami_smart_grid_maximum_heating_time": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_smart_grid_maximum_heating_time",
+   "state": "1"
+  },
+  "sensor.aquami_tank_heater_delay": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_tank_heater_delay",
+   "state": "1"
+  },
+  "sensor.aquami_tank_heater_outdoor_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_tank_heater_outdoor_temperature",
+   "state": "1"
+  },
+  "sensor.aquami_tank_heater_power": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_tank_heater_power",
+   "state": "1"
+  },
+  "sensor.aquami_total_water_outlet_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_total_water_outlet_temperature",
+   "state": "1"
+  },
+  "sensor.aquami_water_flow": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_water_flow",
+   "state": "1"
+  },
+  "sensor.aquami_water_inlet_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_water_inlet_temperature",
+   "state": "1"
+  },
+  "sensor.aquami_water_outlet_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_water_outlet_temperature",
+   "state": "1"
+  },
+  "sensor.aquami_zone_1_climate_curve": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_zone_1_climate_curve",
+   "state": "1"
+  },
+  "sensor.aquami_zone_1_curve_water_target": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_zone_1_curve_water_target",
+   "state": "1"
+  },
+  "sensor.aquami_zone_1_water_set_point": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_zone_1_water_set_point",
+   "state": "1"
+  },
+  "sensor.aquami_zone_2_climate_curve": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_zone_2_climate_curve",
+   "state": "1"
+  },
+  "sensor.aquami_zone_2_curve_water_target": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_zone_2_curve_water_target",
+   "state": "1"
+  },
+  "sensor.aquami_zone_2_water_set_point": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_zone_2_water_set_point",
+   "state": "1"
+  },
+  "sensor.aquami_zone_2_water_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.aquami_zone_2_water_temperature",
+   "state": "1"
+  },
+  "sensor.homevap_32_direct_cooling_demand": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_direct_cooling_demand",
+   "state": "1"
+  },
+  "sensor.homevap_32_duct_humidity": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_duct_humidity",
+   "state": "1"
+  },
+  "sensor.homevap_32_duct_humidity_alarm_limit": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_duct_humidity_alarm_limit",
+   "state": "1"
+  },
+  "sensor.homevap_32_duct_humidity_setpoint": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_duct_humidity_setpoint",
+   "state": "1"
+  },
+  "sensor.homevap_32_duct_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_duct_temperature",
+   "state": "1"
+  },
+  "sensor.homevap_32_duct_temperature_setpoint": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_duct_temperature_setpoint",
+   "state": "1"
+  },
+  "sensor.homevap_32_external_demand": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_external_demand",
+   "state": "1"
+  },
+  "sensor.homevap_32_fan_output": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_fan_output",
+   "state": "1"
+  },
+  "sensor.homevap_32_heater_output": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_heater_output",
+   "state": "1"
+  },
+  "sensor.homevap_32_heating_demand": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_heating_demand",
+   "state": "1"
+  },
+  "sensor.homevap_32_humidity_alarm_threshold": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_humidity_alarm_threshold",
+   "state": "1"
+  },
+  "sensor.homevap_32_humidity_control_sensor": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_humidity_control_sensor",
+   "state": "1"
+  },
+  "sensor.homevap_32_humidity_demand": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_humidity_demand",
+   "state": "1"
+  },
+  "sensor.homevap_32_indirect_cooling_demand": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_indirect_cooling_demand",
+   "state": "1"
+  },
+  "sensor.homevap_32_mode": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_mode",
+   "state": "1"
+  },
+  "sensor.homevap_32_oem_temperature_high": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_oem_temperature_high",
+   "state": "1"
+  },
+  "sensor.homevap_32_oem_temperature_low": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_oem_temperature_low",
+   "state": "1"
+  },
+  "sensor.homevap_32_oem_temperature_medium": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_oem_temperature_medium",
+   "state": "1"
+  },
+  "sensor.homevap_32_room_humidity": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_room_humidity",
+   "state": "1"
+  },
+  "sensor.homevap_32_room_humidity_setpoint": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_room_humidity_setpoint",
+   "state": "1"
+  },
+  "sensor.homevap_32_room_humidity_setpoint_maximum": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_room_humidity_setpoint_maximum",
+   "state": "1"
+  },
+  "sensor.homevap_32_room_humidity_setpoint_minimum": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_room_humidity_setpoint_minimum",
+   "state": "1"
+  },
+  "sensor.homevap_32_room_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_room_temperature",
+   "state": "1"
+  },
+  "sensor.homevap_32_room_temperature_setpoint": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_room_temperature_setpoint",
+   "state": "1"
+  },
+  "sensor.homevap_32_room_temperature_setpoint_maximum": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_room_temperature_setpoint_maximum",
+   "state": "1"
+  },
+  "sensor.homevap_32_room_temperature_setpoint_minimum": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_room_temperature_setpoint_minimum",
+   "state": "1"
+  },
+  "sensor.homevap_32_service_interval": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_service_interval",
+   "state": "1"
+  },
+  "sensor.homevap_32_t2_cooling_setpoint": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_t2_cooling_setpoint",
+   "state": "1"
+  },
+  "sensor.homevap_32_t2_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_t2_temperature",
+   "state": "1"
+  },
+  "sensor.homevap_32_t3_temperature": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_t3_temperature",
+   "state": "1"
+  },
+  "sensor.homevap_32_temperature_control_sensor": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_temperature_control_sensor",
+   "state": "1"
+  },
+  "sensor.homevap_32_valve_1_cycles": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_valve_1_cycles",
+   "state": "1"
+  },
+  "sensor.homevap_32_valve_1_output": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_valve_1_output",
+   "state": "1"
+  },
+  "sensor.homevap_32_valve_2_cycles": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_valve_2_cycles",
+   "state": "1"
+  },
+  "sensor.homevap_32_valve_2_output": {
+   "attributes": {},
+   "entity_id": "sensor.homevap_32_valve_2_output",
+   "state": "1"
+  },
+  "sensor.particle_fan": {
+   "attributes": {},
+   "entity_id": "sensor.particle_fan",
+   "state": "1"
+  },
+  "sensor.particle_filter_message": {
+   "attributes": {},
+   "entity_id": "sensor.particle_filter_message",
+   "state": "1"
+  },
+  "sensor.particle_hepa_filter_pressure_drop": {
+   "attributes": {},
+   "entity_id": "sensor.particle_hepa_filter_pressure_drop",
+   "state": "1"
+  },
+  "sensor.particle_hepa_filter_wear": {
+   "attributes": {},
+   "entity_id": "sensor.particle_hepa_filter_wear",
+   "state": "1"
+  },
+  "sensor.particle_indoor_pm10": {
+   "attributes": {},
+   "entity_id": "sensor.particle_indoor_pm10",
+   "state": "1"
+  },
+  "sensor.particle_indoor_pm2_5": {
+   "attributes": {},
+   "entity_id": "sensor.particle_indoor_pm2_5",
+   "state": "1"
+  },
+  "sensor.particle_manual_mode_fan": {
+   "attributes": {},
+   "entity_id": "sensor.particle_manual_mode_fan",
+   "state": "1"
+  },
+  "sensor.particle_mode": {
+   "attributes": {},
+   "entity_id": "sensor.particle_mode",
+   "state": "1"
+  },
+  "sensor.particle_outdoor_pm10": {
+   "attributes": {},
+   "entity_id": "sensor.particle_outdoor_pm10",
+   "state": "1"
+  },
+  "sensor.particle_outdoor_pm2_5": {
+   "attributes": {},
+   "entity_id": "sensor.particle_outdoor_pm2_5",
+   "state": "1"
+  },
+  "sensor.particle_pm10_set_point": {
+   "attributes": {},
+   "entity_id": "sensor.particle_pm10_set_point",
+   "state": "1"
+  },
+  "sensor.particle_pm2_5_set_point": {
+   "attributes": {},
+   "entity_id": "sensor.particle_pm2_5_set_point",
+   "state": "1"
+  },
+  "sensor.particle_pre_filter_pressure_drop": {
+   "attributes": {},
+   "entity_id": "sensor.particle_pre_filter_pressure_drop",
+   "state": "1"
+  },
+  "sensor.particle_pre_filter_wear": {
+   "attributes": {},
+   "entity_id": "sensor.particle_pre_filter_wear",
+   "state": "1"
+  },
+  "sensor.particle_set_point_type": {
+   "attributes": {},
+   "entity_id": "sensor.particle_set_point_type",
+   "state": "1"
+  }
+ }
+}

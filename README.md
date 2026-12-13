@@ -1,21 +1,23 @@
-# Appliance dashboards for Home Assistant
+# Appliance Dashboards for Home Assistant
 
-A YAML-mode Home Assistant dashboard, **Appliances**, with two pages:
+A dashboard strategy that builds an **Appliances** dashboard with two pages:
 
 | Page | Devices | Integration |
 | --- | --- | --- |
 | Heat pump | Rotenso Aquami | [ha-rotenso-aquami](https://github.com/kpucynski/ha-rotenso-aquami) |
 | Ventilation | Thessla Green AirPack4 (heat recovery), HomEvap (humidifier) | [ha-thesslagreen](https://github.com/kpucynski/ha-thesslagreen), [ha-homevap](https://github.com/kpucynski/ha-homevap) |
 
-The pages use only built-in cards (sections view, heading, tile, gauge, glance, history graph, statistics graph), so
-nothing has to be installed from HACS. All three integrations are read only, and so are the pages: they show state,
-they do not control the devices.
+The strategy finds the entities through their integrations, not by entity ID, so renamed devices and entities keep
+working. Cards for entities a device does not have, or that are disabled or hidden, are left out; a page whose
+integration is missing says which one to install. Only built-in cards are used. The pages show state only: the
+integrations are read only.
 
 ## What each page shows
 
-- **Heat pump**: status and fault (shown only while active), heating zone 1 water temperatures and climate curve,
-  hot water tank, COP and compressor gauges, outdoor unit electrics, pumps and heaters, daily electricity and heat
-  for 30 days, 24-hour history of water temperatures, outdoor temperature and compressor.
+- **Heat pump**: status and fault (shown only while active), heating zone 1 (and zone 2 when configured) water
+  temperatures and climate curve, hot water tank, COP and compressor gauges, outdoor unit electrics, pumps and
+  heaters, daily electricity and heat for 30 days, 24-hour history of water temperatures, outdoor temperature and
+  compressor.
 - **Ventilation**: AirPack4 mode, season and special function, air temperatures, heat recovery efficiency and power,
   bypass, anti-freeze, airflow, filter wear and replacement dates; HomEvap mode, room and duct humidity against
   their setpoints, demand and outputs, alarms; 24-hour history of air temperatures, humidity and airflow. Error and
@@ -23,51 +25,60 @@ they do not control the devices.
 
 ## Installation
 
-1. Copy `dashboards/appliances/` into the Home Assistant configuration directory, so that
-   `<config>/dashboards/appliances/dashboard.yaml` exists.
-2. Add the dashboard to `configuration.yaml`:
+### HACS
 
-   ```yaml
-   lovelace:
-     dashboards:
-       dashboard-appliances:
-         mode: yaml
-         title: Appliances
-         icon: mdi:heat-pump
-         show_in_sidebar: true
-         filename: dashboards/appliances/dashboard.yaml
-   ```
+[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=kpucynski&repository=ha-appliance-dashboards&category=plugin)
 
-3. Restart Home Assistant once. After that, edits to the YAML files show up after a browser refresh.
+1. In HACS, open the menu in the top right and select **Custom repositories**.
+2. Add `https://github.com/kpucynski/ha-appliance-dashboards` with type **Dashboard**.
+3. Search for **Appliance Dashboards**, download it, and reload the browser.
 
-## Entity IDs
+HACS adds the dashboard resource itself. With dashboards in YAML mode, add it by hand:
 
-The entity IDs are the defaults Home Assistant derives from the device and entity names:
-
-| Device | Device name | Prefix |
-| --- | --- | --- |
-| Aquami | `Aquami` | `aquami_` |
-| AirPack4 | `AirPack4` | `airpack4_` |
-| HomEvap | `HomEvap <Modbus address>` (address 32 here) | `homevap_32_` |
-
-A renamed device or entity, another HomEvap address, or entities that the device did not create (the integrations
-skip sensors the unit does not have) leave tiles showing "Entity not found". Check the IDs against a running Home
-Assistant with a long-lived access token (profile, Security):
-
-```bash
-HA_TOKEN=... tools/check_entities.py http://homeassistant.local:8123
+```yaml
+lovelace:
+  resources:
+    - url: /hacsfiles/ha-appliance-dashboards/appliance-dashboards.js
+      type: module
 ```
 
-It lists every entity the dashboards use that is missing or unavailable. The pages use only entities the
-integrations enable by default.
+### Manual
+
+Copy `dist/appliance-dashboards.js` into `<config>/www/`, then add `/local/appliance-dashboards.js` as a JavaScript
+module under **Settings > Dashboards > Resources**.
+
+## Creating the dashboard
+
+1. **Settings > Dashboards > Add dashboard > New dashboard from scratch**, name it "Appliances".
+2. Open it, select the pencil, then the menu in the top right and **Raw configuration editor**.
+3. Replace everything with:
+
+   ```yaml
+   strategy:
+     type: custom:appliances
+   ```
+
+4. Save. The pages are rebuilt each time the dashboard opens, so new entities appear on their own.
+
+Options:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `title` | `Appliances` | Dashboard title |
+
+To change a page by hand, use **Take control** in the dashboard menu: it turns the generated pages into ordinary
+editable cards, which no longer follow the integrations.
 
 ## Development
 
+`dist/appliance-dashboards.js` is plain JavaScript, loaded as is; there is no build step.
+
 ```bash
-pipx run yamllint .
+npm test
 ```
 
-CI runs the same check on every push.
+`tests/fixtures/hass.json` holds the entities of the three integrations, generated from their translation files,
+plus a Particle+ on the same Thessla Green integration.
 
 ## License
 
