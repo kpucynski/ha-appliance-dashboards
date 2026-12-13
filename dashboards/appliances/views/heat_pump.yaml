@@ -1,0 +1,206 @@
+# Rotenso Aquami heat pump, integration ha-rotenso-aquami (device "Aquami", read only).
+title: Heat pump
+path: heat-pump
+icon: mdi:heat-pump
+type: sections
+max_columns: 4
+badges:
+  - type: entity
+    entity: sensor.aquami_operating_mode
+  - type: entity
+    entity: sensor.aquami_outdoor_temperature
+  - type: entity
+    entity: sensor.aquami_cop
+sections:
+  - type: grid
+    cards:
+      - type: heading
+        heading: Status
+        icon: mdi:information-outline
+      - type: tile
+        entity: binary_sensor.aquami_problem
+        visibility:
+          - condition: state
+            entity: binary_sensor.aquami_problem
+            state: "on"
+        grid_options:
+          columns: full
+      - type: tile
+        entity: sensor.aquami_fault
+        visibility:
+          - condition: state
+            entity: sensor.aquami_fault
+            state_not: none
+        grid_options:
+          columns: full
+      - type: tile
+        entity: binary_sensor.aquami_running
+      - type: tile
+        entity: binary_sensor.aquami_compressor
+      - type: tile
+        entity: sensor.aquami_operating_mode
+      - type: tile
+        entity: sensor.aquami_mode_setting
+      - type: tile
+        entity: binary_sensor.aquami_defrost
+      - type: tile
+        entity: binary_sensor.aquami_silent_mode
+      - type: tile
+        entity: binary_sensor.aquami_eco_mode
+      - type: tile
+        entity: binary_sensor.aquami_3_way_valve_sv1
+
+  - type: grid
+    cards:
+      - type: heading
+        heading: Heating zone 1
+        icon: mdi:radiator
+      - type: tile
+        entity: binary_sensor.aquami_zone_1
+      - type: tile
+        entity: binary_sensor.aquami_zone_1_climate_curve_active
+      - type: tile
+        entity: sensor.aquami_water_outlet_temperature
+      - type: tile
+        entity: sensor.aquami_water_inlet_temperature
+      - type: tile
+        entity: sensor.aquami_total_water_outlet_temperature
+      - type: tile
+        entity: sensor.aquami_zone_1_water_set_point
+      - type: tile
+        entity: sensor.aquami_zone_1_curve_water_target
+      - type: tile
+        entity: sensor.aquami_zone_1_climate_curve
+      - type: tile
+        entity: sensor.aquami_water_flow
+
+  - type: grid
+    cards:
+      - type: heading
+        heading: Hot water
+        icon: mdi:water-boiler
+      - type: tile
+        entity: binary_sensor.aquami_hot_water
+      - type: tile
+        entity: sensor.aquami_fast_hot_water
+      - type: tile
+        entity: sensor.aquami_hot_water_tank_temperature
+      - type: tile
+        entity: sensor.aquami_hot_water_tank_set_point
+      - type: tile
+        entity: binary_sensor.aquami_tank_heater
+      - type: tile
+        entity: binary_sensor.aquami_disinfection
+      - type: tile
+        entity: binary_sensor.aquami_hot_water_recirculation
+      - type: tile
+        entity: binary_sensor.aquami_hot_water_return_pump
+
+  - type: grid
+    cards:
+      - type: heading
+        heading: Performance
+        icon: mdi:speedometer
+      - type: gauge
+        entity: sensor.aquami_cop
+        name: COP
+        min: 0
+        max: 7
+        needle: true
+        severity:
+          red: 0
+          yellow: 2.5
+          green: 3.5
+      - type: gauge
+        entity: sensor.aquami_compressor_frequency
+        name: Compressor
+        min: 0
+        max: 120
+        needle: true
+      - type: tile
+        entity: sensor.aquami_heat_output
+      - type: tile
+        entity: sensor.aquami_outdoor_unit_apparent_power
+      - type: tile
+        entity: sensor.aquami_fan_speed
+      - type: tile
+        entity: sensor.aquami_compressor_discharge_temperature
+      - type: tile
+        entity: sensor.aquami_outdoor_unit_current
+      - type: tile
+        entity: sensor.aquami_outdoor_unit_voltage
+
+  - type: grid
+    cards:
+      - type: heading
+        heading: Pumps and heaters
+        icon: mdi:pump
+      - type: tile
+        entity: binary_sensor.aquami_internal_pump
+      - type: tile
+        entity: binary_sensor.aquami_external_pump
+      - type: tile
+        entity: binary_sensor.aquami_backup_heater_1
+      - type: tile
+        entity: binary_sensor.aquami_anti_freeze
+
+  - type: grid
+    cards:
+      - type: heading
+        heading: Energy
+        icon: mdi:lightning-bolt
+      - type: tile
+        entity: sensor.aquami_electricity_consumption
+      - type: tile
+        entity: sensor.aquami_heat_produced
+      - type: tile
+        entity: sensor.aquami_lifetime_cop
+      - type: tile
+        entity: sensor.aquami_compressor_operating_time
+      - type: statistics-graph
+        title: Daily energy (30 days)
+        chart_type: bar
+        period: day
+        days_to_show: 30
+        stat_types:
+          - change
+        entities:
+          - entity: sensor.aquami_electricity_consumption
+            name: Electricity
+          - entity: sensor.aquami_heat_produced
+            name: Heat
+        grid_options:
+          columns: full
+
+  - type: grid
+    column_span: 2
+    cards:
+      - type: heading
+        heading: History
+        icon: mdi:chart-line
+      - type: history-graph
+        title: Water temperatures (24 h)
+        hours_to_show: 24
+        entities:
+          - entity: sensor.aquami_water_outlet_temperature
+            name: Outlet
+          - entity: sensor.aquami_water_inlet_temperature
+            name: Inlet
+          - entity: sensor.aquami_zone_1_curve_water_target
+            name: Curve target
+          - entity: sensor.aquami_hot_water_tank_temperature
+            name: Hot water tank
+        grid_options:
+          columns: full
+      - type: history-graph
+        title: Outdoor and compressor (24 h)
+        hours_to_show: 24
+        entities:
+          - entity: sensor.aquami_outdoor_temperature
+            name: Outdoor
+          - entity: sensor.aquami_compressor_frequency
+            name: Compressor
+          - entity: binary_sensor.aquami_defrost
+            name: Defrost
+        grid_options:
+          columns: full
