@@ -2,7 +2,7 @@
 // Card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card),
 // built from the entities of their integrations.
 
-export const VERSION = "0.2.3";
+export const VERSION = "0.2.4";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -581,16 +581,16 @@ const VENTILATION_STYLE = `
   .blades { fill: var(--secondary-text-color); transform-box: view-box; }
   .spin { animation: spin var(--fan, 2s) linear infinite; }
   .bypass { fill: none; stroke-width: 3; stroke-dasharray: 6 5; }
-  .footer { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 0.9em; color: var(--secondary-text-color);
-    padding: 4px 4px 0; }
-  .footer span { cursor: pointer; }
+  .home { fill: var(--secondary-text-color); }
   .track { fill: var(--card-background-color, #fff); stroke: var(--secondary-text-color); stroke-width: 1; }
   .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 6px 16px;
     padding: 6px 4px 0; font-size: 0.9em; color: var(--secondary-text-color); }
   .bar { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; cursor: pointer; }
   .bar-track { height: 8px; border-radius: 4px; background: var(--secondary-background-color); overflow: hidden; }
   .bar-fill { height: 100%; border-radius: 4px; }
-  .drop-text { fill: #fff; font-size: 13px; font-weight: 600; }
+  .humidifier { fill: var(--card-background-color, #fff); stroke: #0ea5e9; stroke-width: 1.5; }
+  .humidifier.off { stroke: var(--disabled-text-color, #9e9e9e); }
+  .drop-text { fill: #fff; font-size: 11px; font-weight: 600; }
   @keyframes flow { to { stroke-dashoffset: -36; } }
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .dash, .spin { animation: none; } }
@@ -736,11 +736,6 @@ export class AppliancesVentilationCard extends ElementBase {
       entities.antifreeze && on("antifreeze") && `<span class="chip on"${ref("antifreeze")}>Anti-freeze</span>`,
     ].filter(Boolean);
 
-    const footer = [
-      entities.room_humidity_setpoint &&
-        `<span${ref("room_humidity_setpoint")}>Room RH target ${escapeHtml(text("room_humidity_setpoint"))}</span>`,
-    ].filter(Boolean);
-
     return `
       <ha-card>
         <div class="header">
@@ -787,6 +782,13 @@ export class AppliancesVentilationCard extends ElementBase {
           <text x="500" y="62" text-anchor="end" class="small">Extract air (rooms)</text>
           ${label("extract", 500, 80, "", "end")}
           ${label("room_humidity", 395, 80, "RH ", "end")}
+          ${
+            entities.room_humidity_setpoint
+              ? `<g${ref("room_humidity_setpoint")}><title>Room RH target</title>
+                  <path class="home" d="M401,80 v-6 h-2 l7,-6 l7,6 h-2 v6 z"/>
+                  <text x="416" y="80" class="small">${escapeHtml(text("room_humidity_setpoint"))}</text></g>`
+              : ""
+          }
           <text x="500" y="232" text-anchor="end" class="small">Supply air</text>
           ${label("supply", 500, 250, "", "end")}
           ${label("duct_humidity", 420, 250, "RH ", "end")}
@@ -796,16 +798,16 @@ export class AppliancesVentilationCard extends ElementBase {
             humidifier
               ? `<g${ref(entities.humidity_demand ? "humidity_demand" : "humidifier_mode")}>
                   <title>Humidifier ${escapeHtml(text("humidifier_mode"))}, demand ${escapeHtml(text("humidity_demand"))}</title>
-                  <path d="M407,172 C396,189 385,201 385,213 a22,22 0 0 0 44,0 C429,201 418,189 407,172 z"
-                    fill="${humidifierOn ? "#0ea5e9" : "var(--disabled-text-color, #9e9e9e)"}"
-                    stroke="var(--card-background-color, #fff)" stroke-width="2"/>
-                  ${entities.humidity_demand ? `<text x="407" y="216" text-anchor="middle" dominant-baseline="central" class="drop-text">${escapeHtml(text("humidity_demand"))}</text>` : ""}
+                  ${entities.humidity_demand ? `<text x="407" y="170" text-anchor="middle" class="small">demand</text>` : ""}
+                  <rect class="humidifier${humidifierOn ? "" : " off"}" x="379" y="177" width="56" height="56" rx="6"/>
+                  <path d="M407,182 C398,195 390,204 390,213 a17,17 0 0 0 34,0 C424,204 416,195 407,182 z"
+                    fill="${humidifierOn ? "#0ea5e9" : "var(--disabled-text-color, #9e9e9e)"}"/>
+                  ${entities.humidity_demand ? `<text x="407" y="207" dy="0.35em" text-anchor="middle" class="drop-text">${escapeHtml(text("humidity_demand"))}</text>` : ""}
                 </g>`
               : ""
           }
         </svg>
         ${filters ? `<div class="filters">${filters}</div>` : ""}
-        ${footer.length ? `<div class="footer">${footer.join("")}</div>` : ""}
       </ha-card>`;
   }
 }
