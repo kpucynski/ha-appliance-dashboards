@@ -2,7 +2,7 @@
 // Card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card, and an
 // optional Particle+, drawn by appliances-particle-card), built from the entities of their integrations.
 
-export const VERSION = "0.2.14";
+export const VERSION = "0.2.15";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -786,7 +786,55 @@ const fanSvg = (x, y, spinning, style = "") => `
 
 const ElementBase = typeof HTMLElement === "undefined" ? class {} : HTMLElement;
 
+export const AVERAGE_MS = 60000;
+
+// Time-weighted mean over the window ending at now; each value holds until the next sample.
+export function windowMean(samples, now, windowMs = AVERAGE_MS) {
+  let sum = 0;
+  let weight = 0;
+  samples.forEach(({ t, value }, i) => {
+    const start = Math.max(t, now - windowMs);
+    const end = samples[i + 1]?.t ?? now;
+    if (end > start && Number.isFinite(value)) {
+      sum += value * (end - start);
+      weight += end - start;
+    }
+  });
+  return weight > 0 ? sum / weight : samples.at(-1)?.value ?? NaN;
+}
+
 class DrawingCard extends ElementBase {
+  // Keys whose readings change every few seconds: shown as the mean of the last minute, refreshed once a minute,
+  // because every redraw restarts the animations.
+  get _averaged() {
+    return [];
+  }
+
+  connectedCallback() {
+    if (this._averaged.length && !this._timer) {
+      this._timer = setInterval(() => {
+        this._shown = null;
+        this._render();
+      }, AVERAGE_MS);
+    }
+  }
+
+  disconnectedCallback() {
+    clearInterval(this._timer);
+    this._timer = null;
+  }
+
+  _averagedState(key, state, now) {
+    const samples = ((this._samples ??= {})[key] ??= []);
+    const value = Number.parseFloat(state?.state);
+    const last = samples.at(-1);
+    if (!last || !Object.is(last.value, value)) samples.push({ t: now, value });
+    while (samples.length > 1 && samples[1].t <= now - AVERAGE_MS) samples.shift();
+    const shown = (this._shown ??= {});
+    if (!(key in shown)) shown[key] = windowMean(samples, now);
+    return state && Number.isFinite(shown[key]) ? { ...state, state: String(shown[key]) } : state;
+  }
+
   static getStubConfig() {
     return {};
   }
@@ -813,8 +861,12 @@ class DrawingCard extends ElementBase {
   _render() {
     if (!this._hass || !this._config) return;
     const entities = this._entities();
+    const now = Date.now();
     const states = Object.fromEntries(
-      Object.entries(entities).map(([key, id]) => [key, this._hass.states[id]]),
+      Object.entries(entities).map(([key, id]) => {
+        const state = this._hass.states[id];
+        return [key, this._averaged.includes(key) ? this._averagedState(key, state, now) : state];
+      }),
     );
     const signature = JSON.stringify(
       Object.values(states).map((s) => (s ? [s.entity_id, s.state] : null)),
@@ -863,6 +915,10 @@ class DrawingCard extends ElementBase {
 }
 
 export class AppliancesVentilationCard extends DrawingCard {
+  get _averaged() {
+    return ["co2", "voc"];
+  }
+
   _entities() {
     if (this._config.entities) return this._config.entities;
     return ventilationEntities(
@@ -945,8 +1001,8 @@ export class AppliancesVentilationCard extends DrawingCard {
     const roomAir =
       entities.co2 || entities.voc
         ? `<path class="house" d="M430,121 L474,103 L518,121 L518,158 L430,158 Z"/>
-          ${airQuality("co2", 138, "CO₂", "ppm", "Extract air CO₂ (Belimo)")}
-          ${airQuality("voc", 153, "VOC", "ppb", "Extract air VOC (Belimo)")}`
+          ${airQuality("co2", 138, "CO₂", "ppm", "Extract air CO₂ (Belimo), mean of the last minute:")}
+          ${airQuality("voc", 153, "VOC", "ppb", "Extract air VOC (Belimo), mean of the last minute:")}`
         : "";
     const showDashes = fansOn;
     // The room air box fills the space between the ducts, so the supply labels go below the supply duct and the

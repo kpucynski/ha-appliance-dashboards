@@ -10,6 +10,7 @@ import {
   pmColor,
   VENTILATION_CARD,
   airQualityColor,
+  windowMean,
   efficiencyColor,
   estimateExhaust,
   generateDashboard,
@@ -285,4 +286,17 @@ test("extract air quality colours", () => {
   assert.equal(airQualityColor(661, "voc"), "#f59e0b");
   assert.equal(airQualityColor(2201, "voc"), "#dc2626");
   assert.ok(airQualityColor(NaN, "co2").startsWith("var("));
+});
+
+test("CO2 and VOC show the mean of the last minute, refreshed once a minute", () => {
+  assert.equal(windowMean([{ t: 0, value: 600 }, { t: 30000, value: 900 }], 60000), 750);
+  assert.equal(windowMean([{ t: 0, value: 600 }, { t: 90000, value: 900 }], 105000), 675);
+  assert.equal(windowMean([{ t: 0, value: 600 }], 0), 600);
+  assert.ok(Number.isNaN(windowMean([], 0)));
+  const card = new AppliancesVentilationCard();
+  const reading = (state) => ({ entity_id: "sensor.co2", state, attributes: {} });
+  assert.equal(card._averagedState("co2", reading("600"), 0).state, "600");
+  assert.equal(card._averagedState("co2", reading("900"), 30000).state, "600");
+  card._shown = null;
+  assert.equal(card._averagedState("co2", reading("900"), 60000).state, "750");
 });

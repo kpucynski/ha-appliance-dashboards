@@ -40,7 +40,8 @@ Each page starts with a drawing of the appliance:
   (ppb) of the Belimo 22DCV-11 in that duct (see [Grenton sensors](#grenton-sensors)), each with a dot coloured
   Good, Fair, Poor or Very poor: green, lime, amber and red up to 800, 1000 and 1400 ppm CO₂ (the EN 13779 indoor air
   classes IDA 1-3 at 400 ppm outdoors) and up to 220, 660 and 2200 ppb VOC (the TVOC guide levels of the German
-  Environment Agency, UBA: 1, 3 and 10 mg/m³). Every value opens its entity on a tap.
+  Environment Agency, UBA: 1, 3 and 10 mg/m³). Both show the time-weighted mean of the last minute, refreshed once a
+  minute, because each redraw of the drawing restarts its animations. Every value opens its entity on a tap.
 
 ![Ventilation card](docs/ventilation-card.png)
 
