@@ -2,7 +2,7 @@
 // Card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card, and an
 // optional Particle+, drawn by appliances-particle-card), built from the entities of their integrations.
 
-export const VERSION = "0.2.11";
+export const VERSION = "0.2.12";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -134,7 +134,7 @@ export function heatPumpCardConfig(e, hass, override) {
   const zone2 = Boolean(e["binary_sensor.zone2"]);
   const generated = {
     type: `custom:${HYDRAULIC_CARD}`,
-    title: "Aquami",
+    title: APPLIANCES.aquami.name,
     hc_type: "underfloor",
     hc_count: zone2 ? 2 : 1,
     primary_pump: true,
@@ -339,7 +339,6 @@ export function heatPumpView(hass, options = {}) {
 export function ventilationView(hass, options = {}) {
   const a = findAppliance(hass, APPLIANCES.airpack);
   const h = findAppliance(hass, APPLIANCES.homevap);
-  const p = findAppliance(hass, APPLIANCES.particle);
   const sections = [];
   if (a) {
     sections.push(
@@ -349,7 +348,6 @@ export function ventilationView(hass, options = {}) {
           options.ventilationCard,
         ),
       ),
-      p && drawing(merge(particleCardConfig(p), options.particleCard)),
       section("Heat recovery unit", "mdi:air-filter", [
         activeOnly(a["binary_sensor.error"]),
         activeOnly(a["binary_sensor.warning"]),
@@ -447,9 +445,55 @@ export function ventilationView(hass, options = {}) {
   } else {
     sections.push(missing(APPLIANCES.homevap));
   }
-  if (p) {
-    const pm = particleCardConfig(p).entities;
-    sections.push(
+  sections.push(
+    section(
+      "History",
+      "mdi:chart-line",
+      [
+        history("Air temperatures (24 h)", [
+          [a?.["sensor.outside_temperature"], "Outside"],
+          [a?.["sensor.supply_temperature"], "Supply"],
+          [a?.["sensor.exhaust_temperature"], "Extract"],
+        ]),
+        history("Humidity (24 h)", [
+          [h?.["sensor.room_humidity"], "Room"],
+          [h?.["sensor.duct_humidity"], "Duct"],
+          [h?.["sensor.humidity_demand"], "Demand"],
+        ]),
+        history("Airflow (24 h)", [
+          [a?.["sensor.supply_air_flow"], "Supply"],
+          [a?.["sensor.exhaust_air_flow"], "Exhaust"],
+        ]),
+      ],
+      { column_span: 2 },
+    ),
+  );
+  return view(
+    "Mechanical Heat Recovery Ventilation",
+    "ventilation",
+    "mdi:hvac",
+    badges([
+      a?.["sensor.mode"],
+      a?.["sensor.heat_recovery_efficiency"],
+      h?.["sensor.room_humidity"],
+    ]),
+    sections,
+  );
+}
+
+// The Particle+ is optional, so without one there is no tab at all rather than an install hint.
+export function purifierView(hass, options = {}) {
+  const p = findAppliance(hass, APPLIANCES.particle);
+  if (!p) return null;
+  const card = particleCardConfig(p);
+  const pm = card.entities;
+  return view(
+    "Air Purification",
+    "air-purification",
+    "mdi:air-purifier",
+    badges([pm.pm_in, pm.pm_out, p["sensor.particle_mode"]]),
+    [
+      drawing(merge(card, options.particleCard)),
       section("Air purifier", "mdi:air-purifier", [
         activeOnly(p["binary_sensor.error"]),
         activeOnly(p["binary_sensor.warning"]),
@@ -479,46 +523,13 @@ export function ventilationView(hass, options = {}) {
         tile(p["sensor.hepa_pressure_drop"]),
         tile(p["sensor.message"], { grid_options: FULL }),
       ]),
-    );
-  }
-  sections.push(
-    section(
-      "History",
-      "mdi:chart-line",
-      [
-        history("Air temperatures (24 h)", [
-          [a?.["sensor.outside_temperature"], "Outside"],
-          [a?.["sensor.supply_temperature"], "Supply"],
-          [a?.["sensor.exhaust_temperature"], "Extract"],
-        ]),
-        history("Humidity (24 h)", [
-          [h?.["sensor.room_humidity"], "Room"],
-          [h?.["sensor.duct_humidity"], "Duct"],
-          [h?.["sensor.humidity_demand"], "Demand"],
-        ]),
-        history("Airflow (24 h)", [
-          [a?.["sensor.supply_air_flow"], "Supply"],
-          [a?.["sensor.exhaust_air_flow"], "Exhaust"],
-        ]),
-        p &&
-          history("Particulate matter (24 h)", [
-            [particleCardConfig(p).entities.pm_in, "In"],
-            [particleCardConfig(p).entities.pm_out, "Out"],
-          ]),
-      ],
-      { column_span: 2 },
-    ),
-  );
-  return view(
-    "Mechanical Heat Recovery Ventilation",
-    "ventilation",
-    "mdi:hvac",
-    badges([
-      a?.["sensor.mode"],
-      a?.["sensor.heat_recovery_efficiency"],
-      h?.["sensor.room_humidity"],
-    ]),
-    sections,
+      section(
+        "History",
+        "mdi:chart-line",
+        [history("Particulate matter (24 h)", [[pm.pm_in, "In"], [pm.pm_out, "Out"]])],
+        { column_span: 2 },
+      ),
+    ],
   );
 }
 
@@ -538,11 +549,9 @@ export async function generateDashboard(config, hass) {
     title: config.title ?? "Appliances",
     views: [
       heatPumpView(hass, { hydraulicCard, heatPumpCard: config.heat_pump_card }),
-      ventilationView(hass, {
-        ventilationCard: config.ventilation_card,
-        particleCard: config.particle_card,
-      }),
-    ],
+      ventilationView(hass, { ventilationCard: config.ventilation_card }),
+      purifierView(hass, { particleCard: config.particle_card }),
+    ].filter(Boolean),
   };
 }
 
@@ -864,7 +873,7 @@ export class AppliancesVentilationCard extends DrawingCard {
     return `
       <ha-card>
         <div class="header">
-          <span class="title">${escapeHtml(this._config.title ?? "Mechanical Heat Recovery Ventilation")}</span>
+          <span class="title">${escapeHtml(this._config.title ?? APPLIANCES.airpack.name)}</span>
           ${chips.join("")}
         </div>
         <svg viewBox="0 0 520 ${height}" role="img" aria-label="Heat recovery unit air flows">
@@ -999,7 +1008,7 @@ export class AppliancesParticleCard extends DrawingCard {
     return `
       <ha-card>
         <div class="header">
-          <span class="title">${escapeHtml(this._config.title ?? "Air purifier")}</span>
+          <span class="title">${escapeHtml(this._config.title ?? APPLIANCES.particle.name)}</span>
           ${chips.join("")}
         </div>
         <svg viewBox="0 0 520 250" role="img" aria-label="Air purifier air flows">

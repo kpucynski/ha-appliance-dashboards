@@ -43,13 +43,13 @@ const entityIds = (node, found = new Set()) => {
 
 const cards = (view) => view.sections.flatMap((section) => section.cards);
 
-test("both pages use only existing entities", async () => {
+test("all pages use only existing entities", async () => {
   const hass = fixture();
   const dashboard = await generateDashboard({}, hass);
   assert.equal(dashboard.title, "Appliances");
   assert.deepEqual(
     dashboard.views.map((view) => view.path),
-    ["heat-pump", "ventilation"],
+    ["heat-pump", "ventilation", "air-purification"],
   );
   const used = entityIds(dashboard);
   assert.ok(used.size > 80, `only ${used.size} entities used`);
@@ -66,14 +66,13 @@ test("no empty cards or sections", async () => {
   }
 });
 
-test("the AirPack4 and the Particle+ get their own drawings", async () => {
+test("the AirPack4 and the Particle+ get their own tabs and drawings", async () => {
   const hass = fixture();
-  const [, ventilation] = (await generateDashboard({}, hass)).views;
-  const devices = new Set(
-    [...entityIds(ventilation)].map((id) => hass.entities[id].device_id),
-  );
-  assert.deepEqual([...devices].sort(), ["dev_airpack", "dev_homevap", "dev_particle"]);
-  const purifier = ventilation.sections[1].cards[0];
+  const [, ventilation, purification] = (await generateDashboard({}, hass)).views;
+  const devicesOf = (view) => [...new Set([...entityIds(view)].map((id) => hass.entities[id].device_id))].sort();
+  assert.deepEqual(devicesOf(ventilation), ["dev_airpack", "dev_homevap"]);
+  assert.deepEqual(devicesOf(purification), ["dev_particle"]);
+  const purifier = purification.sections[0].cards[0];
   assert.equal(purifier.type, `custom:${PARTICLE_CARD}`);
   assert.equal(purifier.pm, "PM2.5");
   assert.equal(purifier.entities.pm_in, "sensor.particle_outdoor_pm2_5");
@@ -86,26 +85,27 @@ test("the AirPack4 and the Particle+ get their own drawings", async () => {
 test("a PM10 Particle+ shows PM10", async () => {
   const hass = fixture();
   for (const id of Object.keys(hass.entities)) if (id.includes("pm2_5")) delete hass.entities[id];
-  const [, ventilation] = (await generateDashboard({}, hass)).views;
-  const purifier = ventilation.sections[1].cards[0];
+  const [, , purification] = (await generateDashboard({}, hass)).views;
+  const purifier = purification.sections[0].cards[0];
   assert.equal(purifier.pm, "PM10");
   assert.equal(purifier.entities.pm_setpoint, "sensor.particle_pm10_set_point");
 });
 
-test("without a Particle+ the page has no purifier", async () => {
+test("without a Particle+ there is no purification tab", async () => {
   const hass = fixture();
   for (const [id, entry] of Object.entries(hass.entities)) {
     if (entry.device_id === "dev_particle") delete hass.entities[id];
   }
-  const [, ventilation] = (await generateDashboard({}, hass)).views;
-  assert.ok(!JSON.stringify(ventilation).includes(PARTICLE_CARD));
-  assert.ok(!cards(ventilation).some((card) => card.type === "markdown"));
+  const dashboard = await generateDashboard({}, hass);
+  assert.deepEqual(dashboard.views.map((view) => view.path), ["heat-pump", "ventilation"]);
+  assert.ok(!JSON.stringify(dashboard).includes(PARTICLE_CARD));
+  assert.ok(!cards(dashboard.views[1]).some((card) => card.type === "markdown"));
 });
 
 test("the purifier card renders values and PM colours", async () => {
   const hass = fixture();
-  const [, ventilation] = (await generateDashboard({}, hass)).views;
-  const { entities, pm } = ventilation.sections[1].cards[0];
+  const [, , purification] = (await generateDashboard({}, hass)).views;
+  const { entities, pm } = purification.sections[0].cards[0];
   const values = {
     pm_in: ["18", "µg/m³"], pm_out: ["6", "µg/m³"], pm_setpoint: ["10", "µg/m³"], prefilter: ["69", "%"],
     hepa: ["92", "%"], fan: ["40", "%"], power: ["on"], paused: ["off"], mode: ["Automatic"], warning: ["off"],

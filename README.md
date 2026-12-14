@@ -1,11 +1,12 @@
 # Appliance Dashboards for Home Assistant
 
-A dashboard strategy that builds an **Appliances** dashboard with two pages, each led by a drawing of the appliance:
+A dashboard strategy that builds an **Appliances** dashboard with up to three pages, each led by a drawing of the appliance:
 
 | Page | Devices | Integration |
 | --- | --- | --- |
 | Heat pump | Rotenso Aquami | [ha-rotenso-aquami](https://github.com/kpucynski/ha-rotenso-aquami) |
-| Mechanical Heat Recovery Ventilation | Thessla Green AirPack4 (heat recovery), HomEvap (humidifier), Thessla Green Particle+ (air purifier, optional) | [ha-thesslagreen](https://github.com/kpucynski/ha-thesslagreen), [ha-homevap](https://github.com/kpucynski/ha-homevap) |
+| Mechanical Heat Recovery Ventilation | Thessla Green AirPack4 (heat recovery), HomEvap (humidifier) | [ha-thesslagreen](https://github.com/kpucynski/ha-thesslagreen), [ha-homevap](https://github.com/kpucynski/ha-homevap) |
+| Air Purification (only when a Particle+ is found) | Thessla Green Particle+ (air purifier) | [ha-thesslagreen](https://github.com/kpucynski/ha-thesslagreen) |
 
 The strategy finds the entities through their integrations, not by entity ID, so renamed devices and entities keep
 working. Cards for entities a device does not have, or that are disabled or hidden, are left out; a page whose
@@ -21,7 +22,7 @@ Each page starts with a drawing of the appliance:
   the page says so). The strategy maps the Aquami entities for it: outlet and return water, flow, heat output,
   compressor, fan, defrost, the 3-way valve, backup heater, hot water tank and target, internal and floor pumps,
   energy counters and the fault.
-- **Ventilation**: `custom:appliances-ventilation-card` (titled "Mechanical Heat Recovery Ventilation"), part of this plugin. The outdoor
+- **Ventilation**: `custom:appliances-ventilation-card` (titled with the device name, "Thessla Green AirPack4"), part of this plugin. The outdoor
   and extract air cross in the heat exchanger, each duct coloured by its temperature (blue at -10 °C to red at 30 °C);
   the unit's remote sensor ("environment") shows the temperature of the room where the unit stands, above the unit;
   fans turn with the intensity, which shows above each fan's airflow (m³/h), the bypass duct runs from the outdoor air along the bottom of the unit, under the
@@ -35,7 +36,7 @@ Each page starts with a drawing of the appliance:
 
 ![Ventilation card](docs/ventilation-card.png)
 
-- **Air purifier** (on the ventilation page, when a Particle+ is found): `custom:appliances-particle-card`. The
+- **Air purifier** (on its own Air Purification page, when a Particle+ is found): `custom:appliances-particle-card`, titled "Thessla Green Particle+". The
   supply duct runs from In (outdoor PM) to Out (indoor PM); part of the air loops through the F7 pre-filter and the
   HEPA filter, each with its wear, and back through the fan, which turns with its drive. PM is green up to the WHO
   24-hour guideline (15 µg/m³ PM2.5, 45 µg/m³ PM10), amber up to twice that, red above. The PM2.5 or PM10 sensors are
@@ -51,9 +52,10 @@ Each page starts with a drawing of the appliance:
   compressor.
 - **Ventilation**: AirPack4 mode, season and special function, air temperatures, heat recovery efficiency and power,
   bypass, anti-freeze, airflow, filter wear and replacement dates; HomEvap mode, room and duct humidity against
-  their setpoints, demand and outputs, alarms; Particle+ state, mode, fan, PM in and out, set point, filter wear and
-  pressure drops; 24-hour history of air temperatures, humidity, airflow and PM. Error and warning tiles appear only
-  while active.
+  their setpoints, demand and outputs, alarms; 24-hour history of air temperatures, humidity and airflow. Error and
+  warning tiles appear only while active.
+- **Air Purification**: Particle+ state, mode, fan, PM in and out, set point, filter wear and pressure drops, 24-hour
+  PM history. Error and warning tiles appear only while active.
 
 ## Installation
 
