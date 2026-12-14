@@ -2,7 +2,7 @@
 // Card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card, and an
 // optional Particle+, drawn by appliances-particle-card), built from the entities of their integrations.
 
-export const VERSION = "0.2.12";
+export const VERSION = "0.2.13";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -818,7 +818,8 @@ export class AppliancesVentilationCard extends DrawingCard {
     };
     const supplyStyle = `--speed:${flowSeconds("supply_intensity")}s;--fan:${flowSeconds("supply_intensity") / 2}s`;
     const exhaustStyle = `--speed:${flowSeconds("exhaust_intensity")}s;--fan:${flowSeconds("exhaust_intensity") / 2}s`;
-    const fan = (x, style) => fanSvg(x, 205, fansOn, style);
+    // The AirPack's fans pull air into the unit: supply on the outdoor intake, exhaust on the extract duct.
+    const fan = (x, style) => fanSvg(x, 95, fansOn, style);
     const filter = (key, x) =>
       entities[key]
         ? `<g${ref(key)}><title>${escapeHtml(text(key))}</title>
@@ -912,8 +913,8 @@ export class AppliancesVentilationCard extends DrawingCard {
           </g>
           ${filter("supply_filter", 160)}
           ${filter("exhaust_filter", 300)}
-          ${fan(115, exhaustStyle)}
-          ${fan(330, supplyStyle)}
+          ${fan(115, supplyStyle)}
+          ${fan(345, exhaustStyle)}
           ${entities.efficiency ? `<text x="230" y="150" text-anchor="middle" dominant-baseline="central" class="big"${ref("efficiency")}>${escapeHtml(text("efficiency"))}</text>` : ""}
           ${label("recovery_power", 230, 258, "", "middle")}
           <text x="230" y="273" text-anchor="middle" class="small">heat recovery</text>
@@ -924,8 +925,8 @@ export class AppliancesVentilationCard extends DrawingCard {
           ${roomSensor}
           <text x="20" y="232" class="small">Exhaust air</text>
           ${Number.isFinite(exhaust) ? `<text x="20" y="250">≈ ${exhaust.toFixed(1)} °C</text>` : ""}
-          ${label("exhaust_intensity", 115, 167, "", "middle", "small")}
-          ${label("exhaust_flow", 115, 182, "", "middle", "small")}
+          ${label("supply_intensity", 115, 57, "", "middle", "small")}
+          ${label("supply_flow", 115, 72, "", "middle", "small")}
 
           <text x="500" y="${entities.room_humidity ? 44 : 62}" text-anchor="end" class="small">Extract air (rooms)</text>
           ${label("extract", 500, entities.room_humidity ? 62 : 80, "", "end")}
@@ -940,8 +941,8 @@ export class AppliancesVentilationCard extends DrawingCard {
           <text x="500" y="${supplyTop}" text-anchor="end" class="small">Supply air</text>
           ${label("supply", 500, supplyTop + 18, "", "end")}
           ${label("duct_humidity", 500, supplyTop + 36, "RH ", "end")}
-          ${label("supply_intensity", 330, 167, "", "middle", "small")}
-          ${label("supply_flow", 330, 182, "", "middle", "small")}
+          ${label("exhaust_intensity", 345, 57, "", "middle", "small")}
+          ${label("exhaust_flow", 345, 72, "", "middle", "small")}
 
           ${
             humidifier
