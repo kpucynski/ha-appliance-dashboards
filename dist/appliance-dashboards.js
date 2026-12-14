@@ -2,7 +2,7 @@
 // Card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card),
 // built from the entities of their integrations.
 
-export const VERSION = "0.2.0";
+export const VERSION = "0.2.1";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -578,7 +578,7 @@ const VENTILATION_STYLE = `
   .dash { fill: none; stroke: rgba(255,255,255,.85); stroke-width: 3; stroke-linecap: round;
     stroke-dasharray: 2 16; animation: flow var(--speed, 2s) linear infinite; }
   .fan { fill: var(--card-background-color, #fff); stroke: var(--secondary-text-color); stroke-width: 1.5; }
-  .blades { fill: var(--secondary-text-color); transform-box: fill-box; transform-origin: center; }
+  .blades { fill: var(--secondary-text-color); transform-box: view-box; }
   .spin { animation: spin var(--fan, 2s) linear infinite; }
   .humidifier { fill: var(--card-background-color, #fff); stroke: #0ea5e9; stroke-width: 1.5; }
   .humidifier.off { stroke: var(--disabled-text-color, #9e9e9e); }
@@ -688,7 +688,7 @@ export class AppliancesVentilationCard extends ElementBase {
     const fan = (x, style) => `
       <g style="${style}">
         <circle class="fan" cx="${x}" cy="205" r="17"/>
-        <g class="blades${fansOn ? " spin" : ""}">
+        <g class="blades${fansOn ? " spin" : ""}" style="transform-origin:${x}px 205px">
           <path d="M${x},205 q-4,-13 0,-14 q5,1 0,14 z"/>
           <path d="M${x},205 q-4,-13 0,-14 q5,1 0,14 z" transform="rotate(120 ${x} 205)"/>
           <path d="M${x},205 q-4,-13 0,-14 q5,1 0,14 z" transform="rotate(240 ${x} 205)"/>
