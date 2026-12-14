@@ -1,7 +1,8 @@
-// Dashboard strategy "custom:appliances": a heat pump page (Rotenso Aquami) and a ventilation page
-// (Thessla Green AirPack4 and HomEvap) built from the entities of their integrations.
+// Dashboard strategy "custom:appliances": a heat pump page (Rotenso Aquami, drawn by the Heat Pump Hydraulic
+// Card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card),
+// built from the entities of their integrations.
 
-export const VERSION = "0.1.0";
+export const VERSION = "0.2.0";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -109,7 +110,111 @@ const view = (title, path, icon, viewBadges, sections) => ({
   sections: sections.filter(Boolean),
 });
 
-export function heatPumpView(hass) {
+export const HYDRAULIC_CARD = "heatpump-hydraulic-card";
+const HYDRAULIC_CARD_REPO = "https://github.com/Sturmi77/heatpump-hydraulic-card";
+
+const defined = (entries) =>
+  Object.fromEntries(Object.entries(entries).filter(([, value]) => value));
+
+// Overrides replace generated options; their entities are merged key by key, null removes one.
+const merge = (generated, override = {}) => ({
+  ...generated,
+  ...override,
+  entities: { ...generated.entities, ...override.entities },
+});
+
+export function heatPumpCardConfig(e, hass, override) {
+  const curveActive = hass.states[e["binary_sensor.zone1_curve_enabled"]]?.state === "on";
+  const zone2 = Boolean(e["binary_sensor.zone2"]);
+  const generated = {
+    type: `custom:${HYDRAULIC_CARD}`,
+    title: "Aquami",
+    hc_type: "underfloor",
+    hc_count: zone2 ? 2 : 1,
+    primary_pump: true,
+    timeline: true,
+    // The Aquami reports Off, Cooling or Heating; hot water shows through the 3-way valve.
+    mode_map: { off: "off", heating: "heating", cooling: "cooling" },
+    entities: defined({
+      mode: e["sensor.operating_mode"],
+      compressor: e["binary_sensor.compressor"],
+      compressor_speed: e["sensor.compressor_frequency"],
+      fan_speed: e["sensor.fan_speed"],
+      defrost: e["binary_sensor.defrost"],
+      heat: e["sensor.heat_output"],
+      flow: e["sensor.total_water_outlet_temperature"] ?? e["sensor.water_outlet_temperature"],
+      return: e["sensor.water_inlet_temperature"],
+      volume: e["sensor.water_flow"],
+      primary_pump_state: e["binary_sensor.internal_pump"],
+      outdoor: e["sensor.outdoor_temperature"],
+      valve: e["binary_sensor.three_way_valve"],
+      heater: e["binary_sensor.backup_heater_1"],
+      dhw_top: e["sensor.tank_temperature"],
+      dhw_target: e["sensor.tank_setpoint"],
+      buffer_top: e["sensor.buffer_tank_upper_temperature"],
+      buffer_bottom: e["sensor.buffer_tank_lower_temperature"],
+      hc_pump: e["binary_sensor.external_pump"],
+      hc_setpoint: curveActive ? e["sensor.zone1_curve_target"] : e["sensor.zone1_water_setpoint"],
+      room: e["sensor.room_temperature"],
+      room_target: e["sensor.room_setpoint"],
+      hc2_flow: zone2 && e["sensor.zone2_water_temperature"],
+      hc2_setpoint: zone2 && e["sensor.zone2_water_setpoint"],
+      hours: e["sensor.compressor_hours"],
+      energy_total: e["sensor.energy_consumption"],
+      heat_total: e["sensor.heat_energy"],
+      hot_gas: e["sensor.discharge_temperature"],
+      suction_temp: e["sensor.suction_temperature"],
+      cond_temp: e["sensor.condenser_temperature"],
+      liquid_temp: e["sensor.refrigerant_liquid_temperature"],
+      eev: e["sensor.expansion_valve"],
+    }),
+    errors: [e["binary_sensor.problem"]].filter(Boolean),
+    badges: named([
+      [e["binary_sensor.silent_mode"], "Silent"],
+      [e["binary_sensor.eco"], "ECO"],
+      [e["binary_sensor.disinfection"], "Disinfection"],
+      [e["binary_sensor.anti_freeze"], "Anti-freeze"],
+    ]).map(({ entity, name }) => ({ entity, label: name })),
+    // The Aquami reports apparent power (VA), which the card does not take as electrical power.
+    details: [
+      e["sensor.outdoor_apparent_power"],
+      e["sensor.outdoor_current"],
+      e["sensor.outdoor_voltage"],
+      e["sensor.lifetime_cop"],
+    ].filter(Boolean),
+    tile_sources: defined({
+      energy: e["sensor.energy_consumption"],
+      heat: e["sensor.heat_energy"],
+    }),
+    tiles: [
+      e["sensor.cop"] && { entity: e["sensor.cop"], name: "COP" },
+      "cop_total:today",
+      "energy:today",
+      "heat:today",
+      "cop_total:month",
+      "defrosts:today",
+      "hours",
+    ].filter(Boolean),
+  };
+  return merge(generated, override);
+}
+
+const drawing = (card) => ({ type: "grid", column_span: 2, cards: [{ ...card, grid_options: FULL }] });
+
+const hydraulicMissing = () => ({
+  type: "grid",
+  column_span: 2,
+  cards: [
+    {
+      type: "markdown",
+      content:
+        "The heat pump drawing needs the **Heat Pump Hydraulic Card**: in HACS search for it, download it, " +
+        `and reload the browser ([repository](${HYDRAULIC_CARD_REPO})).`,
+    },
+  ],
+});
+
+export function heatPumpView(hass, options = {}) {
   const e = findAppliance(hass, APPLIANCES.aquami);
   if (!e) return view("Heat pump", "heat-pump", "mdi:heat-pump", [], [missing(APPLIANCES.aquami)]);
   return view(
@@ -118,6 +223,9 @@ export function heatPumpView(hass) {
     "mdi:heat-pump",
     badges([e["sensor.operating_mode"], e["sensor.outdoor_temperature"], e["sensor.cop"]]),
     [
+      options.hydraulicCard
+        ? drawing(heatPumpCardConfig(e, hass, options.heatPumpCard))
+        : hydraulicMissing(),
       section("Status", "mdi:information-outline", [
         activeOnly(e["binary_sensor.problem"]),
         activeOnly(e["sensor.fault"], { state_not: "none" }),
@@ -222,12 +330,18 @@ export function heatPumpView(hass) {
   );
 }
 
-export function ventilationView(hass) {
+export function ventilationView(hass, options = {}) {
   const a = findAppliance(hass, APPLIANCES.airpack);
   const h = findAppliance(hass, APPLIANCES.homevap);
   const sections = [];
   if (a) {
     sections.push(
+      drawing(
+        merge(
+          { type: `custom:${VENTILATION_CARD}`, entities: ventilationEntities(a, h) },
+          options.ventilationCard,
+        ),
+      ),
       section("Heat recovery unit", "mdi:air-filter", [
         activeOnly(a["binary_sensor.error"]),
         activeOnly(a["binary_sensor.warning"]),
@@ -361,21 +475,341 @@ export function ventilationView(hass) {
   );
 }
 
+// HACS resources load in parallel, so the hydraulic card may be defined a moment after this strategy runs.
+async function cardDefined(name, timeoutMs = 3000) {
+  if (typeof customElements === "undefined") return false;
+  if (customElements.get(name)) return true;
+  return Promise.race([
+    customElements.whenDefined(name).then(() => true),
+    new Promise((resolve) => setTimeout(() => resolve(false), timeoutMs)),
+  ]);
+}
+
 export async function generateDashboard(config, hass) {
+  const hydraulicCard = await cardDefined(HYDRAULIC_CARD);
   return {
     title: config.title ?? "Appliances",
-    views: [heatPumpView(hass), ventilationView(hass)],
+    views: [
+      heatPumpView(hass, { hydraulicCard, heatPumpCard: config.heat_pump_card }),
+      ventilationView(hass, { ventilationCard: config.ventilation_card }),
+    ],
   };
 }
 
-if (typeof customElements !== "undefined" && !customElements.get("ll-strategy-dashboard-appliances")) {
-  customElements.define(
-    "ll-strategy-dashboard-appliances",
-    class extends HTMLElement {
-      static async generate(config, hass) {
-        return generateDashboard(config, hass);
-      }
-    },
-  );
+// --- Ventilation drawing -------------------------------------------------------------------------------
+
+export const VENTILATION_CARD = "appliances-ventilation-card";
+
+export function ventilationEntities(a, h) {
+  return defined({
+    outside: a?.["sensor.outside_temperature"],
+    after_preheater: a?.["sensor.fpx_temperature"],
+    supply: a?.["sensor.supply_temperature"],
+    extract: a?.["sensor.exhaust_temperature"],
+    efficiency: a?.["sensor.heat_recovery_efficiency"],
+    recovery_power: a?.["sensor.heat_recovery_power"],
+    supply_flow: a?.["sensor.supply_air_flow"],
+    exhaust_flow: a?.["sensor.exhaust_air_flow"],
+    supply_intensity: a?.["sensor.supply_percentage"],
+    exhaust_intensity: a?.["sensor.exhaust_percentage"],
+    fans: a?.["binary_sensor.fans"],
+    bypass_damper: a?.["binary_sensor.bypass_damper"],
+    bypass: a?.["sensor.bypass"],
+    mode: a?.["sensor.mode"],
+    season: a?.["sensor.season"],
+    special_mode: a?.["sensor.special_mode"],
+    antifreeze: a?.["binary_sensor.antifreeze"],
+    warning: a?.["binary_sensor.warning"],
+    error: a?.["binary_sensor.error"],
+    supply_filter: a?.["sensor.supply_filter_wear"],
+    exhaust_filter: a?.["sensor.exhaust_filter_wear"],
+    humidifier_power: h?.["binary_sensor.power"],
+    humidifier_mode: h?.["sensor.system_mode"],
+    humidifier_problem: h?.["binary_sensor.problem"],
+    humidity_demand: h?.["sensor.humidity_demand"],
+    duct_humidity: h?.["sensor.duct_humidity"],
+    duct_humidity_setpoint: h?.["sensor.duct_humidity_setpoint"],
+    room_humidity: h?.["sensor.room_humidity"],
+    room_humidity_setpoint: h?.["sensor.room_humidity_setpoint"],
+  });
+}
+
+const TEMP_MIN = -10;
+const TEMP_MAX = 30;
+
+export function temperatureColor(value) {
+  if (!Number.isFinite(value)) return "var(--disabled-text-color, #9e9e9e)";
+  const ratio = Math.min(1, Math.max(0, (value - TEMP_MIN) / (TEMP_MAX - TEMP_MIN)));
+  return `hsl(${Math.round(220 - 220 * ratio)}, 75%, 50%)`;
+}
+
+// With balanced flows the extract air loses what the outdoor air gains in the exchanger.
+export function estimateExhaust({ hxIn, supply, extract, supplyFlow, exhaustFlow, bypass }) {
+  if (![hxIn, supply, extract].every(Number.isFinite)) return NaN;
+  if (bypass) return extract;
+  const ratio =
+    Number.isFinite(supplyFlow) && Number.isFinite(exhaustFlow) && exhaustFlow > 0
+      ? supplyFlow / exhaustFlow
+      : 1;
+  return extract - (supply - hxIn) * ratio;
+}
+
+const escapeHtml = (text) =>
+  String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+const wearColor = (wear) =>
+  !Number.isFinite(wear) ? "var(--disabled-text-color, #9e9e9e)" : wear >= 90 ? "#dc2626" : wear >= 70 ? "#f59e0b" : "#16a34a";
+
+const VENTILATION_STYLE = `
+  ha-card { padding: 12px 12px 8px; }
+  .header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 4px; }
+  .title { font-size: 1.15em; font-weight: 500; margin-right: auto; }
+  .chip { border-radius: 12px; padding: 2px 10px; font-size: 0.85em; cursor: pointer;
+    background: var(--secondary-background-color); color: var(--primary-text-color); }
+  .chip.alert { background: #dc2626; color: #fff; }
+  .chip.on { background: var(--primary-color); color: var(--text-primary-color, #fff); }
+  svg { width: 100%; height: auto; display: block; }
+  text { fill: var(--primary-text-color); font-size: 13px; font-family: inherit; }
+  text.small { fill: var(--secondary-text-color); font-size: 11px; }
+  text.big { font-size: 18px; font-weight: 600; }
+  [data-entity] { cursor: pointer; }
+  .unit { fill: var(--secondary-background-color); stroke: var(--divider-color, #ccc); }
+  .hx { fill: var(--card-background-color, #fff); stroke: var(--secondary-text-color); stroke-width: 1.5; }
+  .dash { fill: none; stroke: rgba(255,255,255,.85); stroke-width: 3; stroke-linecap: round;
+    stroke-dasharray: 2 16; animation: flow var(--speed, 2s) linear infinite; }
+  .fan { fill: var(--card-background-color, #fff); stroke: var(--secondary-text-color); stroke-width: 1.5; }
+  .blades { fill: var(--secondary-text-color); transform-box: fill-box; transform-origin: center; }
+  .spin { animation: spin var(--fan, 2s) linear infinite; }
+  .humidifier { fill: var(--card-background-color, #fff); stroke: #0ea5e9; stroke-width: 1.5; }
+  .humidifier.off { stroke: var(--disabled-text-color, #9e9e9e); }
+  .bypass { fill: none; stroke-width: 3; stroke-dasharray: 6 5; }
+  .footer { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 0.9em; color: var(--secondary-text-color);
+    padding: 4px 4px 0; }
+  .footer span { cursor: pointer; }
+  @keyframes flow { to { stroke-dashoffset: -36; } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .dash, .spin { animation: none; } }
+`;
+
+const ElementBase = typeof HTMLElement === "undefined" ? class {} : HTMLElement;
+
+export class AppliancesVentilationCard extends ElementBase {
+  static getStubConfig() {
+    return {};
+  }
+
+  setConfig(config) {
+    this._config = config ?? {};
+    this._signature = null;
+    if (this._hass) this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._render();
+  }
+
+  getCardSize() {
+    return 7;
+  }
+
+  getGridOptions() {
+    return { columns: "full", min_columns: 6 };
+  }
+
+  _entities() {
+    if (this._config.entities) return this._config.entities;
+    return ventilationEntities(
+      findAppliance(this._hass, APPLIANCES.airpack),
+      findAppliance(this._hass, APPLIANCES.homevap),
+    );
+  }
+
+  _render() {
+    if (!this._hass || !this._config) return;
+    const entities = this._entities();
+    const states = Object.fromEntries(
+      Object.entries(entities).map(([key, id]) => [key, this._hass.states[id]]),
+    );
+    const signature = JSON.stringify(
+      Object.values(states).map((s) => (s ? [s.entity_id, s.state] : null)),
+    );
+    if (signature === this._signature) return;
+    this._signature = signature;
+    if (!this.shadowRoot) {
+      this.attachShadow({ mode: "open" });
+      this.shadowRoot.addEventListener("click", (event) => {
+        const target = event.composedPath().find((node) => node.dataset?.entity);
+        if (!target) return;
+        const moreInfo = new Event("hass-more-info", { bubbles: true, composed: true });
+        moreInfo.detail = { entityId: target.dataset.entity };
+        this.dispatchEvent(moreInfo);
+      });
+    }
+    this.shadowRoot.innerHTML = `<style>${VENTILATION_STYLE}</style>${this._html(entities, states)}`;
+  }
+
+  _html(entities, states) {
+    const num = (key) => Number.parseFloat(states[key]?.state);
+    const on = (key) => states[key]?.state === "on";
+    const text = (key) => {
+      const s = states[key];
+      if (!s || ["unknown", "unavailable"].includes(s.state)) return "–";
+      if (this._hass.formatEntityState) return this._hass.formatEntityState(s);
+      const unit = s.attributes?.unit_of_measurement;
+      return unit ? `${s.state} ${unit}` : s.state;
+    };
+    const ref = (key) => (entities[key] ? ` data-entity="${escapeHtml(entities[key])}"` : "");
+    const label = (key, x, y, prefix, anchor = "start", cls = "") =>
+      entities[key]
+        ? `<text x="${x}" y="${y}" text-anchor="${anchor}" class="${cls}"${ref(key)}>${escapeHtml(prefix)}${escapeHtml(text(key))}</text>`
+        : "";
+
+    const outside = num("outside");
+    const hxIn = Number.isFinite(num("after_preheater")) ? num("after_preheater") : outside;
+    const supply = num("supply");
+    const extract = num("extract");
+    const bypassOpen = on("bypass_damper");
+    const exhaust = estimateExhaust({
+      hxIn,
+      supply,
+      extract,
+      supplyFlow: num("supply_flow"),
+      exhaustFlow: num("exhaust_flow"),
+      bypass: bypassOpen,
+    });
+    const fansOn = entities.fans ? on("fans") : true;
+    const flowSeconds = (key) => {
+      const intensity = num(key);
+      return Number.isFinite(intensity) && intensity > 0 ? Math.max(0.6, 120 / intensity) : 3;
+    };
+    const supplyStyle = `--speed:${flowSeconds("supply_intensity")}s;--fan:${flowSeconds("supply_intensity") / 2}s`;
+    const exhaustStyle = `--speed:${flowSeconds("exhaust_intensity")}s;--fan:${flowSeconds("exhaust_intensity") / 2}s`;
+    const fan = (x, style) => `
+      <g style="${style}">
+        <circle class="fan" cx="${x}" cy="205" r="17"/>
+        <g class="blades${fansOn ? " spin" : ""}">
+          <path d="M${x},205 q-4,-13 0,-14 q5,1 0,14 z"/>
+          <path d="M${x},205 q-4,-13 0,-14 q5,1 0,14 z" transform="rotate(120 ${x} 205)"/>
+          <path d="M${x},205 q-4,-13 0,-14 q5,1 0,14 z" transform="rotate(240 ${x} 205)"/>
+        </g>
+      </g>`;
+    const filter = (key, x) =>
+      entities[key]
+        ? `<rect x="${x - 4}" y="83" width="8" height="24" rx="2" fill="${wearColor(num(key))}"${ref(key)}><title>${escapeHtml(text(key))}</title></rect>`
+        : "";
+
+    const humidifier = entities.humidifier_mode || entities.duct_humidity;
+    const humidifierOn = entities.humidifier_power ? on("humidifier_power") : true;
+    const outdoorPath = "M20,95 L180,95 L280,205 L500,205";
+    const extractPath = "M500,95 L280,95 L180,205 L20,205";
+    const showDashes = fansOn;
+
+    const chips = [
+      entities.error && on("error") && `<span class="chip alert"${ref("error")}>Error</span>`,
+      entities.warning && on("warning") && `<span class="chip alert"${ref("warning")}>Warning</span>`,
+      entities.humidifier_problem && on("humidifier_problem") &&
+        `<span class="chip alert"${ref("humidifier_problem")}>Humidifier alarm</span>`,
+      entities.mode && `<span class="chip"${ref("mode")}>${escapeHtml(text("mode"))}</span>`,
+      entities.season && `<span class="chip"${ref("season")}>${escapeHtml(text("season"))}</span>`,
+      entities.special_mode && states.special_mode?.state !== "none" &&
+        `<span class="chip on"${ref("special_mode")}>${escapeHtml(text("special_mode"))}</span>`,
+      bypassOpen && `<span class="chip on"${ref("bypass")}>${escapeHtml(entities.bypass ? text("bypass") : "Bypass")}</span>`,
+      entities.antifreeze && on("antifreeze") && `<span class="chip on"${ref("antifreeze")}>Anti-freeze</span>`,
+    ].filter(Boolean);
+
+    const footer = [
+      entities.recovery_power && `<span${ref("recovery_power")}>Recovered ${escapeHtml(text("recovery_power"))}</span>`,
+      entities.supply_filter && `<span${ref("supply_filter")}>Supply filter ${escapeHtml(text("supply_filter"))}</span>`,
+      entities.exhaust_filter && `<span${ref("exhaust_filter")}>Extract filter ${escapeHtml(text("exhaust_filter"))}</span>`,
+      entities.room_humidity_setpoint &&
+        `<span${ref("room_humidity_setpoint")}>Room RH target ${escapeHtml(text("room_humidity_setpoint"))}</span>`,
+    ].filter(Boolean);
+
+    return `
+      <ha-card>
+        <div class="header">
+          <span class="title">${escapeHtml(this._config.title ?? "Ventilation")}</span>
+          ${chips.join("")}
+        </div>
+        <svg viewBox="0 0 520 270" role="img" aria-label="Heat recovery unit air flows">
+          <defs>
+            <linearGradient id="g-outdoor" gradientUnits="userSpaceOnUse" x1="20" y1="0" x2="500" y2="0">
+              <stop offset="0" stop-color="${temperatureColor(outside)}"/>
+              <stop offset="0.35" stop-color="${temperatureColor(hxIn)}"/>
+              <stop offset="0.6" stop-color="${temperatureColor(supply)}"/>
+              <stop offset="1" stop-color="${temperatureColor(supply)}"/>
+            </linearGradient>
+            <linearGradient id="g-extract" gradientUnits="userSpaceOnUse" x1="500" y1="0" x2="20" y2="0">
+              <stop offset="0" stop-color="${temperatureColor(extract)}"/>
+              <stop offset="0.45" stop-color="${temperatureColor(extract)}"/>
+              <stop offset="0.7" stop-color="${temperatureColor(exhaust)}"/>
+              <stop offset="1" stop-color="${temperatureColor(exhaust)}"/>
+            </linearGradient>
+          </defs>
+          <rect class="unit" x="145" y="55" width="170" height="195" rx="10"/>
+          <path d="${extractPath}" fill="none" stroke="url(#g-extract)" stroke-width="14" stroke-linejoin="round" stroke-linecap="round"/>
+          ${showDashes ? `<path class="dash" style="${exhaustStyle}" d="${extractPath}"/>` : ""}
+          <path d="${outdoorPath}" fill="none" stroke="url(#g-outdoor)" stroke-width="14" stroke-linejoin="round" stroke-linecap="round"/>
+          ${showDashes ? `<path class="dash" style="${supplyStyle}" d="${outdoorPath}"/>` : ""}
+          ${bypassOpen ? `<path class="bypass" stroke="${temperatureColor(outside)}" d="M190,95 C330,70 330,150 300,205"><title>Bypass open</title></path>` : ""}
+          <polygon class="hx" points="230,108 272,150 230,192 188,150"${ref("efficiency")}/>
+          ${filter("supply_filter", 160)}
+          ${filter("exhaust_filter", 300)}
+          ${fan(115, exhaustStyle)}
+          ${fan(330, supplyStyle)}
+          ${entities.efficiency ? `<text x="230" y="225" text-anchor="middle" class="big"${ref("efficiency")}>${escapeHtml(text("efficiency"))}</text>` : ""}
+          <text x="230" y="243" text-anchor="middle" class="small">heat recovery</text>
+          ${label("after_preheater", 230, 72, "after pre-heater ", "middle", "small")}
+
+          <text x="20" y="62" class="small">Outdoor air</text>
+          ${label("outside", 20, 80, "")}
+          <text x="20" y="232" class="small">Exhaust air</text>
+          ${Number.isFinite(exhaust) ? `<text x="20" y="250">≈ ${exhaust.toFixed(1)} °C</text>` : ""}
+          ${label("exhaust_flow", 115, 182, "", "middle", "small")}
+
+          <text x="500" y="62" text-anchor="end" class="small">Extract air (rooms)</text>
+          ${label("extract", 500, 80, "", "end")}
+          ${label("room_humidity", 395, 80, "RH ", "end")}
+          <text x="500" y="232" text-anchor="end" class="small">Supply air</text>
+          ${label("supply", 500, 250, "", "end")}
+          ${label("duct_humidity", 420, 250, "RH ", "end")}
+          ${label("supply_flow", 330, 182, "", "middle", "small")}
+
+          ${
+            humidifier
+              ? `<g${ref("humidifier_mode")}>
+                  <rect class="humidifier${humidifierOn ? "" : " off"}" x="385" y="186" width="44" height="38" rx="6"/>
+                  <path d="M407,193 c-6,9 -9,13 -9,17 a9,9 0 0 0 18,0 c0,-4 -3,-8 -9,-17 z" fill="${humidifierOn ? "#0ea5e9" : "var(--disabled-text-color, #9e9e9e)"}"/>
+                </g>
+                ${label("humidity_demand", 407, 180, "demand ", "middle", "small")}`
+              : ""
+          }
+        </svg>
+        ${footer.length ? `<div class="footer">${footer.join("")}</div>` : ""}
+      </ha-card>`;
+  }
+}
+
+if (typeof customElements !== "undefined") {
+  if (!customElements.get(VENTILATION_CARD)) {
+    customElements.define(VENTILATION_CARD, AppliancesVentilationCard);
+    window.customCards = window.customCards ?? [];
+    window.customCards.push({
+      type: VENTILATION_CARD,
+      name: "Ventilation (heat recovery)",
+      description: "Air flows of a Thessla Green AirPack4 with the HomEvap humidifier in the supply duct.",
+    });
+  }
+  if (!customElements.get("ll-strategy-dashboard-appliances")) {
+    customElements.define(
+      "ll-strategy-dashboard-appliances",
+      class extends HTMLElement {
+        static async generate(config, hass) {
+          return generateDashboard(config, hass);
+        }
+      },
+    );
+  }
   console.info(`%c APPLIANCE-DASHBOARDS %c ${VERSION} `, "background:#03a9f4;color:#fff", "");
 }

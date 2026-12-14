@@ -1,6 +1,6 @@
 # Appliance Dashboards for Home Assistant
 
-A dashboard strategy that builds an **Appliances** dashboard with two pages:
+A dashboard strategy that builds an **Appliances** dashboard with two pages, each led by a drawing of the appliance:
 
 | Page | Devices | Integration |
 | --- | --- | --- |
@@ -9,8 +9,25 @@ A dashboard strategy that builds an **Appliances** dashboard with two pages:
 
 The strategy finds the entities through their integrations, not by entity ID, so renamed devices and entities keep
 working. Cards for entities a device does not have, or that are disabled or hidden, are left out; a page whose
-integration is missing says which one to install. Only built-in cards are used. The pages show state only: the
+integration is missing says which one to install. Apart from the two drawings, only built-in cards are used. The pages show state only: the
 integrations are read only.
+
+## Drawings
+
+Each page starts with a drawing of the appliance:
+
+- **Heat pump**: the animated hydraulic schematic of the
+  [Heat Pump Hydraulic Card](https://github.com/Sturmi77/heatpump-hydraulic-card) (install it from HACS; until then
+  the page says so). The strategy maps the Aquami entities for it: outlet and return water, flow, heat output,
+  compressor, fan, defrost, the 3-way valve, backup heater, hot water tank and target, internal and floor pumps,
+  energy counters and the fault.
+- **Ventilation**: `custom:appliances-ventilation-card`, part of this plugin. The outdoor and extract air cross in the
+  heat exchanger, each duct coloured by its temperature (blue at -10 °C to red at 30 °C); fans turn with the
+  intensity, the bypass shows as a dashed path around the exchanger, filter marks turn amber at 70 % and red at 90 %
+  wear, and the HomEvap sits in the supply duct with its demand and the supply humidity. The exhaust air has no
+  sensor; its temperature is estimated (≈) from the exchanger balance. Every value opens its entity on a tap.
+
+![Ventilation card](docs/ventilation-card.png)
 
 ## What each page shows
 
@@ -65,6 +82,24 @@ Options:
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `title` | `Appliances` | Dashboard title |
+| `heat_pump_card` | | Options for the Heat Pump Hydraulic Card, over the generated ones; `entities` are merged key by key, `null` removes one |
+| `ventilation_card` | | The same for the ventilation card (`title`, `entities`) |
+
+The generated heat pump drawing assumes underfloor heating and no buffer. A buffer without sensors, radiators, or a
+tank heater are set like this:
+
+```yaml
+strategy:
+  type: custom:appliances
+  heat_pump_card:
+    buffer: true
+    hc_type: radiator
+    entities:
+      dhw_heater: binary_sensor.aquami_tank_heater
+```
+
+The ventilation card also works on its own (**Add card > Ventilation (heat recovery)**); without `entities` it finds
+the AirPack4 and the HomEvap itself.
 
 To change a page by hand, use **Take control** in the dashboard menu: it turns the generated pages into ordinary
 editable cards, which no longer follow the integrations.
