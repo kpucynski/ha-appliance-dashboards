@@ -2,7 +2,7 @@
 // Card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card),
 // built from the entities of their integrations.
 
-export const VERSION = "0.2.1";
+export const VERSION = "0.2.2";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -719,7 +719,6 @@ export class AppliancesVentilationCard extends ElementBase {
     ].filter(Boolean);
 
     const footer = [
-      entities.recovery_power && `<span${ref("recovery_power")}>Recovered ${escapeHtml(text("recovery_power"))}</span>`,
       entities.supply_filter && `<span${ref("supply_filter")}>Supply filter ${escapeHtml(text("supply_filter"))}</span>`,
       entities.exhaust_filter && `<span${ref("exhaust_filter")}>Extract filter ${escapeHtml(text("exhaust_filter"))}</span>`,
       entities.room_humidity_setpoint &&
@@ -758,7 +757,8 @@ export class AppliancesVentilationCard extends ElementBase {
           ${filter("exhaust_filter", 300)}
           ${fan(115, exhaustStyle)}
           ${fan(330, supplyStyle)}
-          ${entities.efficiency ? `<text x="230" y="225" text-anchor="middle" class="big"${ref("efficiency")}>${escapeHtml(text("efficiency"))}</text>` : ""}
+          ${entities.efficiency ? `<text x="230" y="150" text-anchor="middle" dominant-baseline="central" class="big"${ref("efficiency")}>${escapeHtml(text("efficiency"))}</text>` : ""}
+          ${label("recovery_power", 230, 225, "", "middle")}
           <text x="230" y="243" text-anchor="middle" class="small">heat recovery</text>
           ${label("after_preheater", 230, 72, "after pre-heater ", "middle", "small")}
 
