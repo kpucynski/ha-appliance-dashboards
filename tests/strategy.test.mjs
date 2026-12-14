@@ -126,13 +126,13 @@ test("the purifier card renders values and PM colours", async () => {
     assert.ok(html.includes(expected), expected);
   }
   assert.ok(!/undefined|NaN/.test(html));
-  assert.equal(pmColor(5), "#50f0e6");
-  assert.equal(pmColor(15), "#50ccaa");
+  assert.equal(pmColor(5), "#16a34a");
+  assert.equal(pmColor(15), "#84cc16");
   assert.equal(pmColor(18), "#f0e641");
   assert.equal(pmColor(90), "#ff5050");
   assert.equal(pmColor(140), "#960032");
   assert.equal(pmColor(141), "#7d2181");
-  assert.equal(pmColor(45, "PM10"), "#50ccaa");
+  assert.equal(pmColor(45, "PM10"), "#84cc16");
   assert.equal(pmColor(46, "PM10"), "#f0e641");
 });
 

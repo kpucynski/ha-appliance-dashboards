@@ -50,7 +50,7 @@ Each page starts with a drawing of the appliance:
   HEPA filter, each with its wear, and back through the fan, which turns with its drive. PM is coloured by the
   [European Air Quality Index](https://airindex.eea.europa.eu/AQI/index.html) (EEA, 2024 bands): Good, Fair,
   Moderate, Poor, Very poor and Extremely poor up to 5, 15, 50, 90 and 140 µg/m³ PM2.5 (15, 45, 120, 195 and 270 µg/m³
-  PM10), in the index's own colours. The PM2.5 or PM10 sensors are
+  PM10), in the index's colours except Good and Fair, which are green and lime. The PM2.5 or PM10 sensors are
   used, whichever the unit measures.
 
 ![Air purifier card](docs/particle-card.png)

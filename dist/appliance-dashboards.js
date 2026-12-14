@@ -2,7 +2,7 @@
 // Card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card, and an
 // optional Particle+, drawn by appliances-particle-card), built from the entities of their integrations.
 
-export const VERSION = "0.2.15";
+export const VERSION = "0.2.16";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -678,9 +678,10 @@ export function particleCardConfig(p) {
 }
 
 // European Air Quality Index (EEA, 2024 bands): upper limits in µg/m³ of Good, Fair, Moderate, Poor and Very poor;
-// above the last one is Extremely poor.
+// above the last one is Extremely poor. Good and Fair in green and lime (the air quality greens of the ventilation
+// drawing) instead of the index's cyan and teal.
 const EAQI_LIMITS = { "PM2.5": [5, 15, 50, 90, 140], PM10: [15, 45, 120, 195, 270] };
-const EAQI_COLORS = ["#50f0e6", "#50ccaa", "#f0e641", "#ff5050", "#960032", "#7d2181"];
+const EAQI_COLORS = ["#16a34a", "#84cc16", "#f0e641", "#ff5050", "#960032", "#7d2181"];
 
 export function pmColor(value, kind = "PM2.5") {
   if (!Number.isFinite(value)) return "var(--disabled-text-color, #9e9e9e)";
