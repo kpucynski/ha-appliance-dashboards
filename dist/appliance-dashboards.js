@@ -1,8 +1,8 @@
 // Dashboard strategy "custom:appliances": a heat pump page (Rotenso Aquami, drawn by the Heat Pump Hydraulic
-// Card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card),
-// built from the entities of their integrations.
+// Card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card, and an
+// optional Particle+, drawn by appliances-particle-card), built from the entities of their integrations.
 
-export const VERSION = "0.2.7";
+export const VERSION = "0.2.8";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -19,6 +19,12 @@ export const APPLIANCES = {
     name: "Thessla Green AirPack4",
     platform: "thesslagreen",
     marker: "sensor.heat_recovery_efficiency",
+    repo: "ha-thesslagreen",
+  },
+  particle: {
+    name: "Thessla Green Particle+",
+    platform: "thesslagreen",
+    marker: "sensor.hepa_wear",
     repo: "ha-thesslagreen",
   },
   homevap: {
@@ -333,6 +339,7 @@ export function heatPumpView(hass, options = {}) {
 export function ventilationView(hass, options = {}) {
   const a = findAppliance(hass, APPLIANCES.airpack);
   const h = findAppliance(hass, APPLIANCES.homevap);
+  const p = findAppliance(hass, APPLIANCES.particle);
   const sections = [];
   if (a) {
     sections.push(
@@ -342,6 +349,7 @@ export function ventilationView(hass, options = {}) {
           options.ventilationCard,
         ),
       ),
+      p && drawing(merge(particleCardConfig(p), options.particleCard)),
       section("Heat recovery unit", "mdi:air-filter", [
         activeOnly(a["binary_sensor.error"]),
         activeOnly(a["binary_sensor.warning"]),
@@ -439,6 +447,40 @@ export function ventilationView(hass, options = {}) {
   } else {
     sections.push(missing(APPLIANCES.homevap));
   }
+  if (p) {
+    const pm = particleCardConfig(p).entities;
+    sections.push(
+      section("Air purifier", "mdi:air-purifier", [
+        activeOnly(p["binary_sensor.error"]),
+        activeOnly(p["binary_sensor.warning"]),
+        tile(p["binary_sensor.power"]),
+        tile(p["sensor.particle_mode"]),
+        tile(p["binary_sensor.filtration_paused"]),
+        tile(p["sensor.fan"]),
+        tile(pm.pm_in, { name: "In" }),
+        tile(pm.pm_out, { name: "Out" }),
+        tile(pm.pm_setpoint),
+        tile(p["sensor.regulation"]),
+      ]),
+      section("Purifier filters", "mdi:air-filter", [
+        gauge(p["sensor.prefilter_wear"], {
+          name: "Pre-filter F7",
+          max: 100,
+          needle: false,
+          severity: { green: 0, yellow: 70, red: 90 },
+        }),
+        gauge(p["sensor.hepa_wear"], {
+          name: "HEPA filter",
+          max: 100,
+          needle: false,
+          severity: { green: 0, yellow: 70, red: 90 },
+        }),
+        tile(p["sensor.prefilter_pressure_drop"]),
+        tile(p["sensor.hepa_pressure_drop"]),
+        tile(p["sensor.message"], { grid_options: FULL }),
+      ]),
+    );
+  }
   sections.push(
     section(
       "History",
@@ -458,6 +500,11 @@ export function ventilationView(hass, options = {}) {
           [a?.["sensor.supply_air_flow"], "Supply"],
           [a?.["sensor.exhaust_air_flow"], "Exhaust"],
         ]),
+        p &&
+          history("Particulate matter (24 h)", [
+            [particleCardConfig(p).entities.pm_in, "In"],
+            [particleCardConfig(p).entities.pm_out, "Out"],
+          ]),
       ],
       { column_span: 2 },
     ),
@@ -491,7 +538,10 @@ export async function generateDashboard(config, hass) {
     title: config.title ?? "Appliances",
     views: [
       heatPumpView(hass, { hydraulicCard, heatPumpCard: config.heat_pump_card }),
-      ventilationView(hass, { ventilationCard: config.ventilation_card }),
+      ventilationView(hass, {
+        ventilationCard: config.ventilation_card,
+        particleCard: config.particle_card,
+      }),
     ],
   };
 }
@@ -532,6 +582,41 @@ export function ventilationEntities(a, h) {
     room_humidity: h?.["sensor.room_humidity"],
     room_humidity_setpoint: h?.["sensor.room_humidity_setpoint"],
   });
+}
+
+export const PARTICLE_CARD = "appliances-particle-card";
+
+// The unit measures either PM2.5 or PM10, so the integration creates only one of each pair.
+export function particleCardConfig(p) {
+  const pm10 = !p["sensor.pm_outdoor_pm25"] && Boolean(p["sensor.pm_outdoor_pm10"]);
+  const pick = (name) => p[`sensor.${name}_${pm10 ? "pm10" : "pm25"}`];
+  return {
+    type: `custom:${PARTICLE_CARD}`,
+    pm: pm10 ? "PM10" : "PM2.5",
+    entities: defined({
+      pm_in: pick("pm_outdoor"),
+      pm_out: pick("pm_indoor"),
+      pm_setpoint: pick("pm_setpoint"),
+      prefilter: p["sensor.prefilter_wear"],
+      hepa: p["sensor.hepa_wear"],
+      fan: p["sensor.fan"],
+      power: p["binary_sensor.power"],
+      mode: p["sensor.particle_mode"],
+      paused: p["binary_sensor.filtration_paused"],
+      message: p["sensor.message"],
+      warning: p["binary_sensor.warning"],
+      error: p["binary_sensor.error"],
+    }),
+  };
+}
+
+// WHO 2021 24-hour guideline levels in µg/m³; up to twice the level shows amber.
+const PM_GUIDELINE = { "PM2.5": 15, PM10: 45 };
+
+export function pmColor(value, kind = "PM2.5") {
+  if (!Number.isFinite(value)) return "var(--disabled-text-color, #9e9e9e)";
+  const limit = PM_GUIDELINE[kind] ?? PM_GUIDELINE["PM2.5"];
+  return value <= limit ? "#16a34a" : value <= 2 * limit ? "#f59e0b" : "#dc2626";
 }
 
 const TEMP_MIN = -10;
@@ -812,7 +897,7 @@ export class AppliancesVentilationCard extends DrawingCard {
                   <rect class="humidifier${humidifierOn ? "" : " off"}" x="365" y="177" width="56" height="56" rx="6"/>
                   <path d="M393,182 C384,195 376,204 376,213 a17,17 0 0 0 34,0 C410,204 402,195 393,182 z"
                     fill="${humidifierOn ? "#0ea5e9" : "var(--disabled-text-color, #9e9e9e)"}"/>
-                  ${entities.humidity_demand ? `<text x="393" y="207" dy="0.35em" text-anchor="middle" class="drop-text">${escapeHtml(text("humidity_demand"))}</text>` : ""}
+                  ${entities.humidity_demand ? `<text x="393" y="213" dy="0.35em" text-anchor="middle" class="drop-text">${escapeHtml(text("humidity_demand"))}</text>` : ""}
                 </g>`
               : ""
           }
@@ -822,7 +907,105 @@ export class AppliancesVentilationCard extends DrawingCard {
   }
 }
 
+export class AppliancesParticleCard extends DrawingCard {
+  getCardSize() {
+    return 6;
+  }
+
+  _entities() {
+    if (this._config.entities) return this._config.entities;
+    const p = findAppliance(this._hass, APPLIANCES.particle);
+    if (!p) return {};
+    const generated = particleCardConfig(p);
+    this._pm = generated.pm;
+    return generated.entities;
+  }
+
+  _html(entities, states) {
+    const { num, on, text, ref, label, wear, wearBar } = this._tools(entities, states);
+    const kind = this._config.pm ?? this._pm ?? "PM2.5";
+    const pmIn = pmColor(num("pm_in"), kind);
+    const pmOut = pmColor(num("pm_out"), kind);
+    const running = (entities.power ? on("power") : true) && !on("paused") && !(num("fan") === 0);
+    const fanPercent = num("fan");
+    const loopSeconds = Number.isFinite(fanPercent) && fanPercent > 0 ? Math.max(0.6, 120 / fanPercent) : 3;
+    const loopStyle = `--speed:${loopSeconds}s;--fan:${loopSeconds / 2}s`;
+    const ductPath = "M20,95 L500,95";
+    const loopPath = "M205,95 L205,195 L315,195 L315,95";
+    const filter = (key, x, width, name) => `
+      <g${ref(key)}><title>${escapeHtml(name)} ${escapeHtml(text(key))}</title>
+        <text x="${x + width / 2}" y="166" text-anchor="middle" class="small">${escapeHtml(name)}</text>
+        <rect class="track" x="${x}" y="172" width="${width}" height="46" rx="2"/>
+        <rect x="${x}" y="${218 - (46 * wear(key)) / 100}" width="${width}" height="${(46 * wear(key)) / 100}" rx="2"
+          fill="${wearColor(num(key))}"/>
+        <text x="${x + width / 2}" y="232" text-anchor="middle" class="small">${escapeHtml(text(key))}</text>
+      </g>`;
+    const message = states.message?.state;
+
+    const chips = [
+      entities.error && on("error") && `<span class="chip alert"${ref("error")}>Error</span>`,
+      entities.warning && on("warning") && `<span class="chip alert"${ref("warning")}>Warning</span>`,
+      entities.power && !on("power") && `<span class="chip"${ref("power")}>Off</span>`,
+      on("paused") && `<span class="chip on"${ref("paused")}>Paused</span>`,
+      entities.mode && `<span class="chip"${ref("mode")}>${escapeHtml(text("mode"))}</span>`,
+    ].filter(Boolean);
+    const filters = wearBar("prefilter", "Pre-filter F7") + wearBar("hepa", "HEPA filter");
+
+    return `
+      <ha-card>
+        <div class="header">
+          <span class="title">${escapeHtml(this._config.title ?? "Air purifier")}</span>
+          ${chips.join("")}
+        </div>
+        <svg viewBox="0 0 520 250" role="img" aria-label="Air purifier air flows">
+          <defs>
+            <linearGradient id="g-duct" gradientUnits="userSpaceOnUse" x1="20" y1="0" x2="500" y2="0">
+              <stop offset="0.35" stop-color="${pmIn}"/>
+              <stop offset="0.65" stop-color="${pmOut}"/>
+            </linearGradient>
+            <linearGradient id="g-loop" gradientUnits="userSpaceOnUse" x1="205" y1="0" x2="315" y2="0">
+              <stop offset="0.3" stop-color="${pmIn}"/>
+              <stop offset="0.65" stop-color="${pmOut}"/>
+            </linearGradient>
+          </defs>
+          <rect class="unit" x="170" y="55" width="180" height="185" rx="10"/>
+          <path d="${loopPath}" fill="none" stroke="url(#g-loop)" stroke-width="10" stroke-linejoin="round"/>
+          ${running ? `<path class="dash" style="${loopStyle}" d="${loopPath}"/>` : ""}
+          <path d="${ductPath}" fill="none" stroke="url(#g-duct)" stroke-width="14" stroke-linecap="round"/>
+          <path class="dash" d="${ductPath}"/>
+          ${entities.prefilter ? filter("prefilter", 226, 12, "F7") : ""}
+          ${entities.hepa ? filter("hepa", 250, 24, "HEPA") : ""}
+          <g${ref("fan")}>${fanSvg(315, 150, running, loopStyle)}</g>
+          ${label("fan", 358, 154, "fan ", "start", "small")}
+          ${
+            entities.pm_setpoint
+              ? `<g${ref("pm_setpoint")}>
+                  <text x="260" y="130" text-anchor="middle" class="small">target</text>
+                  <text x="260" y="148" text-anchor="middle">${escapeHtml(text("pm_setpoint"))}</text></g>`
+              : ""
+          }
+
+          <text x="20" y="62" class="small">In (${escapeHtml(kind)})</text>
+          ${label("pm_in", 20, 80, "")}
+          <text x="500" y="62" text-anchor="end" class="small">Out (${escapeHtml(kind)})</text>
+          ${label("pm_out", 500, 80, "", "end")}
+          ${message && !["unknown", "unavailable"].includes(message) ? `<text x="260" y="72" text-anchor="middle" class="small"${ref("message")}>${escapeHtml(text("message"))}</text>` : ""}
+        </svg>
+        ${filters ? `<div class="filters">${filters}</div>` : ""}
+      </ha-card>`;
+  }
+}
+
 if (typeof customElements !== "undefined") {
+  if (!customElements.get(PARTICLE_CARD)) {
+    customElements.define(PARTICLE_CARD, AppliancesParticleCard);
+    window.customCards = window.customCards ?? [];
+    window.customCards.push({
+      type: PARTICLE_CARD,
+      name: "Air purifier (Particle+)",
+      description: "Particulate matter before and after a Thessla Green Particle+ with its filters and fan.",
+    });
+  }
   if (!customElements.get(VENTILATION_CARD)) {
     customElements.define(VENTILATION_CARD, AppliancesVentilationCard);
     window.customCards = window.customCards ?? [];

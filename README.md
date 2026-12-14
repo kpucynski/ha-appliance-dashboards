@@ -5,7 +5,7 @@ A dashboard strategy that builds an **Appliances** dashboard with two pages, eac
 | Page | Devices | Integration |
 | --- | --- | --- |
 | Heat pump | Rotenso Aquami | [ha-rotenso-aquami](https://github.com/kpucynski/ha-rotenso-aquami) |
-| Ventilation | Thessla Green AirPack4 (heat recovery), HomEvap (humidifier) | [ha-thesslagreen](https://github.com/kpucynski/ha-thesslagreen), [ha-homevap](https://github.com/kpucynski/ha-homevap) |
+| Ventilation | Thessla Green AirPack4 (heat recovery), HomEvap (humidifier), Thessla Green Particle+ (air purifier, optional) | [ha-thesslagreen](https://github.com/kpucynski/ha-thesslagreen), [ha-homevap](https://github.com/kpucynski/ha-homevap) |
 
 The strategy finds the entities through their integrations, not by entity ID, so renamed devices and entities keep
 working. Cards for entities a device does not have, or that are disabled or hidden, are left out; a page whose
@@ -31,6 +31,14 @@ Each page starts with a drawing of the appliance:
 
 ![Ventilation card](docs/ventilation-card.png)
 
+- **Air purifier** (on the ventilation page, when a Particle+ is found): `custom:appliances-particle-card`. The
+  supply duct runs from In (outdoor PM) to Out (indoor PM); part of the air loops through the F7 pre-filter and the
+  HEPA filter, each with its wear, and back through the fan, which turns with its drive. PM is green up to the WHO
+  24-hour guideline (15 µg/m³ PM2.5, 45 µg/m³ PM10), amber up to twice that, red above. The PM2.5 or PM10 sensors are
+  used, whichever the unit measures.
+
+![Air purifier card](docs/particle-card.png)
+
 ## What each page shows
 
 - **Heat pump**: status and fault (shown only while active), heating zone 1 (and zone 2 when configured) water
@@ -39,8 +47,9 @@ Each page starts with a drawing of the appliance:
   compressor.
 - **Ventilation**: AirPack4 mode, season and special function, air temperatures, heat recovery efficiency and power,
   bypass, anti-freeze, airflow, filter wear and replacement dates; HomEvap mode, room and duct humidity against
-  their setpoints, demand and outputs, alarms; 24-hour history of air temperatures, humidity and airflow. Error and
-  warning tiles appear only while active.
+  their setpoints, demand and outputs, alarms; Particle+ state, mode, fan, PM in and out, set point, filter wear and
+  pressure drops; 24-hour history of air temperatures, humidity, airflow and PM. Error and warning tiles appear only
+  while active.
 
 ## Installation
 
@@ -86,6 +95,7 @@ Options:
 | `title` | `Appliances` | Dashboard title |
 | `heat_pump_card` | | Options for the Heat Pump Hydraulic Card, over the generated ones; `entities` are merged key by key, `null` removes one |
 | `ventilation_card` | | The same for the ventilation card (`title`, `entities`) |
+| `particle_card` | | The same for the air purifier card (`title`, `pm`, `entities`) |
 
 The generated heat pump drawing assumes underfloor heating and no buffer. A buffer without sensors, radiators, or a
 tank heater are set like this:
@@ -101,7 +111,7 @@ strategy:
 ```
 
 The ventilation card also works on its own (**Add card > Ventilation (heat recovery)**); without `entities` it finds
-the AirPack4 and the HomEvap itself.
+the AirPack4 and the HomEvap itself. So does the air purifier card (**Add card > Air purifier (Particle+)**).
 
 To change a page by hand, use **Take control** in the dashboard menu: it turns the generated pages into ordinary
 editable cards, which no longer follow the integrations.
