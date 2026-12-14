@@ -2,7 +2,7 @@
 // Card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card),
 // built from the entities of their integrations.
 
-export const VERSION = "0.2.4";
+export const VERSION = "0.2.5";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -581,8 +581,7 @@ const VENTILATION_STYLE = `
   .blades { fill: var(--secondary-text-color); transform-box: view-box; }
   .spin { animation: spin var(--fan, 2s) linear infinite; }
   .bypass { fill: none; stroke-width: 3; stroke-dasharray: 6 5; }
-  .home { fill: var(--secondary-text-color); }
-  .track { fill: var(--card-background-color, #fff); stroke: var(--secondary-text-color); stroke-width: 1; }
+  .home { fill: var(--secondary-text-color); }  .track { fill: var(--card-background-color, #fff); stroke: var(--secondary-text-color); stroke-width: 1; }
   .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 6px 16px;
     padding: 6px 4px 0; font-size: 0.9em; color: var(--secondary-text-color); }
   .bar { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; cursor: pointer; }
@@ -742,7 +741,7 @@ export class AppliancesVentilationCard extends ElementBase {
           <span class="title">${escapeHtml(this._config.title ?? "Ventilation")}</span>
           ${chips.join("")}
         </div>
-        <svg viewBox="0 0 520 270" role="img" aria-label="Heat recovery unit air flows">
+        <svg viewBox="0 0 520 ${entities.room_humidity_setpoint ? 290 : 270}" role="img" aria-label="Heat recovery unit air flows">
           <defs>
             <linearGradient id="g-outdoor" gradientUnits="userSpaceOnUse" x1="20" y1="0" x2="500" y2="0">
               <stop offset="0" stop-color="${temperatureColor(outside)}"/>
@@ -785,12 +784,13 @@ export class AppliancesVentilationCard extends ElementBase {
           ${
             entities.room_humidity_setpoint
               ? `<g${ref("room_humidity_setpoint")}><title>Room RH target</title>
-                  <path class="home" d="M401,80 v-6 h-2 l7,-6 l7,6 h-2 v6 z"/>
-                  <text x="416" y="80" class="small">${escapeHtml(text("room_humidity_setpoint"))}</text></g>`
+                  <text x="480" y="232" text-anchor="middle" class="small">target RH</text>
+                  <path class="home" d="M480,240 L502,258 H497 V284 H463 V258 H458 Z"/>
+                  <text x="480" y="271" dy="0.35em" text-anchor="middle" class="drop-text">${escapeHtml(text("room_humidity_setpoint"))}</text></g>`
               : ""
           }
-          <text x="500" y="232" text-anchor="end" class="small">Supply air</text>
-          ${label("supply", 500, 250, "", "end")}
+          <text x="500" y="${entities.room_humidity_setpoint ? 172 : 232}" text-anchor="end" class="small">Supply air</text>
+          ${label("supply", 500, entities.room_humidity_setpoint ? 190 : 250, "", "end")}
           ${label("duct_humidity", 420, 250, "RH ", "end")}
           ${label("supply_flow", 330, 182, "", "middle", "small")}
 
