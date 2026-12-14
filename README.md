@@ -23,8 +23,9 @@ Each page starts with a drawing of the appliance:
   energy counters and the fault.
 - **Ventilation**: `custom:appliances-ventilation-card`, part of this plugin. The outdoor and extract air cross in the
   heat exchanger, each duct coloured by its temperature (blue at -10 °C to red at 30 °C); fans turn with the
-  intensity, the bypass shows as a dashed path around the exchanger, filter marks turn amber at 70 % and red at 90 %
-  wear, and the HomEvap sits in the supply duct with its demand and the supply humidity. The exhaust air has no
+  intensity, the bypass shows as a dashed path around the exchanger, the efficiency sits in the exchanger, filter
+  wear shows as progress bars (on the ducts and below the drawing) that turn amber at 70 % and red at 90 %, and the
+  HomEvap sits in the supply duct as a droplet with its demand inside, next to the supply humidity. The exhaust air has no
   sensor; its temperature is estimated (≈) from the exchanger balance. Every value opens its entity on a tap.
 
 ![Ventilation card](docs/ventilation-card.png)
