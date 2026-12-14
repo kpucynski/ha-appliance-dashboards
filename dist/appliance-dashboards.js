@@ -2,7 +2,7 @@
 // Card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card),
 // built from the entities of their integrations.
 
-export const VERSION = "0.2.6";
+export const VERSION = "0.2.7";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -581,7 +581,6 @@ const VENTILATION_STYLE = `
   .blades { fill: var(--secondary-text-color); transform-box: view-box; }
   .spin { animation: spin var(--fan, 2s) linear infinite; }
   .bypass { fill: none; stroke-width: 3; stroke-dasharray: 6 5; }
-  .home { fill: var(--secondary-text-color); }
   .track { fill: var(--card-background-color, #fff); stroke: var(--secondary-text-color); stroke-width: 1; }
   .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 6px 16px;
     padding: 6px 4px 0; font-size: 0.9em; color: var(--secondary-text-color); }
@@ -596,9 +595,19 @@ const VENTILATION_STYLE = `
   @media (prefers-reduced-motion: reduce) { .dash, .spin { animation: none; } }
 `;
 
+const fanSvg = (x, y, spinning, style = "") => `
+  <g style="${style}">
+    <circle class="fan" cx="${x}" cy="${y}" r="17"/>
+    <g class="blades${spinning ? " spin" : ""}" style="transform-origin:${x}px ${y}px">
+      <path d="M${x},${y} q-4,-13 0,-14 q5,1 0,14 z"/>
+      <path d="M${x},${y} q-4,-13 0,-14 q5,1 0,14 z" transform="rotate(120 ${x} ${y})"/>
+      <path d="M${x},${y} q-4,-13 0,-14 q5,1 0,14 z" transform="rotate(240 ${x} ${y})"/>
+    </g>
+  </g>`;
+
 const ElementBase = typeof HTMLElement === "undefined" ? class {} : HTMLElement;
 
-export class AppliancesVentilationCard extends ElementBase {
+class DrawingCard extends ElementBase {
   static getStubConfig() {
     return {};
   }
@@ -620,14 +629,6 @@ export class AppliancesVentilationCard extends ElementBase {
 
   getGridOptions() {
     return { columns: "full", min_columns: 6 };
-  }
-
-  _entities() {
-    if (this._config.entities) return this._config.entities;
-    return ventilationEntities(
-      findAppliance(this._hass, APPLIANCES.airpack),
-      findAppliance(this._hass, APPLIANCES.homevap),
-    );
   }
 
   _render() {
@@ -654,7 +655,7 @@ export class AppliancesVentilationCard extends ElementBase {
     this.shadowRoot.innerHTML = `<style>${VENTILATION_STYLE}</style>${this._html(entities, states)}`;
   }
 
-  _html(entities, states) {
+  _tools(entities, states) {
     const num = (key) => Number.parseFloat(states[key]?.state);
     const on = (key) => states[key]?.state === "on";
     const text = (key) => {
@@ -669,7 +670,30 @@ export class AppliancesVentilationCard extends ElementBase {
       entities[key]
         ? `<text x="${x}" y="${y}" text-anchor="${anchor}" class="${cls}"${ref(key)}>${escapeHtml(prefix)}${escapeHtml(text(key))}</text>`
         : "";
+    const wear = (key) => Math.min(100, Math.max(0, num(key) || 0));
+    const wearBar = (key, name) =>
+      entities[key]
+        ? `<div class="bar"${ref(key)}>
+            <span>${escapeHtml(name)}</span>
+            <div class="bar-track"><div class="bar-fill" style="width:${wear(key)}%;background:${wearColor(num(key))}"></div></div>
+            <span>${escapeHtml(text(key))}</span>
+          </div>`
+        : "";
+    return { num, on, text, ref, label, wear, wearBar };
+  }
+}
 
+export class AppliancesVentilationCard extends DrawingCard {
+  _entities() {
+    if (this._config.entities) return this._config.entities;
+    return ventilationEntities(
+      findAppliance(this._hass, APPLIANCES.airpack),
+      findAppliance(this._hass, APPLIANCES.homevap),
+    );
+  }
+
+  _html(entities, states) {
+    const { num, on, text, ref, label, wear, wearBar } = this._tools(entities, states);
     const outside = num("outside");
     const hxIn = Number.isFinite(num("after_preheater")) ? num("after_preheater") : outside;
     const supply = num("supply");
@@ -690,30 +714,13 @@ export class AppliancesVentilationCard extends ElementBase {
     };
     const supplyStyle = `--speed:${flowSeconds("supply_intensity")}s;--fan:${flowSeconds("supply_intensity") / 2}s`;
     const exhaustStyle = `--speed:${flowSeconds("exhaust_intensity")}s;--fan:${flowSeconds("exhaust_intensity") / 2}s`;
-    const fan = (x, style) => `
-      <g style="${style}">
-        <circle class="fan" cx="${x}" cy="205" r="17"/>
-        <g class="blades${fansOn ? " spin" : ""}" style="transform-origin:${x}px 205px">
-          <path d="M${x},205 q-4,-13 0,-14 q5,1 0,14 z"/>
-          <path d="M${x},205 q-4,-13 0,-14 q5,1 0,14 z" transform="rotate(120 ${x} 205)"/>
-          <path d="M${x},205 q-4,-13 0,-14 q5,1 0,14 z" transform="rotate(240 ${x} 205)"/>
-        </g>
-      </g>`;
-    const wear = (key) => Math.min(100, Math.max(0, num(key) || 0));
+    const fan = (x, style) => fanSvg(x, 205, fansOn, style);
     const filter = (key, x) =>
       entities[key]
         ? `<g${ref(key)}><title>${escapeHtml(text(key))}</title>
             <rect class="track" x="${x - 4}" y="83" width="8" height="24" rx="2"/>
             <rect x="${x - 4}" y="${107 - (24 * wear(key)) / 100}" width="8" height="${(24 * wear(key)) / 100}" rx="2" fill="${wearColor(num(key))}"/>
           </g>`
-        : "";
-    const wearBar = (key, name) =>
-      entities[key]
-        ? `<div class="bar"${ref(key)}>
-            <span>${escapeHtml(name)}</span>
-            <div class="bar-track"><div class="bar-fill" style="width:${wear(key)}%;background:${wearColor(num(key))}"></div></div>
-            <span>${escapeHtml(text(key))}</span>
-          </div>`
         : "";
     const filters = wearBar("supply_filter", "Supply filter") + wearBar("exhaust_filter", "Extract filter");
 
@@ -724,7 +731,7 @@ export class AppliancesVentilationCard extends ElementBase {
     const showDashes = fansOn;
     // The room humidity target takes the space below the supply duct end, so the supply labels go above it.
     const supplyTop = entities.room_humidity_setpoint ? 148 : 232;
-    const height = entities.room_humidity_setpoint ? 290 : entities.duct_humidity ? 275 : 270;
+    const height = !entities.room_humidity_setpoint && entities.duct_humidity ? 275 : 270;
 
     const chips = [
       entities.error && on("error") && `<span class="chip alert"${ref("error")}>Error</span>`,
@@ -788,9 +795,8 @@ export class AppliancesVentilationCard extends ElementBase {
           ${
             entities.room_humidity_setpoint
               ? `<g${ref("room_humidity_setpoint")}><title>Room RH target</title>
-                  <text x="480" y="232" text-anchor="middle" class="small">target RH</text>
-                  <path class="home" d="M480,240 L502,258 H497 V284 H463 V258 H458 Z"/>
-                  <text x="480" y="271" dy="0.35em" text-anchor="middle" class="drop-text">${escapeHtml(text("room_humidity_setpoint"))}</text></g>`
+                  <text x="500" y="232" text-anchor="end" class="small">target RH</text>
+                  <text x="500" y="250" text-anchor="end">${escapeHtml(text("room_humidity_setpoint"))}</text></g>`
               : ""
           }
           <text x="500" y="${supplyTop}" text-anchor="end" class="small">Supply air</text>

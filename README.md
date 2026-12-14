@@ -25,7 +25,7 @@ Each page starts with a drawing of the appliance:
   heat exchanger, each duct coloured by its temperature (blue at -10 °C to red at 30 °C); fans turn with the
   intensity, the bypass shows as a dashed path around the exchanger, the efficiency sits in the exchanger, filter
   wear shows as progress bars (on the ducts and below the drawing) that turn amber at 70 % and red at 90 %, and the
-  HomEvap sits in the supply duct as a box with a droplet, the demand inside it, next to the supply humidity; the room humidity target sits in a small house below the end
+  HomEvap sits in the supply duct as a box with a droplet, the demand inside it, next to the supply humidity; the room humidity target sits below the end
   of the supply duct. The exhaust air has no
   sensor; its temperature is estimated (≈) from the exchanger balance. Every value opens its entity on a tap.
 
