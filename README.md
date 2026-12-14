@@ -5,7 +5,7 @@ A dashboard strategy that builds an **Appliances** dashboard with two pages, eac
 | Page | Devices | Integration |
 | --- | --- | --- |
 | Heat pump | Rotenso Aquami | [ha-rotenso-aquami](https://github.com/kpucynski/ha-rotenso-aquami) |
-| Ventilation | Thessla Green AirPack4 (heat recovery), HomEvap (humidifier), Thessla Green Particle+ (air purifier, optional) | [ha-thesslagreen](https://github.com/kpucynski/ha-thesslagreen), [ha-homevap](https://github.com/kpucynski/ha-homevap) |
+| Mechanical Heat Recovery Ventilation | Thessla Green AirPack4 (heat recovery), HomEvap (humidifier), Thessla Green Particle+ (air purifier, optional) | [ha-thesslagreen](https://github.com/kpucynski/ha-thesslagreen), [ha-homevap](https://github.com/kpucynski/ha-homevap) |
 
 The strategy finds the entities through their integrations, not by entity ID, so renamed devices and entities keep
 working. Cards for entities a device does not have, or that are disabled or hidden, are left out; a page whose
@@ -21,12 +21,13 @@ Each page starts with a drawing of the appliance:
   the page says so). The strategy maps the Aquami entities for it: outlet and return water, flow, heat output,
   compressor, fan, defrost, the 3-way valve, backup heater, hot water tank and target, internal and floor pumps,
   energy counters and the fault.
-- **Ventilation**: `custom:appliances-ventilation-card` (titled "Heat recovery"), part of this plugin. The outdoor
+- **Ventilation**: `custom:appliances-ventilation-card` (titled "Mechanical Heat Recovery Ventilation"), part of this plugin. The outdoor
   and extract air cross in the heat exchanger, each duct coloured by its temperature (blue at -10 °C to red at 30 °C);
   the unit's remote sensor ("environment") shows the temperature of the room where the unit stands, above the unit;
   fans turn with the intensity, the bypass duct runs from the outdoor air along the bottom of the unit, under the
   other ducts, to the supply air, with its damper (grey with the blade across when closed, coloured with moving air and the
-  blade along the duct when open), the efficiency sits in the exchanger, filter
+  blade along the duct when open), the efficiency sits in the exchanger, which fills up to that percentage in red below 60 %, amber below 80 % and
+  green from 80 % (the steps of the efficiency gauge), filter
   wear shows as progress bars (on the ducts and below the drawing) that turn amber at 70 % and red at 90 %, and the
   HomEvap sits in the supply duct as a box with a droplet, the demand inside it, next to the supply humidity; the room humidity target sits below the end
   of the supply duct. The exhaust air has no
@@ -113,7 +114,7 @@ strategy:
       dhw_heater: binary_sensor.aquami_tank_heater
 ```
 
-The ventilation card also works on its own (**Add card > Ventilation (heat recovery)**); without `entities` it finds
+The ventilation card also works on its own (**Add card > Mechanical Heat Recovery Ventilation**); without `entities` it finds
 the AirPack4 and the HomEvap itself. So does the air purifier card (**Add card > Air purifier (Particle+)**).
 
 To change a page by hand, use **Take control** in the dashboard menu: it turns the generated pages into ordinary

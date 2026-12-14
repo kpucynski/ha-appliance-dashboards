@@ -9,6 +9,7 @@ import {
   PARTICLE_CARD,
   pmColor,
   VENTILATION_CARD,
+  efficiencyColor,
   estimateExhaust,
   generateDashboard,
   temperatureColor,
@@ -216,6 +217,10 @@ test("exhaust air estimate and colour scale", () => {
   assert.ok(Number.isNaN(estimateExhaust({ hxIn: 0, extract: 22 })));
   assert.equal(temperatureColor(-20), "hsl(220, 75%, 50%)");
   assert.equal(temperatureColor(40), "hsl(0, 75%, 50%)");
+  assert.equal(efficiencyColor(80), "#16a34a");
+  assert.equal(efficiencyColor(79), "#f59e0b");
+  assert.equal(efficiencyColor(59), "#dc2626");
+  assert.ok(efficiencyColor(NaN).startsWith("var("));
 });
 
 test("the ventilation card renders values and alarms", async () => {

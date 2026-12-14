@@ -2,7 +2,7 @@
 // Card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card, and an
 // optional Particle+, drawn by appliances-particle-card), built from the entities of their integrations.
 
-export const VERSION = "0.2.9";
+export const VERSION = "0.2.10";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -510,7 +510,7 @@ export function ventilationView(hass, options = {}) {
     ),
   );
   return view(
-    "Ventilation",
+    "Mechanical Heat Recovery Ventilation",
     "ventilation",
     "mdi:hvac",
     badges([
@@ -642,6 +642,12 @@ export function estimateExhaust({ hxIn, supply, extract, supplyFlow, exhaustFlow
 
 const escapeHtml = (text) =>
   String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+// Same steps as the efficiency gauge on the page: red below 60 %, amber below 80 %, green from 80 %.
+export const efficiencyColor = (efficiency) =>
+  !Number.isFinite(efficiency)
+    ? "var(--disabled-text-color, #9e9e9e)"
+    : efficiency >= 80 ? "#16a34a" : efficiency >= 60 ? "#f59e0b" : "#dc2626";
 
 const wearColor = (wear) =>
   !Number.isFinite(wear) ? "var(--disabled-text-color, #9e9e9e)" : wear >= 90 ? "#dc2626" : wear >= 70 ? "#f59e0b" : "#16a34a";
@@ -821,6 +827,9 @@ export class AppliancesVentilationCard extends DrawingCard {
     // other ducts, to the supply duct; the damper sits on its bottom run at (236, 235).
     const bypassPath = "M172,95 L172,223 Q172,235 184,235 L288,235 Q300,235 300,223 L300,205";
     const bypassAngle = bypassOpen ? 0 : 90;
+    const hxPoints = "230,108 272,150 230,192 188,150";
+    const efficiency = num("efficiency");
+    const efficiencyLevel = Number.isFinite(efficiency) ? Math.min(100, Math.max(0, efficiency)) : 0;
     const bypassState = entities.bypass_damper ? (bypassOpen ? "open" : "closed") : "–";
     // The unit's remote sensor (TO) hangs in the room where the unit stands, outside the unit box.
     const ambient = num("ambient");
@@ -855,7 +864,7 @@ export class AppliancesVentilationCard extends DrawingCard {
     return `
       <ha-card>
         <div class="header">
-          <span class="title">${escapeHtml(this._config.title ?? "Heat recovery")}</span>
+          <span class="title">${escapeHtml(this._config.title ?? "Mechanical Heat Recovery Ventilation")}</span>
           ${chips.join("")}
         </div>
         <svg viewBox="0 0 520 ${height}" role="img" aria-label="Heat recovery unit air flows">
@@ -872,6 +881,7 @@ export class AppliancesVentilationCard extends DrawingCard {
               <stop offset="0.7" stop-color="${temperatureColor(exhaust)}"/>
               <stop offset="1" stop-color="${temperatureColor(exhaust)}"/>
             </linearGradient>
+            <clipPath id="hx-clip"><polygon points="${hxPoints}"/></clipPath>
           </defs>
           <rect class="unit" x="145" y="55" width="170" height="225" rx="10"/>
           <g${ref("bypass_damper")}><title>Bypass ${bypassState}</title>
@@ -885,7 +895,12 @@ export class AppliancesVentilationCard extends DrawingCard {
           ${showDashes ? `<path class="dash" style="${exhaustStyle}" d="${extractPath}"/>` : ""}
           <path d="${outdoorPath}" fill="none" stroke="url(#g-outdoor)" stroke-width="14" stroke-linejoin="round" stroke-linecap="round"/>
           ${showDashes ? `<path class="dash" style="${supplyStyle}" d="${outdoorPath}"/>` : ""}
-          <polygon class="hx" points="230,108 272,150 230,192 188,150"${ref("efficiency")}/>
+          <g${ref("efficiency")}>
+            <polygon class="hx" points="${hxPoints}"/>
+            <rect clip-path="url(#hx-clip)" x="188" y="${192 - 0.84 * efficiencyLevel}" width="84" height="${0.84 * efficiencyLevel}"
+              fill="${efficiencyColor(efficiency)}" opacity="0.35"/>
+            <polygon points="${hxPoints}" fill="none" stroke="${entities.efficiency ? efficiencyColor(efficiency) : "var(--secondary-text-color)"}" stroke-width="2"/>
+          </g>
           ${filter("supply_filter", 160)}
           ${filter("exhaust_filter", 300)}
           ${fan(115, exhaustStyle)}
@@ -1039,7 +1054,7 @@ if (typeof customElements !== "undefined") {
     window.customCards = window.customCards ?? [];
     window.customCards.push({
       type: VENTILATION_CARD,
-      name: "Ventilation (heat recovery)",
+      name: "Mechanical Heat Recovery Ventilation",
       description: "Air flows of a Thessla Green AirPack4 with the HomEvap humidifier in the supply duct.",
     });
   }
