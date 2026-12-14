@@ -2,7 +2,7 @@
 // Card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card),
 // built from the entities of their integrations.
 
-export const VERSION = "0.2.5";
+export const VERSION = "0.2.6";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -581,7 +581,8 @@ const VENTILATION_STYLE = `
   .blades { fill: var(--secondary-text-color); transform-box: view-box; }
   .spin { animation: spin var(--fan, 2s) linear infinite; }
   .bypass { fill: none; stroke-width: 3; stroke-dasharray: 6 5; }
-  .home { fill: var(--secondary-text-color); }  .track { fill: var(--card-background-color, #fff); stroke: var(--secondary-text-color); stroke-width: 1; }
+  .home { fill: var(--secondary-text-color); }
+  .track { fill: var(--card-background-color, #fff); stroke: var(--secondary-text-color); stroke-width: 1; }
   .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 6px 16px;
     padding: 6px 4px 0; font-size: 0.9em; color: var(--secondary-text-color); }
   .bar { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; cursor: pointer; }
@@ -721,6 +722,9 @@ export class AppliancesVentilationCard extends ElementBase {
     const outdoorPath = "M20,95 L180,95 L280,205 L500,205";
     const extractPath = "M500,95 L280,95 L180,205 L20,205";
     const showDashes = fansOn;
+    // The room humidity target takes the space below the supply duct end, so the supply labels go above it.
+    const supplyTop = entities.room_humidity_setpoint ? 148 : 232;
+    const height = entities.room_humidity_setpoint ? 290 : entities.duct_humidity ? 275 : 270;
 
     const chips = [
       entities.error && on("error") && `<span class="chip alert"${ref("error")}>Error</span>`,
@@ -741,7 +745,7 @@ export class AppliancesVentilationCard extends ElementBase {
           <span class="title">${escapeHtml(this._config.title ?? "Ventilation")}</span>
           ${chips.join("")}
         </div>
-        <svg viewBox="0 0 520 ${entities.room_humidity_setpoint ? 290 : 270}" role="img" aria-label="Heat recovery unit air flows">
+        <svg viewBox="0 0 520 ${height}" role="img" aria-label="Heat recovery unit air flows">
           <defs>
             <linearGradient id="g-outdoor" gradientUnits="userSpaceOnUse" x1="20" y1="0" x2="500" y2="0">
               <stop offset="0" stop-color="${temperatureColor(outside)}"/>
@@ -778,9 +782,9 @@ export class AppliancesVentilationCard extends ElementBase {
           ${Number.isFinite(exhaust) ? `<text x="20" y="250">≈ ${exhaust.toFixed(1)} °C</text>` : ""}
           ${label("exhaust_flow", 115, 182, "", "middle", "small")}
 
-          <text x="500" y="62" text-anchor="end" class="small">Extract air (rooms)</text>
-          ${label("extract", 500, 80, "", "end")}
-          ${label("room_humidity", 395, 80, "RH ", "end")}
+          <text x="500" y="${entities.room_humidity ? 44 : 62}" text-anchor="end" class="small">Extract air (rooms)</text>
+          ${label("extract", 500, entities.room_humidity ? 62 : 80, "", "end")}
+          ${label("room_humidity", 500, 80, "RH ", "end")}
           ${
             entities.room_humidity_setpoint
               ? `<g${ref("room_humidity_setpoint")}><title>Room RH target</title>
@@ -789,20 +793,20 @@ export class AppliancesVentilationCard extends ElementBase {
                   <text x="480" y="271" dy="0.35em" text-anchor="middle" class="drop-text">${escapeHtml(text("room_humidity_setpoint"))}</text></g>`
               : ""
           }
-          <text x="500" y="${entities.room_humidity_setpoint ? 172 : 232}" text-anchor="end" class="small">Supply air</text>
-          ${label("supply", 500, entities.room_humidity_setpoint ? 190 : 250, "", "end")}
-          ${label("duct_humidity", 420, 250, "RH ", "end")}
+          <text x="500" y="${supplyTop}" text-anchor="end" class="small">Supply air</text>
+          ${label("supply", 500, supplyTop + 18, "", "end")}
+          ${label("duct_humidity", 500, supplyTop + 36, "RH ", "end")}
           ${label("supply_flow", 330, 182, "", "middle", "small")}
 
           ${
             humidifier
               ? `<g${ref(entities.humidity_demand ? "humidity_demand" : "humidifier_mode")}>
                   <title>Humidifier ${escapeHtml(text("humidifier_mode"))}, demand ${escapeHtml(text("humidity_demand"))}</title>
-                  ${entities.humidity_demand ? `<text x="407" y="170" text-anchor="middle" class="small">demand</text>` : ""}
-                  <rect class="humidifier${humidifierOn ? "" : " off"}" x="379" y="177" width="56" height="56" rx="6"/>
-                  <path d="M407,182 C398,195 390,204 390,213 a17,17 0 0 0 34,0 C424,204 416,195 407,182 z"
+                  ${entities.humidity_demand ? `<text x="393" y="170" text-anchor="middle" class="small">demand</text>` : ""}
+                  <rect class="humidifier${humidifierOn ? "" : " off"}" x="365" y="177" width="56" height="56" rx="6"/>
+                  <path d="M393,182 C384,195 376,204 376,213 a17,17 0 0 0 34,0 C410,204 402,195 393,182 z"
                     fill="${humidifierOn ? "#0ea5e9" : "var(--disabled-text-color, #9e9e9e)"}"/>
-                  ${entities.humidity_demand ? `<text x="407" y="207" dy="0.35em" text-anchor="middle" class="drop-text">${escapeHtml(text("humidity_demand"))}</text>` : ""}
+                  ${entities.humidity_demand ? `<text x="393" y="207" dy="0.35em" text-anchor="middle" class="drop-text">${escapeHtml(text("humidity_demand"))}</text>` : ""}
                 </g>`
               : ""
           }
