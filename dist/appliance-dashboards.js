@@ -2,7 +2,7 @@
 // Card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card, and an
 // optional Particle+, drawn by appliances-particle-card), built from the entities of their integrations.
 
-export const VERSION = "0.2.10";
+export const VERSION = "0.2.11";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -915,6 +915,7 @@ export class AppliancesVentilationCard extends DrawingCard {
           ${roomSensor}
           <text x="20" y="232" class="small">Exhaust air</text>
           ${Number.isFinite(exhaust) ? `<text x="20" y="250">≈ ${exhaust.toFixed(1)} °C</text>` : ""}
+          ${label("exhaust_intensity", 115, 167, "", "middle", "small")}
           ${label("exhaust_flow", 115, 182, "", "middle", "small")}
 
           <text x="500" y="${entities.room_humidity ? 44 : 62}" text-anchor="end" class="small">Extract air (rooms)</text>
@@ -930,6 +931,7 @@ export class AppliancesVentilationCard extends DrawingCard {
           <text x="500" y="${supplyTop}" text-anchor="end" class="small">Supply air</text>
           ${label("supply", 500, supplyTop + 18, "", "end")}
           ${label("duct_humidity", 500, supplyTop + 36, "RH ", "end")}
+          ${label("supply_intensity", 330, 167, "", "middle", "small")}
           ${label("supply_flow", 330, 182, "", "middle", "small")}
 
           ${

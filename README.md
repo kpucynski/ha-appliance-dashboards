@@ -24,7 +24,7 @@ Each page starts with a drawing of the appliance:
 - **Ventilation**: `custom:appliances-ventilation-card` (titled "Mechanical Heat Recovery Ventilation"), part of this plugin. The outdoor
   and extract air cross in the heat exchanger, each duct coloured by its temperature (blue at -10 °C to red at 30 °C);
   the unit's remote sensor ("environment") shows the temperature of the room where the unit stands, above the unit;
-  fans turn with the intensity, the bypass duct runs from the outdoor air along the bottom of the unit, under the
+  fans turn with the intensity, which shows above each fan's airflow (m³/h), the bypass duct runs from the outdoor air along the bottom of the unit, under the
   other ducts, to the supply air, with its damper (grey with the blade across when closed, coloured with moving air and the
   blade along the duct when open), the efficiency sits in the exchanger, which fills up to that percentage in red below 60 %, amber below 80 % and
   green from 80 % (the steps of the efficiency gauge), filter
