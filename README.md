@@ -21,9 +21,12 @@ Each page starts with a drawing of the appliance:
   the page says so). The strategy maps the Aquami entities for it: outlet and return water, flow, heat output,
   compressor, fan, defrost, the 3-way valve, backup heater, hot water tank and target, internal and floor pumps,
   energy counters and the fault.
-- **Ventilation**: `custom:appliances-ventilation-card`, part of this plugin. The outdoor and extract air cross in the
-  heat exchanger, each duct coloured by its temperature (blue at -10 °C to red at 30 °C); fans turn with the
-  intensity, the bypass shows as a dashed path around the exchanger, the efficiency sits in the exchanger, filter
+- **Ventilation**: `custom:appliances-ventilation-card` (titled "Heat recovery"), part of this plugin. The outdoor
+  and extract air cross in the heat exchanger, each duct coloured by its temperature (blue at -10 °C to red at 30 °C);
+  the unit's remote sensor ("environment") shows the temperature of the room where the unit stands, above the unit;
+  fans turn with the intensity, the bypass duct runs from the outdoor air along the bottom of the unit, under the
+  other ducts, to the supply air, with its damper (grey with the blade across when closed, coloured with moving air and the
+  blade along the duct when open), the efficiency sits in the exchanger, filter
   wear shows as progress bars (on the ducts and below the drawing) that turn amber at 70 % and red at 90 %, and the
   HomEvap sits in the supply duct as a box with a droplet, the demand inside it, next to the supply humidity; the room humidity target sits below the end
   of the supply duct. The exhaust air has no

@@ -2,7 +2,7 @@
 // Card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card, and an
 // optional Particle+, drawn by appliances-particle-card), built from the entities of their integrations.
 
-export const VERSION = "0.2.8";
+export const VERSION = "0.2.9";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -553,6 +553,7 @@ export const VENTILATION_CARD = "appliances-ventilation-card";
 export function ventilationEntities(a, h) {
   return defined({
     outside: a?.["sensor.outside_temperature"],
+    ambient: a?.["sensor.ambient_temperature"],
     after_preheater: a?.["sensor.fpx_temperature"],
     supply: a?.["sensor.supply_temperature"],
     extract: a?.["sensor.exhaust_temperature"],
@@ -665,7 +666,10 @@ const VENTILATION_STYLE = `
   .fan { fill: var(--card-background-color, #fff); stroke: var(--secondary-text-color); stroke-width: 1.5; }
   .blades { fill: var(--secondary-text-color); transform-box: view-box; }
   .spin { animation: spin var(--fan, 2s) linear infinite; }
-  .bypass { fill: none; stroke-width: 3; stroke-dasharray: 6 5; }
+  .bypass { fill: none; stroke-width: 6; stroke-linecap: round; }
+  .bypass.closed { stroke: var(--disabled-text-color, #9e9e9e); opacity: 0.45; }
+  .damper { fill: var(--card-background-color, #fff); stroke: var(--secondary-text-color); stroke-width: 1.5; }
+  .blade { stroke: var(--secondary-text-color); stroke-width: 2.5; stroke-linecap: round; }
   .track { fill: var(--card-background-color, #fff); stroke: var(--secondary-text-color); stroke-width: 1; }
   .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 6px 16px;
     padding: 6px 4px 0; font-size: 0.9em; color: var(--secondary-text-color); }
@@ -813,10 +817,27 @@ export class AppliancesVentilationCard extends DrawingCard {
     const humidifierOn = entities.humidifier_power ? on("humidifier_power") : true;
     const outdoorPath = "M20,95 L180,95 L280,205 L500,205";
     const extractPath = "M500,95 L280,95 L180,205 L20,205";
+    // The bypass leaves the outdoor duct before the exchanger and runs along the bottom of the unit, under the
+    // other ducts, to the supply duct; the damper sits on its bottom run at (236, 235).
+    const bypassPath = "M172,95 L172,223 Q172,235 184,235 L288,235 Q300,235 300,223 L300,205";
+    const bypassAngle = bypassOpen ? 0 : 90;
+    const bypassState = entities.bypass_damper ? (bypassOpen ? "open" : "closed") : "–";
+    // The unit's remote sensor (TO) hangs in the room where the unit stands, outside the unit box.
+    const ambient = num("ambient");
+    const roomSensor = entities.ambient
+      ? `<g${ref("ambient")}><title>Unit room temperature ${escapeHtml(text("ambient"))}</title>
+          <rect class="track" x="162" y="16" width="6" height="26" rx="3"/>
+          <circle class="damper" cx="165" cy="44" r="6.5"/>
+          <circle cx="165" cy="44" r="4" fill="${temperatureColor(ambient)}"/>
+          <rect x="163.5" y="22" width="3" height="22" rx="1.5" fill="${temperatureColor(ambient)}"/>
+          <text x="178" y="28" class="small">environment</text>
+          <text x="178" y="46">${escapeHtml(text("ambient"))}</text>
+        </g>`
+      : "";
     const showDashes = fansOn;
     // The room humidity target takes the space below the supply duct end, so the supply labels go above it.
     const supplyTop = entities.room_humidity_setpoint ? 148 : 232;
-    const height = !entities.room_humidity_setpoint && entities.duct_humidity ? 275 : 270;
+    const height = 300;
 
     const chips = [
       entities.error && on("error") && `<span class="chip alert"${ref("error")}>Error</span>`,
@@ -834,7 +855,7 @@ export class AppliancesVentilationCard extends DrawingCard {
     return `
       <ha-card>
         <div class="header">
-          <span class="title">${escapeHtml(this._config.title ?? "Ventilation")}</span>
+          <span class="title">${escapeHtml(this._config.title ?? "Heat recovery")}</span>
           ${chips.join("")}
         </div>
         <svg viewBox="0 0 520 ${height}" role="img" aria-label="Heat recovery unit air flows">
@@ -852,24 +873,31 @@ export class AppliancesVentilationCard extends DrawingCard {
               <stop offset="1" stop-color="${temperatureColor(exhaust)}"/>
             </linearGradient>
           </defs>
-          <rect class="unit" x="145" y="55" width="170" height="195" rx="10"/>
+          <rect class="unit" x="145" y="55" width="170" height="225" rx="10"/>
+          <g${ref("bypass_damper")}><title>Bypass ${bypassState}</title>
+            <path class="bypass${bypassOpen ? "" : " closed"}" stroke="${temperatureColor(hxIn)}" d="${bypassPath}"/>
+            ${bypassOpen && showDashes ? `<path class="dash" style="${supplyStyle}" d="${bypassPath}"/>` : ""}
+            <circle class="damper" cx="236" cy="235" r="8"/>
+            <line class="blade" x1="229" y1="235" x2="243" y2="235" transform="rotate(${bypassAngle} 236 235)"/>
+            <text x="248" y="228" class="small">bypass</text>
+          </g>
           <path d="${extractPath}" fill="none" stroke="url(#g-extract)" stroke-width="14" stroke-linejoin="round" stroke-linecap="round"/>
           ${showDashes ? `<path class="dash" style="${exhaustStyle}" d="${extractPath}"/>` : ""}
           <path d="${outdoorPath}" fill="none" stroke="url(#g-outdoor)" stroke-width="14" stroke-linejoin="round" stroke-linecap="round"/>
           ${showDashes ? `<path class="dash" style="${supplyStyle}" d="${outdoorPath}"/>` : ""}
-          ${bypassOpen ? `<path class="bypass" stroke="${temperatureColor(outside)}" d="M190,95 C330,70 330,150 300,205"><title>Bypass open</title></path>` : ""}
           <polygon class="hx" points="230,108 272,150 230,192 188,150"${ref("efficiency")}/>
           ${filter("supply_filter", 160)}
           ${filter("exhaust_filter", 300)}
           ${fan(115, exhaustStyle)}
           ${fan(330, supplyStyle)}
           ${entities.efficiency ? `<text x="230" y="150" text-anchor="middle" dominant-baseline="central" class="big"${ref("efficiency")}>${escapeHtml(text("efficiency"))}</text>` : ""}
-          ${label("recovery_power", 230, 225, "", "middle")}
-          <text x="230" y="243" text-anchor="middle" class="small">heat recovery</text>
+          ${label("recovery_power", 230, 258, "", "middle")}
+          <text x="230" y="273" text-anchor="middle" class="small">heat recovery</text>
           ${label("after_preheater", 230, 72, "after pre-heater ", "middle", "small")}
 
           <text x="20" y="62" class="small">Outdoor air</text>
           ${label("outside", 20, 80, "")}
+          ${roomSensor}
           <text x="20" y="232" class="small">Exhaust air</text>
           ${Number.isFinite(exhaust) ? `<text x="20" y="250">≈ ${exhaust.toFixed(1)} °C</text>` : ""}
           ${label("exhaust_flow", 115, 182, "", "middle", "small")}
