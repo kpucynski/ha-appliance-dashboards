@@ -1086,6 +1086,21 @@
    "platform": "rotenso_aquami",
    "translation_key": "zone2_water_temperature"
   },
+  "sensor.home_grenton_a_in_belimo_co2": {
+   "device_id": "dev_vclu",
+   "entity_id": "sensor.home_grenton_a_in_belimo_co2",
+   "platform": "mqtt"
+  },
+  "sensor.home_grenton_a_in_belimo_voc": {
+   "device_id": "dev_vclu",
+   "entity_id": "sensor.home_grenton_a_in_belimo_voc",
+   "platform": "mqtt"
+  },
+  "sensor.home_grenton_a_in_water_pressure_in": {
+   "device_id": "dev_vclu",
+   "entity_id": "sensor.home_grenton_a_in_water_pressure_in",
+   "platform": "mqtt"
+  },
   "sensor.homevap_32_direct_cooling_demand": {
    "device_id": "dev_homevap",
    "entity_id": "sensor.homevap_32_direct_cooling_demand",
@@ -1385,6 +1400,11 @@
    "entity_id": "sensor.particle_set_point_type",
    "platform": "thesslagreen",
    "translation_key": "regulation"
+  },
+  "valve.home_virtual_clu_s_1_09_1_zawor_wody": {
+   "device_id": "dev_vclu",
+   "entity_id": "valve.home_virtual_clu_s_1_09_1_zawor_wody",
+   "platform": "mqtt"
   }
  },
  "states": {
@@ -2310,6 +2330,27 @@
    "entity_id": "sensor.aquami_zone_2_water_temperature",
    "state": "1"
   },
+  "sensor.home_grenton_a_in_belimo_co2": {
+   "attributes": {
+    "friendly_name": "Home Grenton A_IN_Belimo_CO2"
+   },
+   "entity_id": "sensor.home_grenton_a_in_belimo_co2",
+   "state": "1"
+  },
+  "sensor.home_grenton_a_in_belimo_voc": {
+   "attributes": {
+    "friendly_name": "Home Grenton A_IN_Belimo_VOC"
+   },
+   "entity_id": "sensor.home_grenton_a_in_belimo_voc",
+   "state": "1"
+  },
+  "sensor.home_grenton_a_in_water_pressure_in": {
+   "attributes": {
+    "friendly_name": "Home Grenton A_IN_Water_Pressure_In"
+   },
+   "entity_id": "sensor.home_grenton_a_in_water_pressure_in",
+   "state": "1"
+  },
   "sensor.homevap_32_direct_cooling_demand": {
    "attributes": {},
    "entity_id": "sensor.homevap_32_direct_cooling_demand",
@@ -2558,6 +2599,13 @@
   "sensor.particle_set_point_type": {
    "attributes": {},
    "entity_id": "sensor.particle_set_point_type",
+   "state": "1"
+  },
+  "valve.home_virtual_clu_s_1_09_1_zawor_wody": {
+   "attributes": {
+    "friendly_name": "Home Virtual CLU S_1_09_1_Zawor_Wody"
+   },
+   "entity_id": "valve.home_virtual_clu_s_1_09_1_zawor_wody",
    "state": "1"
   }
  }

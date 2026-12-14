@@ -21,7 +21,10 @@ Each page starts with a drawing of the appliance:
   [Heat Pump Hydraulic Card](https://github.com/Sturmi77/heatpump-hydraulic-card) (install it from HACS; until then
   the page says so). The strategy maps the Aquami entities for it: outlet and return water, flow, heat output,
   compressor, fan, defrost, the 3-way valve, backup heater, hot water tank and target, internal and floor pumps,
-  energy counters and the fault.
+  energy counters and the fault. "Water inlet" and "Water valve" tiles show the house cold-water inlet
+  pressure and the main water valve ([Grenton sensors](#grenton-sensors)); the card's own pressure gauge is for the
+  heating circuit. A "Smart grid (SG/EVU)" tile shows the electricity price signal of the SG and EVU inputs
+  (EVU on: Free, SG on: Normal, neither: High price), when smart grid is enabled on the controller.
 - **Ventilation**: `custom:appliances-ventilation-card` (titled with the device name, "Thessla Green AirPack4"), part of this plugin. The outdoor
   and extract air cross in the heat exchanger, each duct coloured by its temperature (blue at -10 °C to red at 30 °C);
   the unit's remote sensor ("environment") shows the temperature of the room where the unit stands, above the unit;
@@ -31,16 +34,22 @@ Each page starts with a drawing of the appliance:
   blade along the duct when open), the efficiency sits in the exchanger, which fills up to that percentage in red below 60 %, amber below 80 % and
   green from 80 % (the steps of the efficiency gauge), filter
   wear shows as progress bars (on the ducts and below the drawing) that turn amber at 70 % and red at 90 %, and the
-  HomEvap sits in the supply duct as a box with a droplet, the demand inside it, next to the supply humidity; the room humidity target sits below the end
-  of the supply duct. The exhaust air has no
-  sensor; its temperature is estimated (≈) from the exchanger balance. Every value opens its entity on a tap.
+  HomEvap sits in the supply duct as a box with a droplet, the demand inside it, with the room humidity target below it; the supply air values sit below
+  the end of the supply duct. The exhaust air has no
+  sensor; its temperature is estimated (≈) from the exchanger balance. In a house-shaped box at the rooms' end of the extract duct, CO₂ (ppm) and VOC
+  (ppb) of the Belimo 22DCV-11 in that duct (see [Grenton sensors](#grenton-sensors)), each with a dot coloured
+  Good, Fair, Poor or Very poor: green, lime, amber and red up to 800, 1000 and 1400 ppm CO₂ (the EN 13779 indoor air
+  classes IDA 1-3 at 400 ppm outdoors) and up to 220, 660 and 2200 ppb VOC (the TVOC guide levels of the German
+  Environment Agency, UBA: 1, 3 and 10 mg/m³). Every value opens its entity on a tap.
 
 ![Ventilation card](docs/ventilation-card.png)
 
 - **Air purifier** (on its own Air Purification page, when a Particle+ is found): `custom:appliances-particle-card`, titled "Thessla Green Particle+". The
   supply duct runs from In (outdoor PM) to Out (indoor PM); part of the air loops through the F7 pre-filter and the
-  HEPA filter, each with its wear, and back through the fan, which turns with its drive. PM is green up to the WHO
-  24-hour guideline (15 µg/m³ PM2.5, 45 µg/m³ PM10), amber up to twice that, red above. The PM2.5 or PM10 sensors are
+  HEPA filter, each with its wear, and back through the fan, which turns with its drive. PM is coloured by the
+  [European Air Quality Index](https://airindex.eea.europa.eu/AQI/index.html) (EEA, 2024 bands): Good, Fair,
+  Moderate, Poor, Very poor and Extremely poor up to 5, 15, 50, 90 and 140 µg/m³ PM2.5 (15, 45, 120, 195 and 270 µg/m³
+  PM10), in the index's own colours. The PM2.5 or PM10 sensors are
   used, whichever the unit measures.
 
 ![Air purifier card](docs/particle-card.png)
@@ -50,10 +59,11 @@ Each page starts with a drawing of the appliance:
 - **Heat pump**: status and fault (shown only while active), heating zone 1 (and zone 2 when configured) water
   temperatures and climate curve, hot water tank, COP and compressor gauges, outdoor unit electrics, pumps and
   heaters, daily electricity and heat for 30 days, 24-hour history of water temperatures, outdoor temperature and
-  compressor.
+  compressor; the smart grid signal (SG/EVU, also as a badge); the water inlet pressure and the main water valve.
 - **Ventilation**: AirPack4 mode, season and special function, air temperatures, heat recovery efficiency and power,
   bypass, anti-freeze, airflow, filter wear and replacement dates; HomEvap mode, room and duct humidity against
-  their setpoints, demand and outputs, alarms; 24-hour history of air temperatures, humidity and airflow. Error and
+  their setpoints, demand and outputs, alarms; 24-hour history of air temperatures, humidity, airflow and extract
+  air quality (CO₂, VOC). Error and
   warning tiles appear only while active.
 - **Air Purification**: Particle+ state, mode, fan, PM in and out, set point, filter wear and pressure drops, 24-hour
   PM history. Error and warning tiles appear only while active.
@@ -103,6 +113,28 @@ Options:
 | `heat_pump_card` | | Options for the Heat Pump Hydraulic Card, over the generated ones; `entities` are merged key by key, `null` removes one |
 | `ventilation_card` | | The same for the ventilation card (`title`, `entities`) |
 | `particle_card` | | The same for the air purifier card (`title`, `pm`, `entities`) |
+| `grenton` | | Entities of the Grenton sensors, by key (`co2`, `voc`, `water_pressure`, `water_valve`); `null` leaves one out |
+
+### Grenton sensors
+
+Four entities come from Grenton objects, which the vCLU publishes to Home Assistant named after the object, the
+readings without a unit. The strategy finds them by entity ID or name, with or without a device name in front:
+
+| Key | Grenton object | Entity on the reference installation | Shown on |
+| --- | --- | --- | --- |
+| `co2` | `A_IN_Belimo_CO2` (ppm) | `sensor.home_grenton_a_in_belimo_co2` | ventilation drawing, extract duct |
+| `voc` | `A_IN_Belimo_VOC` (ppb TVOC equivalent) | `sensor.home_grenton_a_in_belimo_voc` | ventilation drawing, extract duct |
+| `water_pressure` | `A_IN_Water_Pressure_In` | `sensor.home_grenton_a_in_water_pressure_in` | heat pump drawing ("Water inlet" tile) and the Water inlet section |
+| `water_valve` | the main water valve | `valve.home_virtual_clu_s_1_09_1_zawor_wody` | heat pump drawing ("Water valve" tile) and the Water inlet section |
+
+When a name does not match, set the entity:
+
+```yaml
+strategy:
+  type: custom:appliances
+  grenton:
+    water_pressure: number.water_inlet_pressure
+```
 
 The generated heat pump drawing assumes underfloor heating and no buffer. A buffer without sensors, radiators, or a
 tank heater are set like this:
@@ -132,7 +164,7 @@ npm test
 ```
 
 `tests/fixtures/hass.json` holds the entities of the three integrations, generated from their translation files,
-plus a Particle+ on the same Thessla Green integration.
+plus a Particle+ on the same Thessla Green integration and the vCLU's Grenton sensors on MQTT.
 
 ## License
 

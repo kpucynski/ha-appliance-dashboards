@@ -2,7 +2,7 @@
 // Card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card, and an
 // optional Particle+, drawn by appliances-particle-card), built from the entities of their integrations.
 
-export const VERSION = "0.2.13";
+export const VERSION = "0.2.14";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -56,6 +56,45 @@ export function findAppliance(hass, { platform, marker }) {
     if (key && !(key in entities)) entities[key] = entry.entity_id;
   }
   return entities;
+}
+
+// Grenton objects reach Home Assistant through the vCLU, named after the object (sensor.home_grenton_a_in_belimo_co2),
+// the readings without units; the main water valve is a vCLU valve (valve.home_virtual_clu_s_1_09_1_zawor_wody).
+export const GRENTON = {
+  co2: [["sensor", "number"], "A_IN_Belimo_CO2"],
+  voc: [["sensor", "number"], "A_IN_Belimo_VOC"],
+  water_pressure: [["sensor", "number"], "A_IN_Water_Pressure_In"],
+  water_valve: [["valve"], "zawor_wody"],
+};
+
+const slug = (text) => String(text).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+
+// Exact object id or friendly name first; then a device name in front, the shortest match winning.
+export function findGrenton(hass, name, domains = ["sensor", "number"]) {
+  const want = slug(name);
+  const candidates = Object.values(hass.entities ?? {})
+    .filter((entry) => !entry.hidden && domains.includes(entry.entity_id.split(".")[0]))
+    .map((entry) => [
+      entry.entity_id,
+      [entry.entity_id.split(".")[1], slug(hass.states[entry.entity_id]?.attributes?.friendly_name ?? "")],
+    ]);
+  const exact = candidates.find(([, names]) => names.includes(want));
+  if (exact) return exact[0];
+  const suffixed = candidates
+    .flatMap(([id, names]) => names.filter((n) => n.endsWith(`_${want}`)).map((n) => [id, n]))
+    .sort(([, a], [, b]) => a.length - b.length);
+  return suffixed[0]?.[0];
+}
+
+export function grentonEntities(hass, override = {}) {
+  return defined(
+    Object.fromEntries(
+      Object.entries(GRENTON).map(([key, [domains, name]]) => [
+        key,
+        key in override ? override[key] : findGrenton(hass, name, domains),
+      ]),
+    ),
+  );
 }
 
 const FULL = { columns: "full" };
@@ -129,7 +168,7 @@ const merge = (generated, override = {}) => ({
   entities: { ...generated.entities, ...override.entities },
 });
 
-export function heatPumpCardConfig(e, hass, override) {
+export function heatPumpCardConfig(e, hass, override, grenton = {}) {
   const curveActive = hass.states[e["binary_sensor.zone1_curve_enabled"]]?.state === "on";
   const zone2 = Boolean(e["binary_sensor.zone2"]);
   const generated = {
@@ -200,6 +239,11 @@ export function heatPumpCardConfig(e, hass, override) {
       "cop_total:month",
       "defrosts:today",
       "hours",
+      // SG and EVU arrive as one signal: EVU on is Free, SG on Normal, neither High price.
+      e["sensor.electricity"] && { entity: e["sensor.electricity"], name: "Smart grid (SG/EVU)" },
+      // The card's system pressure is the heating circuit; the house cold-water inlet gets a tile instead.
+      grenton.water_pressure && { entity: grenton.water_pressure, name: "Water inlet", decimals: 1 },
+      grenton.water_valve && { entity: grenton.water_valve, name: "Water valve" },
     ].filter(Boolean),
   };
   return merge(generated, override);
@@ -227,10 +271,10 @@ export function heatPumpView(hass, options = {}) {
     "Heat pump",
     "heat-pump",
     "mdi:heat-pump",
-    badges([e["sensor.operating_mode"], e["sensor.outdoor_temperature"], e["sensor.cop"]]),
+    badges([e["sensor.operating_mode"], e["sensor.outdoor_temperature"], e["sensor.cop"], e["sensor.electricity"]]),
     [
       options.hydraulicCard
-        ? drawing(heatPumpCardConfig(e, hass, options.heatPumpCard))
+        ? drawing(heatPumpCardConfig(e, hass, options.heatPumpCard, options.grenton))
         : hydraulicMissing(),
       section("Status", "mdi:information-outline", [
         activeOnly(e["binary_sensor.problem"]),
@@ -239,6 +283,8 @@ export function heatPumpView(hass, options = {}) {
         tile(e["binary_sensor.compressor"]),
         tile(e["sensor.operating_mode"]),
         tile(e["sensor.mode_setting"]),
+        tile(e["sensor.electricity"], { name: "Smart grid (SG/EVU)" }),
+        tile(e["binary_sensor.smart_grid"]),
         tile(e["binary_sensor.defrost"]),
         tile(e["binary_sensor.silent_mode"]),
         tile(e["binary_sensor.eco"]),
@@ -274,6 +320,10 @@ export function heatPumpView(hass, options = {}) {
         tile(e["binary_sensor.disinfection"]),
         tile(e["binary_sensor.dhw_recirculation"]),
         tile(e["binary_sensor.return_pump"]),
+      ]),
+      section("Water inlet", "mdi:water-pump", [
+        tile(options.grenton?.water_valve, { name: "Water valve" }),
+        tile(options.grenton?.water_pressure, { name: "Water inlet pressure" }),
       ]),
       section("Performance", "mdi:speedometer", [
         gauge(e["sensor.cop"], {
@@ -344,7 +394,7 @@ export function ventilationView(hass, options = {}) {
     sections.push(
       drawing(
         merge(
-          { type: `custom:${VENTILATION_CARD}`, entities: ventilationEntities(a, h) },
+          { type: `custom:${VENTILATION_CARD}`, entities: ventilationEntities(a, h, options.grenton) },
           options.ventilationCard,
         ),
       ),
@@ -464,6 +514,10 @@ export function ventilationView(hass, options = {}) {
           [a?.["sensor.supply_air_flow"], "Supply"],
           [a?.["sensor.exhaust_air_flow"], "Exhaust"],
         ]),
+        history("Extract air quality (24 h)", [
+          [options.grenton?.co2, "CO₂ (ppm)"],
+          [options.grenton?.voc, "VOC (ppb)"],
+        ]),
       ],
       { column_span: 2 },
     ),
@@ -545,11 +599,12 @@ async function cardDefined(name, timeoutMs = 3000) {
 
 export async function generateDashboard(config, hass) {
   const hydraulicCard = await cardDefined(HYDRAULIC_CARD);
+  const grenton = grentonEntities(hass, config.grenton);
   return {
     title: config.title ?? "Appliances",
     views: [
-      heatPumpView(hass, { hydraulicCard, heatPumpCard: config.heat_pump_card }),
-      ventilationView(hass, { ventilationCard: config.ventilation_card }),
+      heatPumpView(hass, { hydraulicCard, heatPumpCard: config.heat_pump_card, grenton }),
+      ventilationView(hass, { ventilationCard: config.ventilation_card, grenton }),
       purifierView(hass, { particleCard: config.particle_card }),
     ].filter(Boolean),
   };
@@ -559,8 +614,10 @@ export async function generateDashboard(config, hass) {
 
 export const VENTILATION_CARD = "appliances-ventilation-card";
 
-export function ventilationEntities(a, h) {
+export function ventilationEntities(a, h, grenton = {}) {
   return defined({
+    co2: grenton.co2,
+    voc: grenton.voc,
     outside: a?.["sensor.outside_temperature"],
     ambient: a?.["sensor.ambient_temperature"],
     after_preheater: a?.["sensor.fpx_temperature"],
@@ -620,13 +677,28 @@ export function particleCardConfig(p) {
   };
 }
 
-// WHO 2021 24-hour guideline levels in µg/m³; up to twice the level shows amber.
-const PM_GUIDELINE = { "PM2.5": 15, PM10: 45 };
+// European Air Quality Index (EEA, 2024 bands): upper limits in µg/m³ of Good, Fair, Moderate, Poor and Very poor;
+// above the last one is Extremely poor.
+const EAQI_LIMITS = { "PM2.5": [5, 15, 50, 90, 140], PM10: [15, 45, 120, 195, 270] };
+const EAQI_COLORS = ["#50f0e6", "#50ccaa", "#f0e641", "#ff5050", "#960032", "#7d2181"];
 
 export function pmColor(value, kind = "PM2.5") {
   if (!Number.isFinite(value)) return "var(--disabled-text-color, #9e9e9e)";
-  const limit = PM_GUIDELINE[kind] ?? PM_GUIDELINE["PM2.5"];
-  return value <= limit ? "#16a34a" : value <= 2 * limit ? "#f59e0b" : "#dc2626";
+  const limits = EAQI_LIMITS[kind] ?? EAQI_LIMITS["PM2.5"];
+  const level = limits.findIndex((limit) => value <= limit);
+  return EAQI_COLORS[level === -1 ? limits.length : level];
+}
+
+// Indoor air: CO2 by the EN 13779 classes IDA 1-3 at 400 ppm outdoors (800, 1000, 1400 ppm); TVOC by the
+// UBA guide levels 1-2, 3 and 4 (1, 3 and 10 mg/m³ = 220, 660 and 2200 ppb). Upper limits of Good, Fair and
+// Poor; above the last one is Very poor.
+const AIR_LIMITS = { co2: [800, 1000, 1400], voc: [220, 660, 2200] };
+const AIR_COLORS = ["#16a34a", "#84cc16", "#f59e0b", "#dc2626"];
+
+export function airQualityColor(value, kind) {
+  if (!Number.isFinite(value)) return "var(--disabled-text-color, #9e9e9e)";
+  const level = AIR_LIMITS[kind].findIndex((limit) => value <= limit);
+  return AIR_COLORS[level === -1 ? AIR_LIMITS[kind].length : level];
 }
 
 const TEMP_MIN = -10;
@@ -693,6 +765,9 @@ const VENTILATION_STYLE = `
   .bar-fill { height: 100%; border-radius: 4px; }
   .humidifier { fill: var(--card-background-color, #fff); stroke: #0ea5e9; stroke-width: 1.5; }
   .humidifier.off { stroke: var(--disabled-text-color, #9e9e9e); }
+  .house { fill: var(--card-background-color, #fff); stroke: var(--secondary-text-color); stroke-width: 1.5;
+    stroke-linejoin: round; }
+  text.aq { font-size: 11px; }
   .drop-text { fill: #fff; font-size: 11px; font-weight: 600; }
   @keyframes flow { to { stroke-dashoffset: -36; } }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -793,6 +868,7 @@ export class AppliancesVentilationCard extends DrawingCard {
     return ventilationEntities(
       findAppliance(this._hass, APPLIANCES.airpack),
       findAppliance(this._hass, APPLIANCES.homevap),
+      grentonEntities(this._hass),
     );
   }
 
@@ -853,9 +929,29 @@ export class AppliancesVentilationCard extends DrawingCard {
           <text x="178" y="46">${escapeHtml(text("ambient"))}</text>
         </g>`
       : "";
+    // Belimo 22DCV-11 in the extract duct, in a house at the rooms' end of the duct; the vCLU gives its readings
+    // without a unit.
+    const airQuality = (key, y, name, unit, title) => {
+      if (!entities[key]) return "";
+      const value = num(key);
+      const shown = Number.isFinite(value)
+        ? `${Math.round(value)} ${states[key]?.attributes?.unit_of_measurement ?? unit}`
+        : "–";
+      return `<g${ref(key)}><title>${escapeHtml(title)} ${escapeHtml(shown)}</title>
+          <circle cx="439" cy="${y - 4}" r="4.5" fill="${airQualityColor(value, key)}"/>
+          <text x="447" y="${y}" class="aq">${escapeHtml(name)} ${escapeHtml(shown)}</text>
+        </g>`;
+    };
+    const roomAir =
+      entities.co2 || entities.voc
+        ? `<path class="house" d="M430,121 L474,103 L518,121 L518,158 L430,158 Z"/>
+          ${airQuality("co2", 138, "CO₂", "ppm", "Extract air CO₂ (Belimo)")}
+          ${airQuality("voc", 153, "VOC", "ppb", "Extract air VOC (Belimo)")}`
+        : "";
     const showDashes = fansOn;
-    // The room humidity target takes the space below the supply duct end, so the supply labels go above it.
-    const supplyTop = entities.room_humidity_setpoint ? 148 : 232;
+    // The room air box fills the space between the ducts, so the supply labels go below the supply duct and the
+    // room humidity target under the humidifier.
+    const supplyTop = 232;
     const height = 300;
 
     const chips = [
@@ -931,11 +1027,12 @@ export class AppliancesVentilationCard extends DrawingCard {
           <text x="500" y="${entities.room_humidity ? 44 : 62}" text-anchor="end" class="small">Extract air (rooms)</text>
           ${label("extract", 500, entities.room_humidity ? 62 : 80, "", "end")}
           ${label("room_humidity", 500, 80, "RH ", "end")}
+          ${roomAir}
           ${
             entities.room_humidity_setpoint
               ? `<g${ref("room_humidity_setpoint")}><title>Room RH target</title>
-                  <text x="500" y="232" text-anchor="end" class="small">target RH</text>
-                  <text x="500" y="250" text-anchor="end">${escapeHtml(text("room_humidity_setpoint"))}</text></g>`
+                  <text x="393" y="250" text-anchor="middle" class="small">target RH</text>
+                  <text x="393" y="268" text-anchor="middle">${escapeHtml(text("room_humidity_setpoint"))}</text></g>`
               : ""
           }
           <text x="500" y="${supplyTop}" text-anchor="end" class="small">Supply air</text>
@@ -948,7 +1045,7 @@ export class AppliancesVentilationCard extends DrawingCard {
             humidifier
               ? `<g${ref(entities.humidity_demand ? "humidity_demand" : "humidifier_mode")}>
                   <title>Humidifier ${escapeHtml(text("humidifier_mode"))}, demand ${escapeHtml(text("humidity_demand"))}</title>
-                  ${entities.humidity_demand ? `<text x="393" y="170" text-anchor="middle" class="small">demand</text>` : ""}
+                  ${entities.humidity_demand ? `<text x="393" y="170" text-anchor="middle" class="small">humidifier demand</text>` : ""}
                   <rect class="humidifier${humidifierOn ? "" : " off"}" x="365" y="177" width="56" height="56" rx="6"/>
                   <path d="M393,182 C384,195 376,204 376,213 a17,17 0 0 0 34,0 C410,204 402,195 393,182 z"
                     fill="${humidifierOn ? "#0ea5e9" : "var(--disabled-text-color, #9e9e9e)"}"/>

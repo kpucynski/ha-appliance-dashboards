@@ -9,6 +9,7 @@ import {
   PARTICLE_CARD,
   pmColor,
   VENTILATION_CARD,
+  airQualityColor,
   efficiencyColor,
   estimateExhaust,
   generateDashboard,
@@ -70,7 +71,7 @@ test("the AirPack4 and the Particle+ get their own tabs and drawings", async () 
   const hass = fixture();
   const [, ventilation, purification] = (await generateDashboard({}, hass)).views;
   const devicesOf = (view) => [...new Set([...entityIds(view)].map((id) => hass.entities[id].device_id))].sort();
-  assert.deepEqual(devicesOf(ventilation), ["dev_airpack", "dev_homevap"]);
+  assert.deepEqual(devicesOf(ventilation), ["dev_airpack", "dev_homevap", "dev_vclu"]);
   assert.deepEqual(devicesOf(purification), ["dev_particle"]);
   const purifier = purification.sections[0].cards[0];
   assert.equal(purifier.type, `custom:${PARTICLE_CARD}`);
@@ -124,10 +125,14 @@ test("the purifier card renders values and PM colours", async () => {
     assert.ok(html.includes(expected), expected);
   }
   assert.ok(!/undefined|NaN/.test(html));
-  assert.equal(pmColor(15), "#16a34a");
-  assert.equal(pmColor(18), "#f59e0b");
-  assert.equal(pmColor(31), "#dc2626");
-  assert.equal(pmColor(45, "PM10"), "#16a34a");
+  assert.equal(pmColor(5), "#50f0e6");
+  assert.equal(pmColor(15), "#50ccaa");
+  assert.equal(pmColor(18), "#f0e641");
+  assert.equal(pmColor(90), "#ff5050");
+  assert.equal(pmColor(140), "#960032");
+  assert.equal(pmColor(141), "#7d2181");
+  assert.equal(pmColor(45, "PM10"), "#50ccaa");
+  assert.equal(pmColor(46, "PM10"), "#f0e641");
 });
 
 test("renamed entity IDs are still found", async () => {
@@ -181,6 +186,22 @@ test("the Hydraulic Card gets the Aquami entities", async () => {
   assert.deepEqual(card.errors, ["binary_sensor.aquami_problem"]);
   for (const id of Object.values(card.entities)) assert.ok(id in hass.entities, id);
   for (const id of [...card.details, ...Object.values(card.tile_sources)]) assert.ok(id in hass.entities, id);
+  assert.ok(card.tiles.some((t) => t.entity === "sensor.aquami_electricity_price_signal"));
+  assert.ok(heatPump.badges.some((b) => b.entity === "sensor.aquami_electricity_price_signal"));
+  assert.deepEqual(card.tiles.slice(-2), [
+    { entity: "sensor.home_grenton_a_in_water_pressure_in", name: "Water inlet", decimals: 1 },
+    { entity: "valve.home_virtual_clu_s_1_09_1_zawor_wody", name: "Water valve" },
+  ]);
+});
+
+test("Grenton sensors come from the vCLU and can be overridden", async () => {
+  const config = { grenton: { voc: null, water_pressure: "sensor.my_pressure" } };
+  const [heatPump, ventilation] = await withHydraulicCard(async () => (await generateDashboard(config, fixture())).views);
+  const { entities } = drawingCard(ventilation);
+  assert.equal(entities.co2, "sensor.home_grenton_a_in_belimo_co2");
+  assert.ok(!("voc" in entities));
+  assert.equal(drawingCard(heatPump).tiles.at(-2).entity, "sensor.my_pressure");
+  assert.ok(entityIds(heatPump).has("valve.home_virtual_clu_s_1_09_1_zawor_wody"));
 });
 
 test("heat_pump_card overrides options and single entities", async () => {
@@ -203,10 +224,12 @@ test("the ventilation drawing gets AirPack4 and HomEvap entities", async () => {
   assert.equal(card.type, `custom:${VENTILATION_CARD}`);
   assert.equal(card.entities.extract, "sensor.airpack4_extract_temperature");
   assert.equal(card.entities.duct_humidity, "sensor.homevap_32_duct_humidity");
-  assert.ok(Object.keys(card.entities).length >= 28);
+  assert.equal(card.entities.co2, "sensor.home_grenton_a_in_belimo_co2");
+  assert.equal(card.entities.voc, "sensor.home_grenton_a_in_belimo_voc");
+  assert.ok(Object.keys(card.entities).length >= 30);
   for (const id of Object.values(card.entities)) {
     assert.ok(id in hass.entities, id);
-    assert.ok(["dev_airpack", "dev_homevap"].includes(hass.entities[id].device_id), id);
+    assert.ok(["dev_airpack", "dev_homevap", "dev_vclu"].includes(hass.entities[id].device_id), id);
   }
 });
 
@@ -232,6 +255,7 @@ test("the ventilation card renders values and alarms", async () => {
     efficiency: ["87", "%"], supply_flow: ["210", "m³/h"], exhaust_flow: ["210", "m³/h"],
     supply_intensity: ["45", "%"], fans: ["on"], bypass_damper: ["off"], error: ["on"], special_mode: ["none"],
     duct_humidity: ["41.2", "%"], room_humidity: ["44", "%"], humidifier_power: ["on"],
+    co2: ["652.4"], voc: ["900.0"],
   };
   const states = {};
   for (const [key, id] of Object.entries(entities)) {
@@ -242,9 +266,23 @@ test("the ventilation card renders values and alarms", async () => {
   card._config = {};
   card._hass = hass;
   const html = card._html(entities, states);
-  for (const expected of ["-2.5 °C", "22.0 °C", "87 %", "RH 41.2 %", "≈ 3.0 °C", "Error", 'class="blades spin"']) {
+  for (const expected of [
+    "-2.5 °C", "22.0 °C", "87 %", "RH 41.2 %", "≈ 3.0 °C", "Error", 'class="blades spin"',
+    "CO₂ 652 ppm", "VOC 900 ppb", 'fill="#16a34a"', 'fill="#f59e0b"',
+  ]) {
     assert.ok(html.includes(expected), expected);
   }
   assert.ok(!/undefined|NaN/.test(html));
   assert.ok(!html.includes("Bypass open"));
+});
+
+test("extract air quality colours", () => {
+  assert.equal(airQualityColor(800, "co2"), "#16a34a");
+  assert.equal(airQualityColor(1000, "co2"), "#84cc16");
+  assert.equal(airQualityColor(1400, "co2"), "#f59e0b");
+  assert.equal(airQualityColor(1401, "co2"), "#dc2626");
+  assert.equal(airQualityColor(220, "voc"), "#16a34a");
+  assert.equal(airQualityColor(661, "voc"), "#f59e0b");
+  assert.equal(airQualityColor(2201, "voc"), "#dc2626");
+  assert.ok(airQualityColor(NaN, "co2").startsWith("var("));
 });
