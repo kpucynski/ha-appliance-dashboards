@@ -183,6 +183,7 @@ test("the Hydraulic Card gets the Aquami entities", async () => {
   assert.equal(card.entities.valve, "binary_sensor.aquami_3_way_valve_sv1");
   assert.equal(card.entities.flow, "sensor.aquami_total_water_outlet_temperature");
   assert.equal(card.entities.hc_pump, "binary_sensor.aquami_external_pump");
+  assert.equal(card.entities.circulation, "switch.virtual_clu_s_1_09_2_dhw_pump");
   assert.equal(card.entities.dhw_top, "sensor.aquami_hot_water_tank_temperature");
   assert.deepEqual(card.errors, ["binary_sensor.aquami_problem"]);
   for (const id of Object.values(card.entities)) assert.ok(id in hass.entities, id);
@@ -203,6 +204,33 @@ test("Grenton sensors come from the vCLU and can be overridden", async () => {
   assert.ok(!("voc" in entities));
   assert.equal(drawingCard(heatPump).tiles.at(-2).entity, "sensor.my_pressure");
   assert.ok(entityIds(heatPump).has("valve.home_virtual_clu_s_1_09_1_zawor_wody"));
+  assert.ok(entityIds(heatPump).has("switch.virtual_clu_s_1_09_2_dhw_pump"));
+});
+
+test("DHW circulation pump matches binary_sensor and alternate object names", async () => {
+  const { findGrenton, grentonEntities } = await import("../dist/appliance-dashboards.js");
+  const base = fixture();
+  assert.equal(
+    findGrenton(base, "S_1_09_2_DHW_Pump", ["switch", "binary_sensor"]),
+    "switch.virtual_clu_s_1_09_2_dhw_pump",
+  );
+  const alt = structuredClone(base);
+  alt.entities["binary_sensor.grenton_clu181154_s_1_02_2_dhw_pump"] = {
+    device_id: "dev_vclu",
+    entity_id: "binary_sensor.grenton_clu181154_s_1_02_2_dhw_pump",
+    platform: "mqtt",
+  };
+  alt.states["binary_sensor.grenton_clu181154_s_1_02_2_dhw_pump"] = {
+    attributes: {},
+    entity_id: "binary_sensor.grenton_clu181154_s_1_02_2_dhw_pump",
+    state: "off",
+  };
+  delete alt.entities["switch.virtual_clu_s_1_09_2_dhw_pump"];
+  delete alt.states["switch.virtual_clu_s_1_09_2_dhw_pump"];
+  assert.equal(
+    grentonEntities(alt).dhw_circulation_pump,
+    "binary_sensor.grenton_clu181154_s_1_02_2_dhw_pump",
+  );
 });
 
 test("heat_pump_card overrides options and single entities", async () => {

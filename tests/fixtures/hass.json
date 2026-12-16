@@ -1405,6 +1405,11 @@
    "device_id": "dev_vclu",
    "entity_id": "valve.home_virtual_clu_s_1_09_1_zawor_wody",
    "platform": "mqtt"
+  },
+  "switch.virtual_clu_s_1_09_2_dhw_pump": {
+   "device_id": "dev_vclu",
+   "entity_id": "switch.virtual_clu_s_1_09_2_dhw_pump",
+   "platform": "mqtt"
   }
  },
  "states": {
@@ -2607,6 +2612,13 @@
    },
    "entity_id": "valve.home_virtual_clu_s_1_09_1_zawor_wody",
    "state": "1"
+  },
+  "switch.virtual_clu_s_1_09_2_dhw_pump": {
+   "attributes": {
+    "friendly_name": "Virtual CLU S_1_09_2_DHW_Pump"
+   },
+   "entity_id": "switch.virtual_clu_s_1_09_2_dhw_pump",
+   "state": "off"
   }
  }
 }

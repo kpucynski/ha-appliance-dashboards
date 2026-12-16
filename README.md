@@ -114,11 +114,11 @@ Options:
 | `heat_pump_card` | | Options for the Heat Pump Hydraulic Card, over the generated ones; `entities` are merged key by key, `null` removes one |
 | `ventilation_card` | | The same for the ventilation card (`title`, `entities`) |
 | `particle_card` | | The same for the air purifier card (`title`, `pm`, `entities`) |
-| `grenton` | | Entities of the Grenton sensors, by key (`co2`, `voc`, `water_pressure`, `water_valve`); `null` leaves one out |
+| `grenton` | | Grenton entity overrides by key (`co2`, `voc`, `water_pressure`, `water_valve`, `dhw_circulation_pump`); `null` leaves one out |
 
 ### Grenton sensors
 
-Four entities come from Grenton objects, which the vCLU publishes to Home Assistant named after the object, the
+Five entities come from Grenton objects, which the vCLU publishes to Home Assistant named after the object, the
 readings without a unit. The strategy finds them by entity ID or name, with or without a device name in front:
 
 | Key | Grenton object | Entity on the reference installation | Shown on |
@@ -127,6 +127,7 @@ readings without a unit. The strategy finds them by entity ID or name, with or w
 | `voc` | `A_IN_Belimo_VOC` (ppb TVOC equivalent) | `sensor.home_grenton_a_in_belimo_voc` | ventilation drawing, extract duct |
 | `water_pressure` | `A_IN_Water_Pressure_In` | `sensor.home_grenton_a_in_water_pressure_in` | heat pump drawing ("Water inlet" tile) and the Water inlet section |
 | `water_valve` | the main water valve | `valve.home_virtual_clu_s_1_09_1_zawor_wody` | heat pump drawing ("Water valve" tile) and the Water inlet section |
+| `dhw_circulation_pump` | `S_1_09_2_DHW_Pump` on CLU_MAIN (DHW circulation DOUT in the technical room; also tries `S_1_02_2_DHW_Pump` and `DHW_Pump`) | `switch.virtual_clu_s_1_09_2_dhw_pump` | hydraulic drawing `circulation` entity, Hot water tile "Circulation pump" |
 
 When a name does not match, set the entity:
 

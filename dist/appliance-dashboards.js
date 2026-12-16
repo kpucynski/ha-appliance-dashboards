@@ -65,9 +65,24 @@ export const GRENTON = {
   voc: [["sensor", "number"], "A_IN_Belimo_VOC"],
   water_pressure: [["sensor", "number"], "A_IN_Water_Pressure_In"],
   water_valve: [["valve"], "zawor_wody"],
+  // Object id from the Mandarynka project (room 1_09 technical). Older names stay as aliases for findGrenton.
+  dhw_circulation_pump: [["switch", "binary_sensor"], "S_1_09_2_DHW_Pump"],
+};
+
+// Extra Grenton names to try when the canonical one does not match the vCLU entity id.
+const GRENTON_NAME_ALIASES = {
+  dhw_circulation_pump: ["S_1_02_2_DHW_Pump", "DHW_Pump"],
 };
 
 const slug = (text) => String(text).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+
+function findGrentonAny(hass, names, domains) {
+  for (const name of names) {
+    const entity = findGrenton(hass, name, domains);
+    if (entity) return entity;
+  }
+  return undefined;
+}
 
 // Exact object id or friendly name first; then a device name in front, the shortest match winning.
 export function findGrenton(hass, name, domains = ["sensor", "number"]) {
@@ -89,10 +104,12 @@ export function findGrenton(hass, name, domains = ["sensor", "number"]) {
 export function grentonEntities(hass, override = {}) {
   return defined(
     Object.fromEntries(
-      Object.entries(GRENTON).map(([key, [domains, name]]) => [
-        key,
-        key in override ? override[key] : findGrenton(hass, name, domains),
-      ]),
+      Object.entries(GRENTON).map(([key, [domains, name]]) => {
+        if (key in override) return [key, override[key]];
+        const aliases = GRENTON_NAME_ALIASES[key];
+        const names = aliases ? [name, ...aliases] : [name];
+        return [key, findGrentonAny(hass, names, domains)];
+      }),
     ),
   );
 }
@@ -204,6 +221,8 @@ export function heatPumpCardConfig(e, hass, override, grenton = {}) {
       room_target: e["sensor.room_setpoint"],
       hc2_flow: zone2 && e["sensor.zone2_water_temperature"],
       hc2_setpoint: zone2 && e["sensor.zone2_water_setpoint"],
+      // House loop: Grenton CLU_MAIN DOUT (installer 1.4 DHW PUMP NON); else the Aquami P_d output bit.
+      circulation: grenton.dhw_circulation_pump ?? e["binary_sensor.return_pump"],
       hours: e["sensor.compressor_hours"],
       energy_total: e["sensor.energy_consumption"],
       heat_total: e["sensor.heat_energy"],
@@ -266,6 +285,7 @@ const hydraulicMissing = () => ({
 
 export function heatPumpView(hass, options = {}) {
   const e = findAppliance(hass, APPLIANCES.aquami);
+  const grenton = options.grenton ?? {};
   if (!e) return view("Heat pump", "heat-pump", "mdi:heat-pump", [], [missing(APPLIANCES.aquami)]);
   return view(
     "Heat pump",
@@ -274,7 +294,7 @@ export function heatPumpView(hass, options = {}) {
     badges([e["sensor.operating_mode"], e["sensor.outdoor_temperature"], e["sensor.cop"], e["sensor.electricity"]]),
     [
       options.hydraulicCard
-        ? drawing(heatPumpCardConfig(e, hass, options.heatPumpCard, options.grenton))
+        ? drawing(heatPumpCardConfig(e, hass, options.heatPumpCard, grenton))
         : hydraulicMissing(),
       section("Status", "mdi:information-outline", [
         activeOnly(e["binary_sensor.problem"]),
@@ -319,11 +339,14 @@ export function heatPumpView(hass, options = {}) {
         tile(e["binary_sensor.tank_heater"]),
         tile(e["binary_sensor.disinfection"]),
         tile(e["binary_sensor.dhw_recirculation"]),
-        tile(e["binary_sensor.return_pump"]),
+        tile(grenton.dhw_circulation_pump ?? e["binary_sensor.return_pump"], { name: "Circulation pump" }),
+        tile(grenton.dhw_circulation_pump && e["binary_sensor.return_pump"], {
+          name: "Hydraulic P_d output",
+        }),
       ]),
       section("Water inlet", "mdi:water-pump", [
-        tile(options.grenton?.water_valve, { name: "Water valve" }),
-        tile(options.grenton?.water_pressure, { name: "Water inlet pressure" }),
+        tile(grenton.water_valve, { name: "Water valve" }),
+        tile(grenton.water_pressure, { name: "Water inlet pressure" }),
       ]),
       section("Performance", "mdi:speedometer", [
         gauge(e["sensor.cop"], {
