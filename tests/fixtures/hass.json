@@ -1410,6 +1410,30 @@
    "device_id": "dev_vclu",
    "entity_id": "switch.virtual_clu_s_1_09_2_dhw_pump",
    "platform": "mqtt"
+  },
+  "sensor.hager_energy_import": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_energy_import",
+   "platform": "hager_energy_meter",
+   "translation_key": "energy_import"
+  },
+  "sensor.hager_energy_export": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_energy_export",
+   "platform": "hager_energy_meter",
+   "translation_key": "energy_export"
+  },
+  "sensor.hager_power": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_power",
+   "platform": "hager_energy_meter",
+   "translation_key": "power"
+  },
+  "sensor.hager_power_factor": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_power_factor",
+   "platform": "hager_energy_meter",
+   "translation_key": "power_factor"
   }
  },
  "states": {
@@ -2619,6 +2643,35 @@
    },
    "entity_id": "switch.virtual_clu_s_1_09_2_dhw_pump",
    "state": "off"
+  },
+  "sensor.hager_energy_import": {
+   "attributes": {
+    "unit_of_measurement": "kWh",
+    "device_class": "energy"
+   },
+   "entity_id": "sensor.hager_energy_import",
+   "state": "125430"
+  },
+  "sensor.hager_energy_export": {
+   "attributes": {
+    "unit_of_measurement": "kWh",
+    "device_class": "energy"
+   },
+   "entity_id": "sensor.hager_energy_export",
+   "state": "12"
+  },
+  "sensor.hager_power": {
+   "attributes": {
+    "unit_of_measurement": "W",
+    "device_class": "power"
+   },
+   "entity_id": "sensor.hager_power",
+   "state": "2840"
+  },
+  "sensor.hager_power_factor": {
+   "attributes": {},
+   "entity_id": "sensor.hager_power_factor",
+   "state": "0.97"
   }
  }
 }

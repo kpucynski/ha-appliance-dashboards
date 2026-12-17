@@ -184,6 +184,7 @@ test("the Hydraulic Card gets the Aquami entities", async () => {
   assert.equal(card.entities.flow, "sensor.aquami_total_water_outlet_temperature");
   assert.equal(card.entities.hc_pump, "binary_sensor.aquami_external_pump");
   assert.equal(card.entities.circulation, "switch.virtual_clu_s_1_09_2_dhw_pump");
+  assert.equal(card.entities.grid, "sensor.hager_power");
   assert.equal(card.entities.dhw_top, "sensor.aquami_hot_water_tank_temperature");
   assert.deepEqual(card.errors, ["binary_sensor.aquami_problem"]);
   for (const id of Object.values(card.entities)) assert.ok(id in hass.entities, id);

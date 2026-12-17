@@ -58,9 +58,11 @@ Each page starts with a drawing of the appliance:
 ## What each page shows
 
 - **Heat pump**: status and fault (shown only while active), heating zone 1 (and zone 2 when configured) water
-  temperatures and climate curve, hot water tank, COP and compressor gauges, outdoor unit electrics, pumps and
-  heaters, daily electricity and heat for 30 days, 24-hour history of water temperatures, outdoor temperature and
-  compressor; the smart grid signal (SG/EVU, also as a badge); the water inlet pressure and the main water valve.
+  temperatures and climate curve, hot water tank, COP and compressor gauges, outdoor unit electrics, refrigerant
+  temperatures and expansion valve, pumps and heaters (including circulation from Grenton), grid import/export/power
+  from the Hager meter on the hydraulic drawing and in the Energy section, heat-pump lifetime kWh and daily energy
+  for 30 days, 24-hour history of water temperatures, outdoor temperature and compressor; the smart grid signal
+  (SG/EVU, also as a badge); the water inlet pressure and the main water valve.
 - **Ventilation**: AirPack4 mode, season and special function, air temperatures, heat recovery efficiency and power,
   bypass, anti-freeze, airflow, filter wear and replacement dates; HomEvap mode, room and duct humidity against
   their setpoints, demand and outputs, alarms; 24-hour history of air temperatures, humidity, airflow and extract
@@ -115,6 +117,21 @@ Options:
 | `ventilation_card` | | The same for the ventilation card (`title`, `entities`) |
 | `particle_card` | | The same for the air purifier card (`title`, `pm`, `entities`) |
 | `grenton` | | Grenton entity overrides by key (`co2`, `voc`, `water_pressure`, `water_valve`, `dhw_circulation_pump`); `null` leaves one out |
+| `grid_meter` | | Overrides for the Hager energy meter (`energy_import`, `energy_export`, `power`, `power_factor`, `frequency`); `null` hides the grid |
+
+### Grid meter (Hager)
+
+When [ha-hager-energy-meter](https://github.com/kpucynski/ha-hager-energy-meter) is installed, the strategy finds its
+`energy_import` sensor and attaches **grid power** to the Hydraulic Card (`grid` entity), plus tiles for grid import,
+export and power. The 30-day chart adds **Grid import** next to the Aquami's lifetime counters (whole-house import,
+not heat-pump only). Disable with `grid_meter: null` or point at other entities:
+
+```yaml
+strategy:
+  type: custom:appliances
+  grid_meter:
+    power: sensor.my_grid_power
+```
 
 ### Grenton sensors
 

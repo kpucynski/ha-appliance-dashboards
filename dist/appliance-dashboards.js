@@ -2,7 +2,7 @@
 // Card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card, and an
 // optional Particle+, drawn by appliances-particle-card), built from the entities of their integrations.
 
-export const VERSION = "0.2.18";
+export const VERSION = "0.2.19";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -32,6 +32,12 @@ export const APPLIANCES = {
     platform: "homevap",
     marker: "sensor.system_mode",
     repo: "ha-homevap",
+  },
+  hager: {
+    name: "Hager energy meter",
+    platform: "hager_energy_meter",
+    marker: "sensor.energy_import",
+    repo: "ha-hager-energy-meter",
   },
 };
 
@@ -99,6 +105,21 @@ export function findGrenton(hass, name, domains = ["sensor", "number"]) {
     .flatMap(([id, names]) => names.filter((n) => n.endsWith(`_${want}`)).map((n) => [id, n]))
     .sort(([, a], [, b]) => a.length - b.length);
   return suffixed[0]?.[0];
+}
+
+// Hager ECR/ECA on the house supply (ADR-046); overrides use null to omit one sensor.
+export function gridMeterEntities(hass, override = {}) {
+  if (override === null) return {};
+  const h = findAppliance(hass, APPLIANCES.hager);
+  if (!h) return {};
+  const pick = (key) => (key in override ? override[key] : h[`sensor.${key}`]);
+  return defined({
+    energy_import: pick("energy_import"),
+    energy_export: pick("energy_export"),
+    power: pick("power"),
+    power_factor: pick("power_factor"),
+    frequency: pick("frequency"),
+  });
 }
 
 export function grentonEntities(hass, override = {}) {
@@ -185,7 +206,7 @@ const merge = (generated, override = {}) => ({
   entities: { ...generated.entities, ...override.entities },
 });
 
-export function heatPumpCardConfig(e, hass, override, grenton = {}) {
+export function heatPumpCardConfig(e, hass, override, grenton = {}, grid = {}) {
   const curveActive = hass.states[e["binary_sensor.zone1_curve_enabled"]]?.state === "on";
   const zone2 = Boolean(e["binary_sensor.zone2"]);
   const generated = {
@@ -231,6 +252,8 @@ export function heatPumpCardConfig(e, hass, override, grenton = {}) {
       cond_temp: e["sensor.condenser_temperature"],
       liquid_temp: e["sensor.refrigerant_liquid_temperature"],
       eev: e["sensor.expansion_valve"],
+      // House grid draw (Hager); the heat pump has no true kW sensor, only outdoor VA.
+      grid: grid.power,
     }),
     errors: [e["binary_sensor.problem"]].filter(Boolean),
     badges: named([
@@ -263,6 +286,8 @@ export function heatPumpCardConfig(e, hass, override, grenton = {}) {
       // The card's system pressure is the heating circuit; the house cold-water inlet gets a tile instead.
       grenton.water_pressure && { entity: grenton.water_pressure, name: "Water inlet", decimals: 1 },
       grenton.water_valve && { entity: grenton.water_valve, name: "Water valve" },
+      grid.power && { entity: grid.power, name: "Grid power" },
+      grid.energy_import && { entity: grid.energy_import, name: "Grid import" },
     ].filter(Boolean),
   };
   return merge(generated, override);
@@ -286,6 +311,7 @@ const hydraulicMissing = () => ({
 export function heatPumpView(hass, options = {}) {
   const e = findAppliance(hass, APPLIANCES.aquami);
   const grenton = options.grenton ?? {};
+  const grid = options.grid ?? {};
   if (!e) return view("Heat pump", "heat-pump", "mdi:heat-pump", [], [missing(APPLIANCES.aquami)]);
   return view(
     "Heat pump",
@@ -294,7 +320,7 @@ export function heatPumpView(hass, options = {}) {
     badges([e["sensor.operating_mode"], e["sensor.outdoor_temperature"], e["sensor.cop"], e["sensor.electricity"]]),
     [
       options.hydraulicCard
-        ? drawing(heatPumpCardConfig(e, hass, options.heatPumpCard, grenton))
+        ? drawing(heatPumpCardConfig(e, hass, options.heatPumpCard, grenton, grid))
         : hydraulicMissing(),
       section("Status", "mdi:information-outline", [
         activeOnly(e["binary_sensor.problem"]),
@@ -358,22 +384,33 @@ export function heatPumpView(hass, options = {}) {
         tile(e["sensor.heat_output"]),
         tile(e["sensor.outdoor_apparent_power"]),
         tile(e["sensor.fan_speed"]),
+        tile(e["sensor.target_frequency"]),
         tile(e["sensor.discharge_temperature"]),
+        tile(e["sensor.condenser_temperature"]),
+        tile(e["sensor.suction_temperature"]),
+        tile(e["sensor.expansion_valve"]),
         tile(e["sensor.outdoor_current"]),
         tile(e["sensor.outdoor_voltage"]),
+        tile(grid.power, { name: "Grid power" }),
+        tile(grid.power_factor, { name: "Grid power factor" }),
       ]),
       section("Pumps and heaters", "mdi:pump", [
         tile(e["binary_sensor.internal_pump"]),
         tile(e["binary_sensor.external_pump"]),
         tile(e["binary_sensor.backup_heater_1"]),
+        tile(e["binary_sensor.backup_heater_2"]),
+        tile(e["binary_sensor.mixing_pump"]),
         tile(e["binary_sensor.anti_freeze"]),
       ]),
       section("Energy", "mdi:lightning-bolt", [
-        tile(e["sensor.energy_consumption"]),
+        tile(e["sensor.energy_consumption"], { name: "Heat pump electricity" }),
         tile(e["sensor.heat_energy"]),
         tile(e["sensor.lifetime_cop"]),
         tile(e["sensor.compressor_hours"]),
-        e["sensor.energy_consumption"] && {
+        tile(grid.energy_import, { name: "Grid import" }),
+        tile(grid.energy_export, { name: "Grid export" }),
+        tile(grid.power, { name: "Grid power" }),
+        (grid.energy_import || e["sensor.energy_consumption"]) && {
           type: "statistics-graph",
           title: "Daily energy (30 days)",
           chart_type: "bar",
@@ -381,8 +418,9 @@ export function heatPumpView(hass, options = {}) {
           days_to_show: 30,
           stat_types: ["change"],
           entities: named([
-            [e["sensor.energy_consumption"], "Electricity"],
-            [e["sensor.heat_energy"], "Heat"],
+            [grid.energy_import, "Grid import"],
+            [e["sensor.energy_consumption"], "Heat pump"],
+            [e["sensor.heat_energy"], "Heat produced"],
           ]),
           grid_options: FULL,
         },
@@ -623,10 +661,11 @@ async function cardDefined(name, timeoutMs = 3000) {
 export async function generateDashboard(config, hass) {
   const hydraulicCard = await cardDefined(HYDRAULIC_CARD);
   const grenton = grentonEntities(hass, config.grenton);
+  const grid = gridMeterEntities(hass, config.grid_meter);
   return {
     title: config.title ?? "Appliances",
     views: [
-      heatPumpView(hass, { hydraulicCard, heatPumpCard: config.heat_pump_card, grenton }),
+      heatPumpView(hass, { hydraulicCard, heatPumpCard: config.heat_pump_card, grenton, grid }),
       ventilationView(hass, { ventilationCard: config.ventilation_card, grenton }),
       purifierView(hass, { particleCard: config.particle_card }),
     ].filter(Boolean),
