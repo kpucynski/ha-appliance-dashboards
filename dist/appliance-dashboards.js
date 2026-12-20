@@ -2,7 +2,7 @@
 // Card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card, and an
 // optional Particle+, drawn by appliances-particle-card), built from the entities of their integrations.
 
-export const VERSION = "0.2.20";
+export const VERSION = "0.2.22";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -105,6 +105,40 @@ export function findGrenton(hass, name, domains = ["sensor", "number"]) {
     .flatMap(([id, names]) => names.filter((n) => n.endsWith(`_${want}`)).map((n) => [id, n]))
     .sort(([, a], [, b]) => a.length - b.length);
   return suffixed[0]?.[0];
+}
+
+// Floor heating circuits: Grenton thermostat outputs named CO_<room> (DOUTs that drive the manifold actuators),
+// published by the vCLU as switch or binary_sensor. Override with grenton.floor_heating: a list of entity IDs or
+// { entity_id: name }; null hides the section.
+const FLOOR_HEATING_DOMAINS = ["switch", "binary_sensor"];
+const FLOOR_HEATING_PATTERN = /(?:^|_)co_([a-z0-9][a-z0-9_]*)$/;
+
+const circuitName = (hass, entityId, suffix) => {
+  const friendly = hass.states[entityId]?.attributes?.friendly_name ?? "";
+  const raw = friendly.match(/(?:^|[\s_])CO_(\S+)$/i)?.[1] ?? suffix;
+  const words = raw.split("_").filter(Boolean).join(" ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+export function floorHeatingCircuits(hass, override) {
+  if (override === null) return [];
+  if (Array.isArray(override))
+    return override.map((entity) => {
+      const objectId = entity.split(".")[1] ?? entity;
+      return { entity, name: circuitName(hass, entity, objectId.match(FLOOR_HEATING_PATTERN)?.[1] ?? objectId) };
+    });
+  if (override && typeof override === "object")
+    return Object.entries(override).map(([entity, name]) => ({ entity, name }));
+  const circuits = [];
+  for (const entry of Object.values(hass.entities ?? {})) {
+    const [domain, objectId] = entry.entity_id.split(".");
+    if (entry.hidden || !FLOOR_HEATING_DOMAINS.includes(domain)) continue;
+    if (entry.platform && entry.platform !== "mqtt") continue;
+    const friendly = slug(hass.states[entry.entity_id]?.attributes?.friendly_name ?? "");
+    const match = objectId.match(FLOOR_HEATING_PATTERN) ?? friendly.match(FLOOR_HEATING_PATTERN);
+    if (match) circuits.push({ entity: entry.entity_id, name: circuitName(hass, entry.entity_id, match[1]) });
+  }
+  return circuits.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 // Optional house supply meter (Hager); set grid_meter: true or { ... } on the strategy. Not used on the drawing.
@@ -234,6 +268,8 @@ export function heatPumpCardConfig(e, hass, override, grenton = {}) {
       outdoor: e["sensor.outdoor_temperature"],
       valve: e["binary_sensor.three_way_valve"],
       heater: e["binary_sensor.backup_heater_1"],
+      // Tank electric heater (TBH): drawn as a rod in the hot water tank, apart from the backup heater.
+      dhw_heater: e["binary_sensor.tank_heater"],
       dhw_top: e["sensor.tank_temperature"],
       dhw_target: e["sensor.tank_setpoint"],
       buffer_top: e["sensor.buffer_tank_upper_temperature"],
@@ -310,6 +346,7 @@ export function heatPumpView(hass, options = {}) {
   const e = findAppliance(hass, APPLIANCES.aquami);
   const grenton = options.grenton ?? {};
   const grid = options.grid ?? {};
+  const floor = options.floorHeating ?? [];
   if (!e) return view("Heat pump", "heat-pump", "mdi:heat-pump", [], [missing(APPLIANCES.aquami)]);
   return view(
     "Heat pump",
@@ -347,6 +384,19 @@ export function heatPumpView(hass, options = {}) {
         tile(e["sensor.room_setpoint"]),
         tile(e["sensor.water_flow"]),
       ]),
+      section(
+        "Floor heating circuits",
+        "mdi:heating-coil",
+        floor.length
+          ? [
+              ...floor.map(({ entity, name }) => tile(entity, { name })),
+              history(
+                "Floor heating circuits (24 h)",
+                floor.map(({ entity, name }) => [entity, name]),
+              ),
+            ]
+          : [],
+      ),
       section("Heating zone 2", "mdi:radiator", [
         tile(e["binary_sensor.zone2"]),
         tile(e["binary_sensor.zone2_curve_enabled"]),
@@ -395,6 +445,7 @@ export function heatPumpView(hass, options = {}) {
         tile(e["binary_sensor.external_pump"]),
         tile(e["binary_sensor.backup_heater_1"]),
         tile(e["binary_sensor.backup_heater_2"]),
+        tile(e["binary_sensor.tank_heater"], { name: "Tank heater (TBH)" }),
         tile(e["binary_sensor.mixing_pump"]),
         tile(e["binary_sensor.anti_freeze"]),
       ]),
@@ -656,6 +707,7 @@ async function cardDefined(name, timeoutMs = 3000) {
 export async function generateDashboard(config, hass) {
   const hydraulicCard = await cardDefined(HYDRAULIC_CARD);
   const grenton = grentonEntities(hass, config.grenton);
+  const floorHeating = floorHeatingCircuits(hass, config.grenton?.floor_heating);
   const grid =
     config.grid_meter != null
       ? gridMeterEntities(hass, config.grid_meter === true ? {} : config.grid_meter)
@@ -663,7 +715,7 @@ export async function generateDashboard(config, hass) {
   return {
     title: config.title ?? "Appliances",
     views: [
-      heatPumpView(hass, { hydraulicCard, heatPumpCard: config.heat_pump_card, grenton, grid }),
+      heatPumpView(hass, { hydraulicCard, heatPumpCard: config.heat_pump_card, grenton, grid, floorHeating }),
       ventilationView(hass, { ventilationCard: config.ventilation_card, grenton }),
       purifierView(hass, { particleCard: config.particle_card }),
     ].filter(Boolean),

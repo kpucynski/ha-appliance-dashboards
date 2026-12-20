@@ -209,6 +209,50 @@ test("Grenton sensors come from the vCLU and can be overridden", async () => {
   assert.ok(entityIds(heatPump).has("switch.virtual_clu_s_1_09_2_dhw_pump"));
 });
 
+const floorSection = (view) =>
+  view.sections.find((section) => section.cards[0]?.heading === "Floor heating circuits");
+
+const withCircuits = () => {
+  const hass = fixture();
+  const add = (id, friendly, platform = "mqtt") => {
+    hass.entities[id] = { device_id: "dev_vclu", entity_id: id, platform };
+    hass.states[id] = { attributes: { friendly_name: friendly }, entity_id: id, state: "on" };
+  };
+  add("switch.virtual_clu_co_salon", "Virtual CLU CO_Salon");
+  add("switch.virtual_clu_co_gabinet_parter", "Virtual CLU CO_Gabinet_Parter");
+  add("binary_sensor.grenton_clu181154_co_wykusz", "CO_Wykusz");
+  add("switch.other_co_ignored", "Not Grenton", "demo");
+  return hass;
+};
+
+test("floor heating circuits come from the Grenton CO_ outputs", async () => {
+  const hass = withCircuits();
+  const [heatPump] = (await generateDashboard({}, hass)).views;
+  const section = floorSection(heatPump);
+  const tiles = section.cards.filter((card) => card.type === "tile");
+  assert.deepEqual(
+    tiles.map((card) => [card.entity, card.name]),
+    [
+      ["switch.virtual_clu_co_gabinet_parter", "Gabinet Parter"],
+      ["switch.virtual_clu_co_salon", "Salon"],
+      ["binary_sensor.grenton_clu181154_co_wykusz", "Wykusz"],
+    ],
+  );
+  const graph = section.cards.find((card) => card.type === "history-graph");
+  assert.equal(graph.entities.length, 3);
+  assert.ok(!entityIds(heatPump).has("switch.other_co_ignored"));
+  assert.equal(floorSection((await generateDashboard({}, fixture())).views[0]), undefined);
+});
+
+test("floor heating circuits can be listed or hidden", async () => {
+  const hass = withCircuits();
+  const listed = (await generateDashboard({ grenton: { floor_heating: { "switch.virtual_clu_co_salon": "Living room" } } }, hass)).views[0];
+  const tiles = floorSection(listed).cards.filter((card) => card.type === "tile");
+  assert.deepEqual(tiles.map((card) => card.name), ["Living room"]);
+  const hidden = (await generateDashboard({ grenton: { floor_heating: null } }, hass)).views[0];
+  assert.equal(floorSection(hidden), undefined);
+});
+
 test("DHW circulation pump matches binary_sensor and alternate object names", async () => {
   const { findGrenton, grentonEntities } = await import("../dist/appliance-dashboards.js");
   const base = fixture();
@@ -246,6 +290,7 @@ test("heat_pump_card overrides options and single entities", async () => {
   assert.equal(card.entities.heater, null);
   assert.equal(card.entities.room, "sensor.x");
   assert.equal(card.entities.valve, "binary_sensor.aquami_3_way_valve_sv1");
+  assert.equal(card.entities.dhw_heater, "binary_sensor.aquami_tank_heater");
 });
 
 test("the ventilation drawing gets AirPack4 and HomEvap entities", async () => {

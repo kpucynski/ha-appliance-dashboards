@@ -20,7 +20,7 @@ Each page starts with a drawing of the appliance:
 - **Heat pump**: the animated hydraulic schematic of the
   [Heat Pump Hydraulic Card](https://github.com/Sturmi77/heatpump-hydraulic-card) (install it from HACS; until then
   the page says so). The strategy maps the Aquami entities for it: outlet and return water, flow, heat output,
-  compressor, fan, defrost, the 3-way valve, backup heater, hot water tank and target, internal and floor pumps,
+  compressor, fan, defrost, the 3-way valve, backup heater, hot water tank and target, tank heater (TBH, a rod in the tank), internal and floor pumps,
   energy counters and the fault. "Water inlet" and "Water valve" tiles show the house cold-water inlet
   pressure and the main water valve ([Grenton sensors](#grenton-sensors)); the card's own pressure gauge is for the
   heating circuit. A "Smart grid (SG/EVU)" tile shows the electricity price signal of the SG and EVU inputs
@@ -58,9 +58,9 @@ Each page starts with a drawing of the appliance:
 ## What each page shows
 
 - **Heat pump**: status and fault (shown only while active), heating zone 1 (and zone 2 when configured) water
-  temperatures and climate curve, hot water tank, COP and compressor gauges, outdoor unit electrics (apparent power
+  temperatures and climate curve, the floor heating circuits (Grenton `CO_*` outputs, with a 24-hour timeline), hot water tank, COP and compressor gauges, outdoor unit electrics (apparent power
   drives power and grid on the hydraulic drawing), refrigerant temperatures and expansion valve, pumps and heaters
-  (including circulation from Grenton), heat-pump lifetime kWh counters and daily electricity/heat for 30 days,
+  (including the tank heater TBH and circulation from Grenton), heat-pump lifetime kWh counters and daily electricity/heat for 30 days,
   24-hour history of water temperatures, outdoor temperature and compressor; the smart grid signal
   (SG/EVU, also as a badge); the water inlet pressure and the main water valve.
 - **Ventilation**: AirPack4 mode, season and special function, air temperatures, heat recovery efficiency and power,
@@ -116,7 +116,7 @@ Options:
 | `heat_pump_card` | | Options for the Heat Pump Hydraulic Card, over the generated ones; `entities` are merged key by key, `null` removes one |
 | `ventilation_card` | | The same for the ventilation card (`title`, `entities`) |
 | `particle_card` | | The same for the air purifier card (`title`, `pm`, `entities`) |
-| `grenton` | | Grenton entity overrides by key (`co2`, `voc`, `water_pressure`, `water_valve`, `dhw_circulation_pump`); `null` leaves one out |
+| `grenton` | | Grenton entity overrides by key (`co2`, `voc`, `water_pressure`, `water_valve`, `dhw_circulation_pump`, `floor_heating`); `null` leaves one out |
 | `grid_meter` | (off) | Optional whole-house meter: `true` or overrides for Hager `energy_import` / `energy_export`; adds tiles and a chart series, not the hydraulic drawing |
 
 ### Heat pump electrical (Aquami)
@@ -147,6 +147,21 @@ readings without a unit. The strategy finds them by entity ID or name, with or w
 | `water_pressure` | `A_IN_Water_Pressure_In` | `sensor.home_grenton_a_in_water_pressure_in` | heat pump drawing ("Water inlet" tile) and the Water inlet section |
 | `water_valve` | the main water valve | `valve.home_virtual_clu_s_1_09_1_zawor_wody` | heat pump drawing ("Water valve" tile) and the Water inlet section |
 | `dhw_circulation_pump` | `S_1_09_2_DHW_Pump` on CLU_MAIN (DHW circulation DOUT in the technical room; also tries `S_1_02_2_DHW_Pump` and `DHW_Pump`) | `switch.virtual_clu_s_1_09_2_dhw_pump` | hydraulic drawing `circulation` entity, Hot water tile "Circulation pump" |
+
+Floor heating circuits: every `switch` or `binary_sensor` from MQTT whose entity ID or name ends in `CO_<room>`
+(the Grenton thermostat outputs that open the manifold actuators, for example `switch.virtual_clu_co_salon`) gets a
+tile named after the room in the "Floor heating circuits" section, sorted by name, plus a 24-hour timeline of all of
+them. The section is left out when none is found; the vCLU must publish the `CO_*` objects. To choose them or name
+them yourself, give a list of entity IDs or a map of entity ID to name; `null` hides the section:
+
+```yaml
+strategy:
+  type: custom:appliances
+  grenton:
+    floor_heating:
+      switch.virtual_clu_co_salon: Living room
+      switch.virtual_clu_co_kuchnia: Kitchen
+```
 
 When a name does not match, set the entity:
 
