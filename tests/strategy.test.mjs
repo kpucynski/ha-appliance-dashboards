@@ -169,6 +169,21 @@ test("missing entities drop their cards", async () => {
   assert.ok(!heatPump.badges.some((badge) => badge.entity === undefined));
 });
 
+test("gauges hide while their entity has no number", async () => {
+  const [heatPump] = (await generateDashboard({}, fixture())).views;
+  const cop = cards(heatPump).find(
+    (card) => card.type === "gauge" && card.entity === "sensor.aquami_cop",
+  );
+  assert.deepEqual(cop.visibility, [
+    { condition: "state", entity: "sensor.aquami_cop", state_not: ["unknown", "unavailable"] },
+  ]);
+  for (const view of (await generateDashboard({}, fixture())).views) {
+    for (const card of cards(view).filter((c) => c.type === "gauge")) {
+      assert.equal(card.visibility?.[0]?.entity, card.entity, card.entity);
+    }
+  }
+});
+
 test("without the Hydraulic Card the heat pump page says how to install it", async () => {
   const [heatPump] = (await generateDashboard({}, fixture())).views;
   assert.equal(drawingCard(heatPump).type, "markdown");

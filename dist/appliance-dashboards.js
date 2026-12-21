@@ -2,7 +2,7 @@
 // Card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card, and an
 // optional Particle+, drawn by appliances-particle-card), built from the entities of their integrations.
 
-export const VERSION = "0.2.23";
+export const VERSION = "0.2.24";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -190,8 +190,17 @@ const activeOnly = (entity, state = { state: "on" }) =>
     grid_options: FULL,
   });
 
+// A gauge card shows "Entity is non-numeric" for unknown (the heat pump COP while only the tank
+// heater runs) and a warning for unavailable: hide it until there is a number.
 const gauge = (entity, options) =>
-  entity && { type: "gauge", entity, needle: true, min: 0, ...options };
+  entity && {
+    type: "gauge",
+    entity,
+    needle: true,
+    min: 0,
+    ...options,
+    visibility: [{ condition: "state", entity, state_not: ["unknown", "unavailable"] }],
+  };
 
 const named = (pairs) =>
   pairs.filter(([entity]) => entity).map(([entity, name]) => ({ entity, name }));
