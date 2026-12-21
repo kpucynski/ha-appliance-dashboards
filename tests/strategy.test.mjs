@@ -253,6 +253,50 @@ test("floor heating circuits can be listed or hidden", async () => {
   assert.equal(floorSection(hidden), undefined);
 });
 
+const sectionNamed = (view, title) => view.sections.find((section) => section.cards[0]?.heading === title);
+
+const withThermostats = () => {
+  const hass = fixture();
+  const add = (id, friendly, platform = "mqtt", attributes = {}) => {
+    hass.entities[id] = { device_id: "dev_vclu", entity_id: id, platform };
+    hass.states[id] = {
+      attributes: { friendly_name: friendly, current_temperature: 22.4, temperature: 23, ...attributes },
+      entity_id: id,
+      state: "heat",
+    };
+  };
+  add("climate.virtual_clu_th_salon", "Virtual CLU TH_Salon");
+  add("climate.virtual_clu_th_lazienka_pietro", "Virtual CLU TH_Lazienka_Pietro");
+  add("climate.living_room_ac", "Living room AC", "rotenso");
+  add("switch.virtual_clu_th_not_climate", "TH_Not_Climate");
+  return hass;
+};
+
+test("room thermostats come from the Grenton TH_ climate entities", async () => {
+  const [heatPump] = (await generateDashboard({}, withThermostats())).views;
+  const tiles = sectionNamed(heatPump, "Room thermostats").cards.filter((card) => card.type === "tile");
+  assert.deepEqual(
+    tiles.map((card) => [card.entity, card.name]),
+    [
+      ["climate.virtual_clu_th_lazienka_pietro", "Lazienka Pietro"],
+      ["climate.virtual_clu_th_salon", "Salon"],
+    ],
+  );
+  assert.deepEqual(tiles[0].state_content, ["current_temperature", "temperature"]);
+  assert.equal(sectionNamed((await generateDashboard({}, fixture())).views[0], "Room thermostats"), undefined);
+});
+
+test("room thermostats can be listed or hidden", async () => {
+  const hass = withThermostats();
+  const config = { grenton: { thermostats: ["climate.virtual_clu_th_salon"] } };
+  const tiles = sectionNamed((await generateDashboard(config, hass)).views[0], "Room thermostats").cards.filter(
+    (card) => card.type === "tile",
+  );
+  assert.deepEqual(tiles.map((card) => card.name), ["Salon"]);
+  const hidden = (await generateDashboard({ grenton: { thermostats: null } }, hass)).views[0];
+  assert.equal(sectionNamed(hidden, "Room thermostats"), undefined);
+});
+
 test("DHW circulation pump matches binary_sensor and alternate object names", async () => {
   const { findGrenton, grentonEntities } = await import("../dist/appliance-dashboards.js");
   const base = fixture();

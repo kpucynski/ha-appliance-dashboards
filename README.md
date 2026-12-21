@@ -58,7 +58,8 @@ Each page starts with a drawing of the appliance:
 ## What each page shows
 
 - **Heat pump**: status and fault (shown only while active), heating zone 1 (and zone 2 when configured) water
-  temperatures and climate curve, the floor heating circuits (Grenton `CO_*` outputs, with a 24-hour timeline), hot water tank, COP and compressor gauges, outdoor unit electrics (apparent power
+  temperatures and climate curve, the room thermostats (Grenton `TH_*`: room temperature and set point) and the
+  floor heating circuits (Grenton `CO_*` outputs, with a 24-hour timeline), hot water tank, COP and compressor gauges, outdoor unit electrics (apparent power
   drives power and grid on the hydraulic drawing), refrigerant temperatures and expansion valve, pumps and heaters
   (including the tank heater TBH and circulation from Grenton), heat-pump lifetime kWh counters and daily electricity/heat for 30 days,
   24-hour history of water temperatures, outdoor temperature and compressor; the smart grid signal
@@ -116,7 +117,7 @@ Options:
 | `heat_pump_card` | | Options for the Heat Pump Hydraulic Card, over the generated ones; `entities` are merged key by key, `null` removes one |
 | `ventilation_card` | | The same for the ventilation card (`title`, `entities`) |
 | `particle_card` | | The same for the air purifier card (`title`, `pm`, `entities`) |
-| `grenton` | | Grenton entity overrides by key (`co2`, `voc`, `water_pressure`, `water_valve`, `dhw_circulation_pump`, `floor_heating`); `null` leaves one out |
+| `grenton` | | Grenton entity overrides by key (`co2`, `voc`, `water_pressure`, `water_valve`, `dhw_circulation_pump`, `floor_heating`, `thermostats`); `null` leaves one out |
 | `grid_meter` | (off) | Optional whole-house meter: `true` or overrides for Hager `energy_import` / `energy_export`; adds tiles and a chart series, not the hydraulic drawing |
 
 ### Heat pump electrical (Aquami)
@@ -162,6 +163,18 @@ strategy:
       switch.virtual_clu_co_salon: Living room
       switch.virtual_clu_co_kuchnia: Kitchen
 ```
+
+Room thermostats: every `climate` entity from MQTT whose entity ID or name ends in `TH_<room>` (the Grenton
+thermostats, for example `climate.virtual_clu_th_salon`) gets a tile named after the room in the "Room thermostats"
+section, showing the room temperature and the set point. vCLU 1.10 and later publish a Grenton thermostat only when
+a vCLU module exposes it by its technical name, named after the Object Manager object:
+
+```lua
+expose(_:get("CLU221004079.THE0572"), "climate", { name = "TH_Salon", area = "Salon", readonly = true })
+```
+
+Without the `TH_<room>` name, list the entities yourself. `grenton.thermostats` takes the same list or map as `floor_heating`;
+`null` hides the section.
 
 When a name does not match, set the entity:
 

@@ -2,7 +2,7 @@
 // Card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card, and an
 // optional Particle+, drawn by appliances-particle-card), built from the entities of their integrations.
 
-export const VERSION = "0.2.22";
+export const VERSION = "0.2.23";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -107,39 +107,48 @@ export function findGrenton(hass, name, domains = ["sensor", "number"]) {
   return suffixed[0]?.[0];
 }
 
-// Floor heating circuits: Grenton thermostat outputs named CO_<room> (DOUTs that drive the manifold actuators),
-// published by the vCLU as switch or binary_sensor. Override with grenton.floor_heating: a list of entity IDs or
-// { entity_id: name }; null hides the section.
-const FLOOR_HEATING_DOMAINS = ["switch", "binary_sensor"];
-const FLOOR_HEATING_PATTERN = /(?:^|_)co_([a-z0-9][a-z0-9_]*)$/;
+// Grenton room objects from the vCLU, found by a name prefix: CO_<room> floor heating circuits (thermostat outputs
+// that drive the manifold actuators, switch or binary_sensor) and TH_<room> thermostats (climate entities, exposed
+// in a vCLU module with expose(th, "climate")). Override with grenton.floor_heating / grenton.thermostats: a list
+// of entity IDs or { entity_id: name }; null hides the section.
+const ROOM_OBJECTS = {
+  floor_heating: { prefix: "co", domains: ["switch", "binary_sensor"] },
+  thermostats: { prefix: "th", domains: ["climate"] },
+};
 
-const circuitName = (hass, entityId, suffix) => {
+const roomName = (hass, entityId, prefix, suffix) => {
   const friendly = hass.states[entityId]?.attributes?.friendly_name ?? "";
-  const raw = friendly.match(/(?:^|[\s_])CO_(\S+)$/i)?.[1] ?? suffix;
+  const raw = friendly.match(new RegExp(`(?:^|[\\s_])${prefix}_(\\S+)$`, "i"))?.[1] ?? suffix;
   const words = raw.split("_").filter(Boolean).join(" ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
-export function floorHeatingCircuits(hass, override) {
+export function grentonRoomObjects(hass, kind, override) {
+  const { prefix, domains } = ROOM_OBJECTS[kind];
+  const pattern = new RegExp(`(?:^|_)${prefix}_([a-z0-9][a-z0-9_]*)$`);
   if (override === null) return [];
   if (Array.isArray(override))
     return override.map((entity) => {
       const objectId = entity.split(".")[1] ?? entity;
-      return { entity, name: circuitName(hass, entity, objectId.match(FLOOR_HEATING_PATTERN)?.[1] ?? objectId) };
+      return { entity, name: roomName(hass, entity, prefix, objectId.match(pattern)?.[1] ?? objectId) };
     });
   if (override && typeof override === "object")
     return Object.entries(override).map(([entity, name]) => ({ entity, name }));
-  const circuits = [];
+  const found = [];
   for (const entry of Object.values(hass.entities ?? {})) {
     const [domain, objectId] = entry.entity_id.split(".");
-    if (entry.hidden || !FLOOR_HEATING_DOMAINS.includes(domain)) continue;
+    if (entry.hidden || !domains.includes(domain)) continue;
     if (entry.platform && entry.platform !== "mqtt") continue;
     const friendly = slug(hass.states[entry.entity_id]?.attributes?.friendly_name ?? "");
-    const match = objectId.match(FLOOR_HEATING_PATTERN) ?? friendly.match(FLOOR_HEATING_PATTERN);
-    if (match) circuits.push({ entity: entry.entity_id, name: circuitName(hass, entry.entity_id, match[1]) });
+    const match = objectId.match(pattern) ?? friendly.match(pattern);
+    if (match) found.push({ entity: entry.entity_id, name: roomName(hass, entry.entity_id, prefix, match[1]) });
   }
-  return circuits.sort((a, b) => a.name.localeCompare(b.name));
+  return found.sort((a, b) => a.name.localeCompare(b.name));
 }
+
+export const floorHeatingCircuits = (hass, override) => grentonRoomObjects(hass, "floor_heating", override);
+
+export const roomThermostats = (hass, override) => grentonRoomObjects(hass, "thermostats", override);
 
 // Optional house supply meter (Hager); set grid_meter: true or { ... } on the strategy. Not used on the drawing.
 export function gridMeterEntities(hass, override = {}) {
@@ -347,6 +356,7 @@ export function heatPumpView(hass, options = {}) {
   const grenton = options.grenton ?? {};
   const grid = options.grid ?? {};
   const floor = options.floorHeating ?? [];
+  const thermostats = options.thermostats ?? [];
   if (!e) return view("Heat pump", "heat-pump", "mdi:heat-pump", [], [missing(APPLIANCES.aquami)]);
   return view(
     "Heat pump",
@@ -384,6 +394,14 @@ export function heatPumpView(hass, options = {}) {
         tile(e["sensor.room_setpoint"]),
         tile(e["sensor.water_flow"]),
       ]),
+      // Room temperature and set point of each Grenton thermostat, read only.
+      section(
+        "Room thermostats",
+        "mdi:thermostat",
+        thermostats.map(({ entity, name }) =>
+          tile(entity, { name, state_content: ["current_temperature", "temperature"] }),
+        ),
+      ),
       section(
         "Floor heating circuits",
         "mdi:heating-coil",
@@ -708,6 +726,7 @@ export async function generateDashboard(config, hass) {
   const hydraulicCard = await cardDefined(HYDRAULIC_CARD);
   const grenton = grentonEntities(hass, config.grenton);
   const floorHeating = floorHeatingCircuits(hass, config.grenton?.floor_heating);
+  const thermostats = roomThermostats(hass, config.grenton?.thermostats);
   const grid =
     config.grid_meter != null
       ? gridMeterEntities(hass, config.grid_meter === true ? {} : config.grid_meter)
@@ -715,7 +734,7 @@ export async function generateDashboard(config, hass) {
   return {
     title: config.title ?? "Appliances",
     views: [
-      heatPumpView(hass, { hydraulicCard, heatPumpCard: config.heat_pump_card, grenton, grid, floorHeating }),
+      heatPumpView(hass, { hydraulicCard, heatPumpCard: config.heat_pump_card, grenton, grid, floorHeating, thermostats }),
       ventilationView(hass, { ventilationCard: config.ventilation_card, grenton }),
       purifierView(hass, { particleCard: config.particle_card }),
     ].filter(Boolean),
