@@ -28,8 +28,10 @@ Each page starts with a drawing of the appliance:
 - **Ventilation**: `custom:appliances-ventilation-card` (titled with the device name, "Thessla Green AirPack4"), part of this plugin. The outdoor
   and extract air cross in the heat exchanger, each duct coloured by its temperature (blue at -10 °C to red at 30 °C);
   the unit's remote sensor ("environment") shows the temperature of the room where the unit stands, above the unit;
-  the intake air passes the filter, the FPX pre-heater (orange while anti-freeze runs) and the fan, the extract air the
-  filter and the fan, as on the unit's own panel; the fans turn with the intensity, which shows below each fan above its
+  the intake air passes the filter, the FPX pre-heater and the fan, the extract air the
+  filter and the fan, as on the unit's own panel; the pre-heater shows the unit's anti-freeze
+  flag ("FPX on" in orange, "FPX off" in grey), which says that the FPX system is started, not that the heater is heating;
+  the fans turn with the intensity, which shows below each fan above its
   airflow (m³/h), the bypass duct runs from the outdoor air along the bottom of the unit, under the
   other ducts, to the supply air, with its damper (grey with the blade across when closed, coloured with moving air and the
   blade along the duct when open), the efficiency sits in the exchanger, which fills up to that percentage in red below 60 %, amber below 80 % and

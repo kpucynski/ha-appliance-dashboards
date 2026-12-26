@@ -2,7 +2,7 @@
 // Card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card, and an
 // optional Particle+, drawn by appliances-particle-card), built from the entities of their integrations.
 
-export const VERSION = "0.2.25";
+export const VERSION = "0.2.26";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -1105,12 +1105,14 @@ export class AppliancesVentilationCard extends DrawingCard {
           </g>`
         : "";
     const heaterKey = ["antifreeze", "after_preheater"].find((key) => entities[key]);
+    // Shows the unit's anti-freeze flag as it is; the AirPack has no register for the heater itself.
     const heaterOn = on("antifreeze") ? " on" : "";
+    const fpxState = { on: " on", off: " off" }[states.antifreeze?.state] ?? "";
     const heater = heaterKey
-      ? `<g${ref(heaterKey)}><title>FPX pre-heater${entities.antifreeze ? ` (anti-freeze ${escapeHtml(text("antifreeze"))})` : ""}</title>
+      ? `<g${ref(heaterKey)}><title>FPX anti-freeze system${fpxState}</title>
           <rect class="heater${heaterOn}" x="105" y="84" width="22" height="22" rx="3"/>
           <path class="coil${heaterOn}" d="M108,95 L110,95 L112,89 L115,101 L118,89 L121,101 L123,95 L124,95"/>
-          <text x="116" y="118" text-anchor="middle" class="small">FPX</text>
+          <text x="113" y="118" text-anchor="middle" class="small">FPX${fpxState}</text>
         </g>`
       : "";
     const filters = wearBar("supply_filter", "Supply filter") + wearBar("exhaust_filter", "Extract filter");

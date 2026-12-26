@@ -416,9 +416,13 @@ test("the ventilation card renders values and alarms", async () => {
   const [supplyFan, extractFan] = x(/class="fan" cx="(\d+)"/g);
   assert.ok(supplyFilter < heater && heater < supplyFan);
   assert.ok(extractFan < extractFilter);
-  assert.ok(html.includes('class="heater"'));
-  states.antifreeze = { entity_id: "binary_sensor.antifreeze", state: "on", attributes: {} };
-  assert.ok(card._html({ ...entities, antifreeze: "binary_sensor.antifreeze" }, states).includes('class="heater on"'));
+  // The FPX pre-heater shows the unit's anti-freeze flag, whatever the temperatures are.
+  const withFlag = (state) =>
+    card._html(entities, { ...states, antifreeze: { entity_id: entities.antifreeze, state, attributes: {} } });
+  assert.ok(entities.antifreeze);
+  assert.ok(withFlag("on").includes('class="heater on"') && withFlag("on").includes(">FPX on<"));
+  assert.ok(withFlag("off").includes('class="heater"') && withFlag("off").includes(">FPX off<"));
+  assert.ok(withFlag("unavailable").includes('class="heater"') && withFlag("unavailable").includes(">FPX<"));
 });
 
 test("extract air quality colours", () => {
