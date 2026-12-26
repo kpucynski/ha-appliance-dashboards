@@ -2,7 +2,7 @@
 // Card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card, and an
 // optional Particle+, drawn by appliances-particle-card), built from the entities of their integrations.
 
-export const VERSION = "0.2.24";
+export const VERSION = "0.2.25";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -898,6 +898,10 @@ const VENTILATION_STYLE = `
   .bypass.closed { stroke: var(--disabled-text-color, #9e9e9e); opacity: 0.45; }
   .damper { fill: var(--card-background-color, #fff); stroke: var(--secondary-text-color); stroke-width: 1.5; }
   .blade { stroke: var(--secondary-text-color); stroke-width: 2.5; stroke-linecap: round; }
+  .heater { fill: var(--card-background-color, #fff); stroke: var(--secondary-text-color); stroke-width: 1.5; }
+  .coil { fill: none; stroke: var(--secondary-text-color); stroke-width: 1.5; stroke-linecap: round;
+    stroke-linejoin: round; }
+  .heater.on, .coil.on { stroke: #ea580c; }
   .track { fill: var(--card-background-color, #fff); stroke: var(--secondary-text-color); stroke-width: 1; }
   .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 6px 16px;
     padding: 6px 4px 0; font-size: 0.9em; color: var(--secondary-text-color); }
@@ -1091,7 +1095,7 @@ export class AppliancesVentilationCard extends DrawingCard {
     };
     const supplyStyle = `--speed:${flowSeconds("supply_intensity")}s;--fan:${flowSeconds("supply_intensity") / 2}s`;
     const exhaustStyle = `--speed:${flowSeconds("exhaust_intensity")}s;--fan:${flowSeconds("exhaust_intensity") / 2}s`;
-    // The AirPack's fans pull air into the unit: supply on the outdoor intake, exhaust on the extract duct.
+    // Order along the air, as on the AirPack's own panel: intake filter, FPX pre-heater, fan; extract filter, fan.
     const fan = (x, style) => fanSvg(x, 95, fansOn, style);
     const filter = (key, x) =>
       entities[key]
@@ -1100,6 +1104,15 @@ export class AppliancesVentilationCard extends DrawingCard {
             <rect x="${x - 4}" y="${107 - (24 * wear(key)) / 100}" width="8" height="${(24 * wear(key)) / 100}" rx="2" fill="${wearColor(num(key))}"/>
           </g>`
         : "";
+    const heaterKey = ["antifreeze", "after_preheater"].find((key) => entities[key]);
+    const heaterOn = on("antifreeze") ? " on" : "";
+    const heater = heaterKey
+      ? `<g${ref(heaterKey)}><title>FPX pre-heater${entities.antifreeze ? ` (anti-freeze ${escapeHtml(text("antifreeze"))})` : ""}</title>
+          <rect class="heater${heaterOn}" x="105" y="84" width="22" height="22" rx="3"/>
+          <path class="coil${heaterOn}" d="M108,95 L110,95 L112,89 L115,101 L118,89 L121,101 L123,95 L124,95"/>
+          <text x="116" y="118" text-anchor="middle" class="small">FPX</text>
+        </g>`
+      : "";
     const filters = wearBar("supply_filter", "Supply filter") + wearBar("exhaust_filter", "Extract filter");
 
     const humidifier = entities.humidifier_mode || entities.duct_humidity;
@@ -1174,6 +1187,8 @@ export class AppliancesVentilationCard extends DrawingCard {
           <defs>
             <linearGradient id="g-outdoor" gradientUnits="userSpaceOnUse" x1="20" y1="0" x2="500" y2="0">
               <stop offset="0" stop-color="${temperatureColor(outside)}"/>
+              <stop offset="0.19" stop-color="${temperatureColor(outside)}"/>
+              <stop offset="0.23" stop-color="${temperatureColor(hxIn)}"/>
               <stop offset="0.35" stop-color="${temperatureColor(hxIn)}"/>
               <stop offset="0.6" stop-color="${temperatureColor(supply)}"/>
               <stop offset="1" stop-color="${temperatureColor(supply)}"/>
@@ -1186,7 +1201,7 @@ export class AppliancesVentilationCard extends DrawingCard {
             </linearGradient>
             <clipPath id="hx-clip"><polygon points="${hxPoints}"/></clipPath>
           </defs>
-          <rect class="unit" x="145" y="55" width="170" height="225" rx="10"/>
+          <rect class="unit" x="80" y="55" width="263" height="225" rx="10"/>
           <g${ref("bypass_damper")}><title>Bypass ${bypassState}</title>
             <path class="bypass${bypassOpen ? "" : " closed"}" stroke="${temperatureColor(hxIn)}" d="${bypassPath}"/>
             ${bypassOpen && showDashes ? `<path class="dash" style="${supplyStyle}" d="${bypassPath}"/>` : ""}
@@ -1204,22 +1219,23 @@ export class AppliancesVentilationCard extends DrawingCard {
               fill="${efficiencyColor(efficiency)}" opacity="0.35"/>
             <polygon points="${hxPoints}" fill="none" stroke="${entities.efficiency ? efficiencyColor(efficiency) : "var(--secondary-text-color)"}" stroke-width="2"/>
           </g>
-          ${filter("supply_filter", 160)}
-          ${filter("exhaust_filter", 300)}
-          ${fan(115, supplyStyle)}
-          ${fan(345, exhaustStyle)}
+          ${filter("supply_filter", 94)}
+          ${heater}
+          ${filter("exhaust_filter", 331)}
+          ${fan(151, supplyStyle)}
+          ${fan(303, exhaustStyle)}
           ${entities.efficiency ? `<text x="230" y="150" text-anchor="middle" dominant-baseline="central" class="big"${ref("efficiency")}>${escapeHtml(text("efficiency"))}</text>` : ""}
           ${label("recovery_power", 230, 258, "", "middle")}
           <text x="230" y="273" text-anchor="middle" class="small">heat recovery</text>
-          ${label("after_preheater", 230, 72, "after pre-heater ", "middle", "small")}
+          ${label("after_preheater", 90, 72, "after pre-heater ", "start", "small")}
 
           <text x="20" y="62" class="small">Outdoor air</text>
           ${label("outside", 20, 80, "")}
           ${roomSensor}
           <text x="20" y="232" class="small">Exhaust air</text>
           ${Number.isFinite(exhaust) ? `<text x="20" y="250">≈ ${exhaust.toFixed(1)} °C</text>` : ""}
-          ${label("supply_intensity", 115, 57, "", "middle", "small")}
-          ${label("supply_flow", 115, 72, "", "middle", "small")}
+          ${label("supply_intensity", 165, 126, "", "end", "small")}
+          ${label("supply_flow", 165, 140, "", "end", "small")}
 
           <text x="500" y="${entities.room_humidity ? 44 : 62}" text-anchor="end" class="small">Extract air (rooms)</text>
           ${label("extract", 500, entities.room_humidity ? 62 : 80, "", "end")}
@@ -1235,8 +1251,8 @@ export class AppliancesVentilationCard extends DrawingCard {
           <text x="500" y="${supplyTop}" text-anchor="end" class="small">Supply air</text>
           ${label("supply", 500, supplyTop + 18, "", "end")}
           ${label("duct_humidity", 500, supplyTop + 36, "RH ", "end")}
-          ${label("exhaust_intensity", 345, 57, "", "middle", "small")}
-          ${label("exhaust_flow", 345, 72, "", "middle", "small")}
+          ${label("exhaust_intensity", 303, 126, "", "middle", "small")}
+          ${label("exhaust_flow", 303, 140, "", "middle", "small")}
 
           ${
             humidifier

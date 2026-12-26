@@ -409,6 +409,16 @@ test("the ventilation card renders values and alarms", async () => {
   }
   assert.ok(!/undefined|NaN/.test(html));
   assert.ok(!html.includes("Bypass open"));
+  // Along the air: intake filter, FPX pre-heater, fan (left to right); extract filter, fan (right to left).
+  const x = (pattern) => [...html.matchAll(pattern)].map((match) => Number(match[1]));
+  const [supplyFilter, extractFilter] = x(/class="track" x="(\d+)" y="83"/g);
+  const [heater] = x(/class="heater[^"]*" x="(\d+)"/g);
+  const [supplyFan, extractFan] = x(/class="fan" cx="(\d+)"/g);
+  assert.ok(supplyFilter < heater && heater < supplyFan);
+  assert.ok(extractFan < extractFilter);
+  assert.ok(html.includes('class="heater"'));
+  states.antifreeze = { entity_id: "binary_sensor.antifreeze", state: "on", attributes: {} };
+  assert.ok(card._html({ ...entities, antifreeze: "binary_sensor.antifreeze" }, states).includes('class="heater on"'));
 });
 
 test("extract air quality colours", () => {
