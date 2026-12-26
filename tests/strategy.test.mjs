@@ -3,9 +3,12 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
+  AppliancesHeatingCurveCard,
   AppliancesParticleCard,
   AppliancesVentilationCard,
+  HEATING_CURVE_CARD,
   HYDRAULIC_CARD,
+  heatingCurveWater,
   PARTICLE_CARD,
   pmColor,
   VENTILATION_CARD,
@@ -447,4 +450,83 @@ test("CO2 and VOC show the mean of the last minute, refreshed once a minute", ()
   assert.equal(card._averagedState("co2", reading("900"), 30000).state, "600");
   card._shown = null;
   assert.equal(card._averagedState("co2", reading("900"), 60000).state, "750");
+});
+
+const heatingCurveCards = (view) => cards(view).filter((card) => card.type === `custom:${HEATING_CURVE_CARD}`);
+
+// Values read from an Aquami Split: 33 °C is what the unit itself calculates at 1 °C outdoors.
+const curveHtml = async (changes = {}, drop = []) => {
+  const hass = fixture();
+  const [heatPump] = (await generateDashboard({}, hass)).views;
+  const { entities: all } = heatingCurveCards(heatPump)[0];
+  const entities = Object.fromEntries(Object.entries(all).filter(([key]) => !drop.includes(key)));
+  const values = {
+    outdoor: "1", target: "33", setpoint: "35", curve: "9", active: "on", mode: "heating", mode_setting: "heat",
+    cold_outdoor: "-10", cold_water: "35", warm_outdoor: "10", warm_water: "31", outdoor_min: "-25", outdoor_max: "25",
+    ...changes,
+  };
+  const plain = ["curve", "active", "mode", "mode_setting"];
+  const states = Object.fromEntries(
+    Object.entries(entities).map(([key, id]) => [
+      key,
+      { entity_id: id, state: values[key], attributes: plain.includes(key) ? {} : { unit_of_measurement: "°C" } },
+    ]),
+  );
+  const card = new AppliancesHeatingCurveCard();
+  card._config = {};
+  card._hass = hass;
+  const html = card._html(entities, states);
+  assert.ok(!/undefined|NaN|Infinity/.test(html));
+  return html;
+};
+
+test("each zone gets a heating curve with the Aquami entities", async () => {
+  const hass = fixture();
+  const [heatPump] = (await generateDashboard({ heating_curve_card: { title: "Krzywa" } }, hass)).views;
+  const [zone1, zone2, ...rest] = heatingCurveCards(heatPump);
+  assert.equal(rest.length, 0);
+  assert.equal(zone1.title, "Krzywa");
+  assert.equal(Object.keys(zone1.entities).length, 13);
+  assert.equal(zone1.entities.target, "sensor.aquami_zone_1_curve_water_target");
+  assert.equal(zone2.entities.target, "sensor.aquami_zone_2_curve_water_target");
+  assert.equal(zone2.entities.cold_water, zone1.entities.cold_water);
+  for (const id of Object.keys(hass.entities)) if (id.includes("aquami_zone_2")) delete hass.entities[id];
+  assert.equal(heatingCurveCards((await generateDashboard({}, hass)).views[0]).length, 1);
+});
+
+test("curve 9 is a line between its points and level outside them", () => {
+  const points = { coldOutdoor: -10, coldWater: 35, warmOutdoor: 10, warmWater: 31 };
+  assert.equal(Math.round(heatingCurveWater(points, 1)), 33);
+  assert.equal(heatingCurveWater(points, 0), 33);
+  assert.equal(heatingCurveWater(points, -25), 35);
+  assert.equal(heatingCurveWater(points, 20), 31);
+  assert.equal(heatingCurveWater({ ...points, coldOutdoor: 10, warmOutdoor: -10 }, -25), 35);
+  assert.ok(Number.isNaN(heatingCurveWater({ ...points, coldWater: NaN }, 0)));
+});
+
+test("the heating curve shows all parameters and the value in use", async () => {
+  const html = await curveHtml();
+  for (const expected of [
+    'class="curve-line"', "Now: water 33 °C at 1 °C outdoors", "now, 1 °C outdoors", "Curve 9", "In use",
+    "Cold point, outdoor</span><b>-10 °C", "Cold point, water</span><b>35 °C",
+    "Warm point, outdoor</span><b>10 °C", "Warm point, water</span><b>31 °C",
+    "Fixed water set point</span><b>35 °C", "(min. outdoor)</span><b>-25 °C", "(max. outdoor)</span><b>25 °C",
+  ]) {
+    assert.ok(html.includes(expected), expected);
+  }
+  assert.ok(!html.includes('class="note"'));
+});
+
+test("the heating curve says when it is off, cooling, a preset or not readable", async () => {
+  const off = await curveHtml({ active: "off" });
+  assert.ok(off.includes("Now: water 35 °C") && off.includes("curve-line off") && off.includes("The curve is off"));
+  const cooling = await curveHtml({ mode_setting: "cool" });
+  assert.ok(cooling.includes("curve-line off") && cooling.includes("set to cooling") && !cooling.includes("Now:"));
+  const preset = await curveHtml({ curve: "4" });
+  assert.ok(preset.includes("Now: water 33 °C") && preset.includes("Curve 4 is a preset"));
+  assert.ok(!preset.includes('class="curve-line') && !preset.includes("Cold point"));
+  const disabled = await curveHtml({}, ["cold_outdoor", "cold_water", "warm_outdoor", "warm_water"]);
+  assert.ok(disabled.includes("Now: water 33 °C") && disabled.includes("enable the four"));
+  const unavailable = await curveHtml({ outdoor: "unavailable", target: "unavailable", cold_water: "unavailable" });
+  assert.ok(!unavailable.includes("<svg"));
 });

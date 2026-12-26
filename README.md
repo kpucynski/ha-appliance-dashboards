@@ -10,7 +10,7 @@ A dashboard strategy that builds an **Appliances** dashboard with up to three pa
 
 The strategy finds the entities through their integrations, not by entity ID, so renamed devices and entities keep
 working. Cards for entities a device does not have, or that are disabled or hidden, are left out; a page whose
-integration is missing says which one to install. Apart from the two drawings, only built-in cards are used. The pages show state only: the
+integration is missing says which one to install. Apart from the drawings, only built-in cards are used. The pages show state only: the
 integrations are read only.
 
 ## Drawings
@@ -25,6 +25,17 @@ Each page starts with a drawing of the appliance:
   pressure and the main water valve ([Grenton sensors](#grenton-sensors)); the card's own pressure gauge is for the
   heating circuit. A "Smart grid (SG/EVU)" tile shows the electricity price signal of the SG and EVU inputs
   (EVU on: Free, SG on: Normal, neither: High price), when smart grid is enabled on the controller.
+- **Heating curve** (on the heat pump page, one for each zone): `custom:appliances-heating-curve-card`, the water
+  temperature over the outdoor temperature. It draws curve 9 from its cold and warm points and marks in orange the
+  water temperature in use at the present outdoor temperature: the curve target the unit reports or, while the curve
+  is off, the fixed water set point. All parameters are listed below the diagram: the four points, the curve number,
+  the set point and the outdoor limits for heating. Curve 9 is a straight line between its points and level outside them. The
+  points and limits are disabled by default in the integration: enable the four "Curve 9 ..." sensors and "Heating
+  minimum / maximum outdoor temperature" on the device page. The unit does not report the shape of the presets 1-8, so
+  for them only the present value is marked.
+
+![Heating curve card](docs/heating-curve-card.png)
+
 - **Ventilation**: `custom:appliances-ventilation-card` (titled with the device name, "Thessla Green AirPack4"), part of this plugin. The outdoor
   and extract air cross in the heat exchanger, each duct coloured by its temperature (blue at -10 °C to red at 30 °C);
   the unit's remote sensor ("environment") shows the temperature of the room where the unit stands, above the unit;
@@ -118,6 +129,7 @@ Options:
 | --- | --- | --- |
 | `title` | `Appliances` | Dashboard title |
 | `heat_pump_card` | | Options for the Heat Pump Hydraulic Card, over the generated ones; `entities` are merged key by key, `null` removes one |
+| `heating_curve_card` | | The same for the heating curve cards (`title`, `entities`), applied to both zones |
 | `ventilation_card` | | The same for the ventilation card (`title`, `entities`) |
 | `particle_card` | | The same for the air purifier card (`title`, `pm`, `entities`) |
 | `grenton` | | Grenton entity overrides by key (`co2`, `voc`, `water_pressure`, `water_valve`, `dhw_circulation_pump`, `floor_heating`, `thermostats`); `null` leaves one out |
@@ -202,7 +214,8 @@ strategy:
 ```
 
 The ventilation card also works on its own (**Add card > Mechanical Heat Recovery Ventilation**); without `entities` it finds
-the AirPack4 and the HomEvap itself. So does the air purifier card (**Add card > Air purifier (Particle+)**).
+the AirPack4 and the HomEvap itself. So do the air purifier card (**Add card > Air purifier (Particle+)**) and the heating curve card (**Add card > Heating
+curve (Rotenso Aquami)**, `zone: 2` for the second zone).
 
 To change a page by hand, use **Take control** in the dashboard menu: it turns the generated pages into ordinary
 editable cards, which no longer follow the integrations.

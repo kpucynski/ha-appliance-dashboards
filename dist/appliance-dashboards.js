@@ -1,8 +1,8 @@
 // Dashboard strategy "custom:appliances": a heat pump page (Rotenso Aquami, drawn by the Heat Pump Hydraulic
-// Card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card, and an
+// Card, with the heating curve drawn by appliances-heating-curve-card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card, and an
 // optional Particle+, drawn by appliances-particle-card), built from the entities of their integrations.
 
-export const VERSION = "0.2.26";
+export const VERSION = "0.2.27";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -347,6 +347,16 @@ export function heatPumpCardConfig(e, hass, override, grenton = {}) {
 
 const drawing = (card) => ({ type: "grid", column_span: 2, cards: [{ ...card, grid_options: FULL }] });
 
+const heatingCurveSection = (e, zone, override) => {
+  const card = heatingCurveCardConfig(e, zone);
+  if (!card.entities.target && !card.entities.setpoint) return null;
+  return {
+    type: "grid",
+    column_span: 2,
+    cards: [heading(`Heating curve zone ${zone}`, "mdi:chart-bell-curve-cumulative"), { ...merge(card, override), grid_options: FULL }],
+  };
+};
+
 const hydraulicMissing = () => ({
   type: "grid",
   column_span: 2,
@@ -403,6 +413,7 @@ export function heatPumpView(hass, options = {}) {
         tile(e["sensor.room_setpoint"]),
         tile(e["sensor.water_flow"]),
       ]),
+      heatingCurveSection(e, 1, options.heatingCurveCard),
       // Room temperature and set point of each Grenton thermostat, read only.
       section(
         "Room thermostats",
@@ -432,6 +443,7 @@ export function heatPumpView(hass, options = {}) {
         tile(e["sensor.zone2_curve_target"]),
         tile(e["sensor.zone2_curve"]),
       ]),
+      heatingCurveSection(e, 2, options.heatingCurveCard),
       section("Hot water", "mdi:water-boiler", [
         tile(e["binary_sensor.hot_water"]),
         tile(e["sensor.fast_dhw"]),
@@ -743,7 +755,7 @@ export async function generateDashboard(config, hass) {
   return {
     title: config.title ?? "Appliances",
     views: [
-      heatPumpView(hass, { hydraulicCard, heatPumpCard: config.heat_pump_card, grenton, grid, floorHeating, thermostats }),
+      heatPumpView(hass, { hydraulicCard, heatPumpCard: config.heat_pump_card, heatingCurveCard: config.heating_curve_card, grenton, grid, floorHeating, thermostats }),
       ventilationView(hass, { ventilationCard: config.ventilation_card, grenton }),
       purifierView(hass, { particleCard: config.particle_card }),
     ].filter(Boolean),
@@ -815,6 +827,42 @@ export function particleCardConfig(p) {
       error: p["binary_sensor.error"],
     }),
   };
+}
+
+export const HEATING_CURVE_CARD = "appliances-heating-curve-card";
+
+// The four points of curve 9 are shared by both zones; everything else is per zone.
+export function heatingCurveCardConfig(e, zone = 1) {
+  return {
+    type: `custom:${HEATING_CURVE_CARD}`,
+    zone,
+    entities: defined({
+      outdoor: e["sensor.outdoor_temperature"],
+      target: e[`sensor.zone${zone}_curve_target`],
+      setpoint: e[`sensor.zone${zone}_water_setpoint`],
+      curve: e[`sensor.zone${zone}_curve`],
+      active: e[`binary_sensor.zone${zone}_curve_enabled`],
+      mode: e["sensor.operating_mode"],
+      mode_setting: e["sensor.mode_setting"],
+      cold_outdoor: e["sensor.curve9_cold_outdoor"],
+      cold_water: e["sensor.curve9_cold_water"],
+      warm_outdoor: e["sensor.curve9_warm_outdoor"],
+      warm_water: e["sensor.curve9_warm_water"],
+      outdoor_min: e["sensor.heating_outdoor_min"],
+      outdoor_max: e["sensor.heating_outdoor_max"],
+    }),
+  };
+}
+
+// Water temperature of curve 9 at an outdoor temperature: a straight line between the cold and the warm point,
+// level outside them. The unit swaps the two outdoor temperatures when they are set the wrong way round.
+export function heatingCurveWater({ coldOutdoor, coldWater, warmOutdoor, warmWater }, outdoor) {
+  if (![coldOutdoor, coldWater, warmOutdoor, warmWater, outdoor].every(Number.isFinite)) return NaN;
+  const cold = Math.min(coldOutdoor, warmOutdoor);
+  const warm = Math.max(coldOutdoor, warmOutdoor);
+  if (outdoor <= cold) return coldWater;
+  if (outdoor >= warm) return warmWater;
+  return coldWater + ((warmWater - coldWater) * (outdoor - cold)) / (warm - cold);
 }
 
 // European Air Quality Index (EEA, 2024 bands): upper limits in µg/m³ of Good, Fair, Moderate, Poor and Very poor;
@@ -913,6 +961,21 @@ const VENTILATION_STYLE = `
   .house { fill: var(--card-background-color, #fff); stroke: var(--secondary-text-color); stroke-width: 1.5;
     stroke-linejoin: round; }
   text.aq { font-size: 11px; }
+  .grid-line { stroke: var(--divider-color, #ccc); stroke-width: 1; }
+  .curve-line { fill: none; stroke: var(--primary-color, #03a9f4); stroke-width: 2.5; stroke-linecap: round;
+    stroke-linejoin: round; }
+  .curve-line.off { stroke: var(--disabled-text-color, #9e9e9e); }
+  .curve-point { fill: var(--card-background-color, #fff); stroke: var(--primary-color, #03a9f4); stroke-width: 2; }
+  .curve-point.off { stroke: var(--disabled-text-color, #9e9e9e); }
+  .guide { fill: none; stroke: #ea580c; stroke-width: 1.5; stroke-dasharray: 4 4; }
+  .now { fill: #ea580c; stroke: var(--card-background-color, #fff); stroke-width: 2; }
+  .halo { paint-order: stroke; stroke: var(--card-background-color, #fff); stroke-width: 4; stroke-linejoin: round; }
+  .hit { fill: transparent; }
+  .note { padding: 4px; font-size: 0.9em; color: var(--secondary-text-color); }
+  .params { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 4px 16px;
+    padding: 6px 4px 0; font-size: 0.9em; color: var(--secondary-text-color); }
+  .param { display: flex; justify-content: space-between; gap: 8px; }
+  .param b { color: var(--primary-text-color); font-weight: 500; white-space: nowrap; }
   .drop-text { fill: #fff; font-size: 11px; font-weight: 600; }
   @keyframes flow { to { stroke-dashoffset: -36; } }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -1363,7 +1426,177 @@ export class AppliancesParticleCard extends DrawingCard {
   }
 }
 
+// Water temperature over outdoor temperature: curve 9 from its four settings, and the point the unit works at now.
+// The set points of the presets 1-8 are not readable over Modbus, so for them only the point of now is drawn.
+export class AppliancesHeatingCurveCard extends DrawingCard {
+  getCardSize() {
+    return 6;
+  }
+
+  _entities() {
+    if (this._config.entities) return this._config.entities;
+    const e = findAppliance(this._hass, APPLIANCES.aquami);
+    return e ? heatingCurveCardConfig(e, this._config.zone ?? 1).entities : {};
+  }
+
+  _html(entities, states) {
+    const { num, on, text, ref } = this._tools(entities, states);
+    const zone = this._config.zone ?? 1;
+    const outdoor = num("outdoor");
+    const curve = num("curve");
+    const active = on("active");
+    const cooling = states.mode?.state === "cooling" || states.mode_setting?.state === "cool";
+    const unit = states.outdoor?.attributes?.unit_of_measurement ?? "°C";
+    const degrees = (value) => `${Number(value.toFixed(1))} ${unit}`;
+    // While the curve is off the unit heats the water to the fixed set point.
+    const usedKey = active ? "target" : "setpoint";
+    const used = cooling ? NaN : num(usedKey);
+
+    const points = {
+      coldOutdoor: num("cold_outdoor"),
+      coldWater: num("cold_water"),
+      warmOutdoor: num("warm_outdoor"),
+      warmWater: num("warm_water"),
+    };
+    const known = Object.values(points).every(Number.isFinite);
+    const preset = Number.isFinite(curve) && curve !== 9;
+    const drawn = known && !preset;
+    const inUse = active && !cooling;
+
+    // Ten degrees to the right of the present point make room for its label.
+    const xs = [outdoor, outdoor + 5, ...(drawn ? [points.coldOutdoor, points.warmOutdoor] : [])].filter(Number.isFinite);
+    const ys = [used, ...(drawn ? [points.coldWater, points.warmWater] : [])].filter(Number.isFinite);
+    const range = (values, pad) => {
+      const low = Math.floor((Math.min(...values) - pad) / 5) * 5;
+      const high = Math.ceil((Math.max(...values) + pad) / 5) * 5;
+      const step = high - low > 50 ? 10 : 5;
+      const start = Math.floor(low / step) * step;
+      const end = Math.ceil(high / step) * step;
+      return { low: start, high: end, ticks: Array.from({ length: (end - start) / step + 1 }, (_, i) => start + i * step) };
+    };
+    const left = 44;
+    const right = 505;
+    const top = 28;
+    const bottom = 212;
+    let plot = "";
+    if (xs.length && ys.length) {
+      const xRange = range(xs, 5);
+      const yRange = range(ys, 3);
+      const x = (value) => left + ((right - left) * (value - xRange.low)) / (xRange.high - xRange.low);
+      const y = (value) => bottom - ((bottom - top) * (value - yRange.low)) / (yRange.high - yRange.low);
+      const grid =
+        yRange.ticks
+          .map(
+            (tick) => `<line class="grid-line" x1="${left}" y1="${y(tick)}" x2="${right}" y2="${y(tick)}"/>
+              <text x="${left - 6}" y="${y(tick)}" dy="0.35em" text-anchor="end" class="small">${tick}</text>`,
+          )
+          .join("") +
+        xRange.ticks
+          .map((tick) => `<text x="${x(tick)}" y="${bottom + 15}" text-anchor="middle" class="small">${tick}</text>`)
+          .join("");
+
+      let line = "";
+      if (drawn) {
+        const cold = Math.min(points.coldOutdoor, points.warmOutdoor);
+        const warm = Math.max(points.coldOutdoor, points.warmOutdoor);
+        const off = inUse ? "" : " off";
+        const corners = [
+          [xRange.low, points.coldWater],
+          [cold, points.coldWater],
+          [warm, points.warmWater],
+          [xRange.high, points.warmWater],
+        ];
+        // Below the line and outwards, clear of the line and of the label of the present point above it.
+        const corner = (key, outdoorAt, water, anchor, dx, name) => `<g${ref(key)}>
+            <title>${name} point: water ${escapeHtml(degrees(water))} at ${escapeHtml(degrees(outdoorAt))} outdoors</title>
+            <circle class="curve-point${off}" cx="${x(outdoorAt)}" cy="${y(water)}" r="4.5"/>
+            <text class="halo" x="${x(outdoorAt) + dx}" y="${y(water) + 19}" text-anchor="${anchor}">${escapeHtml(degrees(water))}</text>
+          </g>`;
+        const hits = [];
+        for (let at = xRange.low; at <= xRange.high; at += 1) {
+          const width = x(at + 1) - x(at);
+          hits.push(`<rect class="hit" x="${x(at) - width / 2}" y="${top}" width="${width}" height="${bottom - top}">
+            <title>${escapeHtml(degrees(at))} outdoors: water ${escapeHtml(degrees(heatingCurveWater(points, at)))}</title></rect>`);
+        }
+        line = `<polyline class="curve-line${off}" points="${corners.map(([a, b]) => `${x(a)},${y(b)}`).join(" ")}"/>
+          ${hits.join("")}
+          ${corner("cold_water", cold, points.coldWater, "end", 4, "Cold")}
+          ${corner("warm_water", warm, points.warmWater, "start", -4, "Warm")}`;
+      }
+
+      let guide = "";
+      let now = "";
+      if (Number.isFinite(outdoor) && Number.isFinite(used)) {
+        const px = x(outdoor);
+        const py = y(used);
+        const toRight = px < right - 120;
+        // Above the point, where the falling curve leaves room to its right; to the left only near the right edge.
+        guide = `<path class="guide" d="M${left},${py} L${px},${py} L${px},${bottom}"/>`;
+        now = `<g${ref(usedKey)}><title>Now: water ${escapeHtml(text(usedKey))} at ${escapeHtml(text("outdoor"))} outdoors</title>
+            <circle class="now" cx="${px}" cy="${py}" r="7"/>
+            <text class="big halo" x="${px + (toRight ? 10 : -10)}" y="${py - 26}" text-anchor="${toRight ? "start" : "end"}">${escapeHtml(text(usedKey))}</text>
+            <text class="small halo" x="${px + (toRight ? 10 : -10)}" y="${py - 12}" text-anchor="${toRight ? "start" : "end"}">now, ${escapeHtml(text("outdoor"))} outdoors</text>
+          </g>`;
+      }
+      plot = `<svg viewBox="0 0 520 246" role="img" aria-label="Heating curve: water temperature over outdoor temperature">
+          <text x="${left - 32}" y="14" class="small">Water (${escapeHtml(unit)})</text>
+          ${grid}
+          <text x="${right}" y="${bottom + 30}" text-anchor="end" class="small">Outdoor (${escapeHtml(unit)})</text>
+          ${guide}
+          ${line}
+          ${now}
+        </svg>`;
+    }
+
+    const notes = [
+      cooling && "The unit is set to cooling, so the heating curve is not in use.",
+      !cooling && !active && entities.active && "The curve is off: the unit uses the fixed water set point.",
+      preset && `Curve ${curve} is a preset of the controller. The unit does not report its shape, so only the present value is shown.`,
+      !preset && !known &&
+        "To draw the curve, enable the four “Curve 9” temperature sensors of the heat pump (Settings > Devices > the heat pump, disabled entities), then reload this page.",
+    ].filter(Boolean);
+
+    const param = (key, name) =>
+      entities[key]
+        ? `<div class="param"${ref(key)}><span>${escapeHtml(name)}</span><b>${escapeHtml(text(key))}</b></div>`
+        : "";
+    const params = [
+      param("outdoor", "Outdoor now"),
+      param("target", "Curve target now"),
+      param("setpoint", "Fixed water set point"),
+      param("curve", "Curve number"),
+      !preset && param("cold_outdoor", "Cold point, outdoor"),
+      !preset && param("cold_water", "Cold point, water"),
+      !preset && param("warm_outdoor", "Warm point, outdoor"),
+      !preset && param("warm_water", "Warm point, water"),
+      param("outdoor_min", "Heating from (min. outdoor)"),
+      param("outdoor_max", "Heating up to (max. outdoor)"),
+    ].filter(Boolean);
+
+    return `
+      <ha-card>
+        <div class="header">
+          <span class="title">${escapeHtml(this._config.title ?? `Heating curve, zone ${zone}`)}</span>
+          ${Number.isFinite(curve) ? `<span class="chip"${ref("curve")}>Curve ${curve}</span>` : ""}
+          ${entities.active ? `<span class="chip${inUse ? " on" : ""}"${ref("active")}>${cooling ? "Cooling" : active ? "In use" : "Off"}</span>` : ""}
+        </div>
+        ${plot}
+        ${notes.map((note) => `<div class="note">${escapeHtml(note)}</div>`).join("")}
+        <div class="params">${params.join("")}</div>
+      </ha-card>`;
+  }
+}
+
 if (typeof customElements !== "undefined") {
+  if (!customElements.get(HEATING_CURVE_CARD)) {
+    customElements.define(HEATING_CURVE_CARD, AppliancesHeatingCurveCard);
+    window.customCards = window.customCards ?? [];
+    window.customCards.push({
+      type: HEATING_CURVE_CARD,
+      name: "Heating curve (Rotenso Aquami)",
+      description: "Heating curve of a Rotenso Aquami heat pump with the water temperature in use now.",
+    });
+  }
   if (!customElements.get(PARTICLE_CARD)) {
     customElements.define(PARTICLE_CARD, AppliancesParticleCard);
     window.customCards = window.customCards ?? [];
