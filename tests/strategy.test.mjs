@@ -416,9 +416,23 @@ test("the ventilation card renders values and alarms", async () => {
   const [supplyFan, extractFan] = x(/class="fan" cx="(\d+)"/g);
   assert.ok(supplyFilter < heater && heater < supplyFan);
   assert.ok(extractFan < extractFilter);
-  assert.ok(html.includes('class="heater"'));
-  states.antifreeze = { entity_id: "binary_sensor.antifreeze", state: "on", attributes: {} };
-  assert.ok(card._html({ ...entities, antifreeze: "binary_sensor.antifreeze" }, states).includes('class="heater on"'));
+  // The anti-freeze flag alone is not heating: the air behind the heater has to be warmer than outside.
+  const heaterAt = (outside, afterPreheater, antifreeze) => {
+    const reading = (id, state) => ({ entity_id: id, state, attributes: {} });
+    return card._html(entities, {
+      ...states,
+      outside: reading(entities.outside, outside),
+      after_preheater: reading(entities.after_preheater, afterPreheater),
+      antifreeze: reading(entities.antifreeze, antifreeze),
+    });
+  };
+  assert.ok(entities.antifreeze);
+  const mild = heaterAt("7.1", "7.4", "on");
+  assert.ok(mild.includes('class="heater"') && !mild.includes("FPX heating"));
+  const frost = heaterAt("-2.5", "0.5", "on");
+  assert.ok(frost.includes('class="heater on"') && frost.includes("FPX heating"));
+  assert.ok(heaterAt("-2.5", "0.5", "off").includes('class="heater"'));
+  assert.ok(heaterAt("-2.5", "unavailable", "on").includes('class="heater"'));
 });
 
 test("extract air quality colours", () => {

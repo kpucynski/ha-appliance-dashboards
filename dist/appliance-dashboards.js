@@ -2,7 +2,7 @@
 // Card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card, and an
 // optional Particle+, drawn by appliances-particle-card), built from the entities of their integrations.
 
-export const VERSION = "0.2.25";
+export const VERSION = "0.2.26";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -871,6 +871,14 @@ export const efficiencyColor = (efficiency) =>
     ? "var(--disabled-text-color, #9e9e9e)"
     : efficiency >= 80 ? "#16a34a" : efficiency >= 60 ? "#f59e0b" : "#dc2626";
 
+// The AirPack has no register for its FPX heater: the anti-freeze flag (4192) and stage (4198) only say that the
+// system is started, "not equivalent to the FPX heater being on" (Modbus table), and stay set in mild weather. So the
+// heater counts as on when the air behind it is clearly warmer than outside; the two sensors alone differ by 0.3-0.4 K.
+export const FPX_HEATING_RISE = 1;
+
+export const fpxHeating = ({ outside, afterPreheater, antifreeze = true }) =>
+  antifreeze && afterPreheater - outside >= FPX_HEATING_RISE;
+
 const wearColor = (wear) =>
   !Number.isFinite(wear) ? "var(--disabled-text-color, #9e9e9e)" : wear >= 90 ? "#dc2626" : wear >= 70 ? "#f59e0b" : "#16a34a";
 
@@ -1104,10 +1112,15 @@ export class AppliancesVentilationCard extends DrawingCard {
             <rect x="${x - 4}" y="${107 - (24 * wear(key)) / 100}" width="8" height="${(24 * wear(key)) / 100}" rx="2" fill="${wearColor(num(key))}"/>
           </g>`
         : "";
-    const heaterKey = ["antifreeze", "after_preheater"].find((key) => entities[key]);
-    const heaterOn = on("antifreeze") ? " on" : "";
+    const heaterKey = ["after_preheater", "antifreeze"].find((key) => entities[key]);
+    const heating = fpxHeating({
+      outside,
+      afterPreheater: num("after_preheater"),
+      antifreeze: entities.antifreeze ? on("antifreeze") : true,
+    });
+    const heaterOn = heating ? " on" : "";
     const heater = heaterKey
-      ? `<g${ref(heaterKey)}><title>FPX pre-heater${entities.antifreeze ? ` (anti-freeze ${escapeHtml(text("antifreeze"))})` : ""}</title>
+      ? `<g${ref(heaterKey)}><title>FPX pre-heater ${heating ? "heating" : "not heating"} (estimated from the air temperatures)</title>
           <rect class="heater${heaterOn}" x="105" y="84" width="22" height="22" rx="3"/>
           <path class="coil${heaterOn}" d="M108,95 L110,95 L112,89 L115,101 L118,89 L121,101 L123,95 L124,95"/>
           <text x="116" y="118" text-anchor="middle" class="small">FPX</text>
@@ -1174,7 +1187,7 @@ export class AppliancesVentilationCard extends DrawingCard {
       entities.special_mode && states.special_mode?.state !== "none" &&
         `<span class="chip on"${ref("special_mode")}>${escapeHtml(text("special_mode"))}</span>`,
       bypassOpen && `<span class="chip on"${ref("bypass")}>${escapeHtml(entities.bypass ? text("bypass") : "Bypass")}</span>`,
-      entities.antifreeze && on("antifreeze") && `<span class="chip on"${ref("antifreeze")}>Anti-freeze</span>`,
+      heating && `<span class="chip on"${ref(heaterKey)}>FPX heating</span>`,
     ].filter(Boolean);
 
     return `
