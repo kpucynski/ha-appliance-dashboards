@@ -256,10 +256,15 @@ test("the buffer target needs a buffer on the drawing", async () => {
   assert.equal((await draw({}, setCurve("on"))).entities.buffer_target, curve);
   assert.equal((await draw({}, setCurve("off"))).entities.buffer_target, fixed);
 
+  // The target stands once on the drawing: below the buffer, or at the circuit when there is no buffer.
+  assert.ok(!("hc_setpoint" in (await draw({}, setCurve("on"))).entities));
+  assert.equal((await draw({ entities: { hc_setpoint: curve } }, setCurve("on"))).entities.hc_setpoint, curve);
+
   const noSensor = (hass) => delete hass.entities["sensor.aquami_buffer_tank_upper_temperature"];
   const plain = await draw({}, noSensor);
   assert.equal(plain.type, `custom:${HYDRAULIC_CARD}`);
   assert.ok(!("buffer_target" in plain.entities));
+  assert.ok(plain.entities.hc_setpoint);
   assert.equal((await draw({ buffer: true }, noSensor)).type, `custom:${HEAT_PUMP_CARD}`);
   for (const entities of [{ buffer_target: null }, { buffer_mode: "sensor.x" }]) {
     const card = await draw({ entities });

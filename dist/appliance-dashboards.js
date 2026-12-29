@@ -352,14 +352,18 @@ export function heatPumpCardConfig(e, hass, override, grenton = {}) {
     const fahrenheit = hass.config?.unit_system?.temperature === "°F";
     card.buffer_scale = fahrenheit ? [59, 104] : [15, 40];
   }
-  return withBufferTarget(card);
+  return withBufferTarget(card, override?.entities);
 }
 
 // The Hydraulic Card has no buffer target. When there is one to show, our wrapper draws it.
-function withBufferTarget(card) {
+function withBufferTarget(card, own = {}) {
   const { buffer_target, ...entities } = card.entities;
   const shown = buffer_target && !entities.buffer_mode && (entities.buffer_top || card.buffer);
-  return shown ? { ...card, type: `custom:${HEAT_PUMP_CARD}` } : { ...card, entities };
+  if (!shown) return { ...card, entities };
+  const drawn = { ...card.entities };
+  // The same target above the circuit's pump reads like a value of the pump: show it once, below the tank.
+  if (!own.hc_setpoint && drawn.hc_setpoint === buffer_target) delete drawn.hc_setpoint;
+  return { ...card, type: `custom:${HEAT_PUMP_CARD}`, entities: drawn };
 }
 
 const drawing = (card) => ({ type: "grid", column_span: 2, cards: [{ ...card, grid_options: FULL }] });
