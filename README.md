@@ -201,7 +201,9 @@ strategy:
 ```
 
 The generated heat pump drawing assumes underfloor heating, and draws a buffer tank when the Aquami
-reports its upper temperature (Tbt1). A buffer without sensors, radiators, or a
+reports its upper temperature (Tbt1). Below the tank stands its target: the curve target or, while the curve is off, the
+zone 1 water set point, because the Aquami has no set point of its own for the buffer. Set `buffer_target` under
+`entities` to another entity, or to `null` to hide it. A buffer without sensors, radiators, or a
 tank heater are set like this:
 
 ```yaml
