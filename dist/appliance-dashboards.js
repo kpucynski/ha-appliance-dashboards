@@ -2,7 +2,7 @@
 // Card, with the heating curve drawn by appliances-heating-curve-card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card, and an
 // optional Particle+, drawn by appliances-particle-card), built from the entities of their integrations.
 
-export const VERSION = "0.2.27";
+export const VERSION = "0.2.28";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -457,6 +457,10 @@ export function heatPumpView(hass, options = {}) {
           name: "Hydraulic P_d output",
         }),
       ]),
+      section("Buffer tank", "mdi:storage-tank", [
+        tile(e["sensor.buffer_tank_upper_temperature"], { name: "Upper temperature" }),
+        tile(e["sensor.buffer_tank_lower_temperature"], { name: "Lower temperature" }),
+      ]),
       section("Water inlet", "mdi:water-pump", [
         tile(grenton.water_valve, { name: "Water valve" }),
         tile(grenton.water_pressure, { name: "Water inlet pressure" }),
@@ -519,6 +523,8 @@ export function heatPumpView(hass, options = {}) {
             [e["sensor.water_inlet_temperature"], "Inlet"],
             [e["sensor.zone1_curve_target"], "Curve target"],
             [e["sensor.tank_temperature"], "Hot water tank"],
+            [e["sensor.buffer_tank_upper_temperature"], "Buffer upper"],
+            [e["sensor.buffer_tank_lower_temperature"], "Buffer lower"],
           ]),
           history("Outdoor and compressor (24 h)", [
             [e["sensor.outdoor_temperature"], "Outdoor"],
