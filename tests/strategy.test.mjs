@@ -13,6 +13,7 @@ import {
   heatingCurveWater,
   PARTICLE_CARD,
   pmColor,
+  targetLabelEntities,
   VENTILATION_CARD,
   airQualityColor,
   windowMean,
@@ -612,4 +613,16 @@ test("the heating curve says when it is off, cooling, a preset or not readable",
   assert.ok(disabled.includes("Now: water 33 °C") && disabled.includes("enable the four"));
   const unavailable = await curveHtml({ outdoor: "unavailable", target: "unavailable", cold_water: "unavailable" });
   assert.ok(!unavailable.includes("<svg"));
+});
+
+test("a click on a tank target opens the target, not the tank temperature", () => {
+  assert.deepEqual(targetLabelEntities({ dhw_target: "sensor.dhw_set" }, "sensor.water_set"), {
+    "t-dhw-mode": "sensor.dhw_set",
+    "t-buf-mode": "sensor.water_set",
+  });
+  // With a hot water mode the line also shows the mode: it keeps opening the tank.
+  assert.deepEqual(targetLabelEntities({ dhw_target: "sensor.dhw_set", dhw_mode: "sensor.mode" }, "sensor.water_set"), {
+    "t-buf-mode": "sensor.water_set",
+  });
+  assert.deepEqual(targetLabelEntities({}, undefined), {});
 });
