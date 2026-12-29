@@ -1631,6 +1631,11 @@ export function bufferTargetHass(hass, entity, word = "Target", previous = undef
   return { hass: { ...hass, states: { ...hass.states, [BUFFER_TARGET_LABEL]: label } }, label };
 }
 
+// The Hydraulic Card keeps a line free between the pump of circuit 1 and its name for a flow temperature or volume.
+// Without them the name looks lost: move it up to the pump and centre it there, in the size of the other labels.
+const PUMP_NAME_STYLE = `text.pump-name[x="688"][y="416"] {
+  text-anchor: middle; transform: translate(32px, -20px); font-size: calc(14px * var(--k2, 1)); }`;
+
 export class AppliancesHeatPumpCard extends ElementBase {
   setConfig(config) {
     if (!config?.entities?.buffer_target) throw new Error("entities.buffer_target is required");
@@ -1681,6 +1686,16 @@ export class AppliancesHeatPumpCard extends ElementBase {
     const { hass, label } = bufferTargetHass(this._hass, this._target, word, this._label);
     this._label = label;
     this._card.hass = hass;
+    this._movePumpName();
+  }
+
+  _movePumpName() {
+    const root = this._card.shadowRoot;
+    if (!root) return;
+    if (!this._pumpStyle) this._pumpStyle = document.createElement("style");
+    const { hc_flow, hc_volume } = this._cardConfig.entities;
+    this._pumpStyle.textContent = hc_flow || hc_volume ? "" : PUMP_NAME_STYLE;
+    if (this._pumpStyle.parentNode !== root) root.append(this._pumpStyle);
   }
 }
 
