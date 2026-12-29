@@ -73,7 +73,7 @@ Each page starts with a drawing of the appliance:
 
 - **Heat pump**: status and fault (shown only while active), heating zone 1 (and zone 2 when configured) water
   temperatures and climate curve, the room thermostats (Grenton `TH_*`: room temperature and set point) and the
-  floor heating circuits (Grenton `CO_*` outputs, with a 24-hour timeline), hot water tank, COP and compressor gauges, outdoor unit electrics (apparent power
+  floor heating circuits (Grenton `CO_*` outputs, with a 24-hour timeline), hot water tank, buffer tank (the sensors the unit reports), COP and compressor gauges, outdoor unit electrics (apparent power
   drives power and grid on the hydraulic drawing), refrigerant temperatures and expansion valve, pumps and heaters
   (including the tank heater TBH and circulation from Grenton), heat-pump lifetime kWh counters and daily electricity/heat for 30 days,
   24-hour history of water temperatures, outdoor temperature and compressor; the smart grid signal
@@ -200,7 +200,8 @@ strategy:
     water_pressure: number.water_inlet_pressure
 ```
 
-The generated heat pump drawing assumes underfloor heating and no buffer. A buffer without sensors, radiators, or a
+The generated heat pump drawing assumes underfloor heating, and draws a buffer tank when the Aquami
+reports its upper temperature (Tbt1). A buffer without sensors, radiators, or a
 tank heater are set like this:
 
 ```yaml

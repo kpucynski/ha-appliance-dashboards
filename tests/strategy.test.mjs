@@ -216,6 +216,29 @@ test("the Hydraulic Card gets the Aquami entities", async () => {
   ]);
 });
 
+test("buffer tank sensors show on the drawing, as tiles and in the history", async () => {
+  const upper = "sensor.aquami_buffer_tank_upper_temperature";
+  const lower = "sensor.aquami_buffer_tank_lower_temperature";
+  const page = async (absent) => {
+    const hass = fixture();
+    for (const id of absent) {
+      delete hass.entities[id];
+      delete hass.states[id];
+    }
+    const [view] = await withHydraulicCard(async () => (await generateDashboard({}, hass)).views);
+    const tiles = view.sections.find(({ cards: [first] }) => first.heading === "Buffer tank");
+    const graph = cards(view).find((card) => card.title === "Water temperatures (24 h)");
+    return {
+      drawn: [drawingCard(view).entities.buffer_top, drawingCard(view).entities.buffer_bottom],
+      tiles: tiles?.cards.slice(1).map((card) => card.entity),
+      graph: graph.entities.map(({ entity }) => entity).filter((id) => id === upper || id === lower),
+    };
+  };
+  assert.deepEqual(await page([]), { drawn: [upper, lower], tiles: [upper, lower], graph: [upper, lower] });
+  assert.deepEqual(await page([lower]), { drawn: [upper, undefined], tiles: [upper], graph: [upper] });
+  assert.deepEqual(await page([upper, lower]), { drawn: [undefined, undefined], tiles: undefined, graph: [] });
+});
+
 test("Grenton sensors come from the vCLU and can be overridden", async () => {
   const config = { grenton: { voc: null, water_pressure: "sensor.my_pressure" } };
   const [heatPump, ventilation] = await withHydraulicCard(async () => (await generateDashboard(config, fixture())).views);
