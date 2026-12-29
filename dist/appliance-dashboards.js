@@ -346,7 +346,13 @@ export function heatPumpCardConfig(e, hass, override, grenton = {}) {
       grenton.water_valve && { entity: grenton.water_valve, name: "Water valve" },
     ].filter(Boolean),
   };
-  return withBufferTarget(merge(generated, override));
+  const card = merge(generated, override);
+  // The Hydraulic Card colours a buffer like a hot water tank, blue to red from 20 to 58 °C, so floor heating water looks cold.
+  if (card.hc_type === "underfloor" && !card.buffer_scale) {
+    const fahrenheit = hass.config?.unit_system?.temperature === "°F";
+    card.buffer_scale = fahrenheit ? [59, 104] : [15, 40];
+  }
+  return withBufferTarget(card);
 }
 
 // The Hydraulic Card has no buffer target. When there is one to show, our wrapper draws it.

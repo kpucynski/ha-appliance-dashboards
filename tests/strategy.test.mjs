@@ -268,6 +268,18 @@ test("the buffer target needs a buffer on the drawing", async () => {
   }
 });
 
+test("a floor heating buffer has its own colour scale", async () => {
+  const scale = async (heat_pump_card, temperature = "°C") => {
+    const hass = { ...fixture(), config: { unit_system: { temperature } } };
+    const [view] = await withHydraulicCard(async () => (await generateDashboard({ heat_pump_card }, hass)).views);
+    return drawingCard(view).buffer_scale;
+  };
+  assert.deepEqual(await scale({}), [15, 40]);
+  assert.deepEqual(await scale({}, "°F"), [59, 104]);
+  assert.deepEqual(await scale({ buffer_scale: [20, 45] }), [20, 45]);
+  assert.equal(await scale({ hc_type: "radiator" }), undefined);
+});
+
 test("the buffer target reads like the hot water target", () => {
   const hass = {
     locale: { language: "pl" },
