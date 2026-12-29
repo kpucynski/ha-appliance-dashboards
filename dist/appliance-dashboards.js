@@ -2,7 +2,7 @@
 // Card, with the heating curve drawn by appliances-heating-curve-card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card, and an
 // optional Particle+, drawn by appliances-particle-card), built from the entities of their integrations.
 
-export const VERSION = "0.2.29";
+export const VERSION = "0.2.30";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -1631,6 +1631,13 @@ export function bufferTargetHass(hass, entity, word = "Target", previous = undef
   return { hass: { ...hass, states: { ...hass.states, [BUFFER_TARGET_LABEL]: label } }, label };
 }
 
+// The Hydraulic Card writes each tank's target below the tank, inside the tap area of the tank's top temperature, so a click on
+// the target opened the temperature. Each target line gets its own entity: the card opens the innermost one under the pointer.
+// The hot water line also holds the hot water mode when there is one; then it stays with the tank.
+export function targetLabelEntities(entities, bufferTarget) {
+  return defined({ "t-dhw-mode": !entities.dhw_mode && entities.dhw_target, "t-buf-mode": bufferTarget });
+}
+
 // The Hydraulic Card keeps a line free between the pump of circuit 1 and its name for a flow temperature or volume.
 // Without them the name looks lost: move it up to the pump and centre it there, in the size of the other labels.
 const PUMP_NAME_STYLE = `text.pump-name[x="688"][y="416"] {
@@ -1641,6 +1648,7 @@ export class AppliancesHeatPumpCard extends ElementBase {
     if (!config?.entities?.buffer_target) throw new Error("entities.buffer_target is required");
     const { buffer_target, ...entities } = config.entities;
     this._target = buffer_target;
+    this._labels = targetLabelEntities(entities, buffer_target);
     this._cardConfig = {
       ...config,
       type: `custom:${HYDRAULIC_CARD}`,
@@ -1670,6 +1678,8 @@ export class AppliancesHeatPumpCard extends ElementBase {
     this._card.setConfig(this._cardConfig);
     this.style.display = "block";
     this.replaceChildren(this._card);
+    // Before the card's own handlers see a press, in case it has drawn the tanks again since the last update.
+    for (const type of ["pointerdown", "click", "keydown"]) this.addEventListener(type, () => this._linkTargets(), true);
     this._update();
   }
 
@@ -1686,7 +1696,17 @@ export class AppliancesHeatPumpCard extends ElementBase {
     const { hass, label } = bufferTargetHass(this._hass, this._target, word, this._label);
     this._label = label;
     this._card.hass = hass;
+    this._linkTargets();
     this._movePumpName();
+  }
+
+  _linkTargets() {
+    const root = this._card?.shadowRoot;
+    if (!root) return;
+    for (const [id, entity] of Object.entries(this._labels ?? {})) {
+      const text = root.getElementById(id);
+      if (text && text.dataset.entity !== entity) text.dataset.entity = entity;
+    }
   }
 
   _movePumpName() {
