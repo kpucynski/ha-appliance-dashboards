@@ -1,4 +1,6 @@
-# Appliance Dashboards for Home Assistant
+<img src="https://raw.githubusercontent.com/kpucynski/ha-appliance-dashboards/main/docs/logo.svg" alt="Mandarin" width="96" align="right">
+
+# Karol's Home Appliance Dashboards
 
 A dashboard strategy that builds an **Appliances** dashboard with up to three pages, each led by a drawing of the appliance:
 
@@ -94,7 +96,7 @@ Each page starts with a drawing of the appliance:
 
 1. In HACS, open the menu in the top right and select **Custom repositories**.
 2. Add `https://github.com/kpucynski/ha-appliance-dashboards` with type **Dashboard**.
-3. Search for **Appliance Dashboards**, download it, and reload the browser.
+3. Search for **Karol's Home Appliance Dashboards**, download it, and reload the browser.
 
 HACS adds the dashboard resource itself. With dashboards in YAML mode, add it by hand:
 

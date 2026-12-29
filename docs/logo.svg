@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">Mandarin</title>
+  <defs>
+    <radialGradient id="peel" cx="0.38" cy="0.36" r="0.72">
+      <stop offset="0" stop-color="#ffb347"/>
+      <stop offset="0.55" stop-color="#ff8c1a"/>
+      <stop offset="1" stop-color="#e8640c"/>
+    </radialGradient>
+    <linearGradient id="leaf" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#2e8b3a"/>
+      <stop offset="1" stop-color="#5cbf4a"/>
+    </linearGradient>
+  </defs>
+  <!-- fruit: a slightly flattened sphere -->
+  <ellipse cx="128" cy="150" rx="104" ry="90" fill="url(#peel)"/>
+  <!-- dimple at the stem -->
+  <path d="M104 66 Q128 78 152 66" fill="none" stroke="#d2560a" stroke-width="5" stroke-linecap="round" opacity="0.7"/>
+  <!-- peel pores -->
+  <g fill="#e8700f" opacity="0.55">
+    <circle cx="70" cy="170" r="3"/>
+    <circle cx="96" cy="200" r="2.5"/>
+    <circle cx="150" cy="206" r="3"/>
+    <circle cx="188" cy="176" r="2.5"/>
+    <circle cx="196" cy="134" r="3"/>
+    <circle cx="168" cy="110" r="2.5"/>
+    <circle cx="120" cy="176" r="2.5"/>
+    <circle cx="56" cy="132" r="2.5"/>
+  </g>
+  <!-- highlight -->
+  <ellipse cx="88" cy="112" rx="26" ry="16" fill="#fff" opacity="0.35" transform="rotate(-30 88 112)"/>
+  <!-- stem -->
+  <path d="M128 70 Q126 52 134 40" fill="none" stroke="#6b4a1f" stroke-width="7" stroke-linecap="round"/>
+  <!-- leaf -->
+  <path d="M132 46 C150 14 200 10 226 22 C210 54 170 70 132 46 Z" fill="url(#leaf)"/>
+  <path d="M134 46 C162 38 192 30 220 24" fill="none" stroke="#1f6b2a" stroke-width="3" stroke-linecap="round" opacity="0.8"/>
+</svg>
