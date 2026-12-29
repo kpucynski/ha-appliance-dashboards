@@ -2,7 +2,7 @@
 // Card, with the heating curve drawn by appliances-heating-curve-card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card, and an
 // optional Particle+, drawn by appliances-particle-card), built from the entities of their integrations.
 
-export const VERSION = "0.2.28";
+export const VERSION = "0.2.29";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -246,6 +246,7 @@ const view = (title, path, icon, viewBadges, sections) => ({
 });
 
 export const HYDRAULIC_CARD = "heatpump-hydraulic-card";
+export const HEAT_PUMP_CARD = "appliances-heat-pump-card";
 const HYDRAULIC_CARD_REPO = "https://github.com/Sturmi77/heatpump-hydraulic-card";
 
 const defined = (entries) =>
@@ -263,12 +264,14 @@ export function heatPumpCardConfig(e, hass, override, grenton = {}) {
   const zone2 = Boolean(e["binary_sensor.zone2"]);
   // Outdoor voltage x current (VA); the unit does not report active watts. Good enough for power/grid on the drawing.
   const electrical = e["sensor.outdoor_apparent_power"];
+  const waterTarget = curveActive ? e["sensor.zone1_curve_target"] : e["sensor.zone1_water_setpoint"];
   const generated = {
     type: `custom:${HYDRAULIC_CARD}`,
     title: APPLIANCES.aquami.name,
     hc_type: "underfloor",
     hc_count: zone2 ? 2 : 1,
     primary_pump: true,
+    ...(e["binary_sensor.external_pump"] && { hc_pump_name: "External pump" }),
     timeline: true,
     // The Aquami reports Off, Cooling or Heating; hot water shows through the 3-way valve.
     mode_map: { off: "off", heating: "heating", cooling: "cooling" },
@@ -293,7 +296,9 @@ export function heatPumpCardConfig(e, hass, override, grenton = {}) {
       buffer_top: e["sensor.buffer_tank_upper_temperature"],
       buffer_bottom: e["sensor.buffer_tank_lower_temperature"],
       hc_pump: e["binary_sensor.external_pump"],
-      hc_setpoint: curveActive ? e["sensor.zone1_curve_target"] : e["sensor.zone1_water_setpoint"],
+      hc_setpoint: waterTarget,
+      // The Aquami has no set point of its own for the buffer: it heats the buffer to the water target.
+      buffer_target: waterTarget,
       room: e["sensor.room_temperature"],
       room_target: e["sensor.room_setpoint"],
       hc2_flow: zone2 && e["sensor.zone2_water_temperature"],
@@ -342,7 +347,24 @@ export function heatPumpCardConfig(e, hass, override, grenton = {}) {
       grenton.water_valve && { entity: grenton.water_valve, name: "Water valve" },
     ].filter(Boolean),
   };
-  return merge(generated, override);
+  const card = merge(generated, override);
+  // The Hydraulic Card colours a buffer like a hot water tank, blue to red from 20 to 58 °C, so floor heating water looks cold.
+  if (card.hc_type === "underfloor" && !card.buffer_scale) {
+    const fahrenheit = hass.config?.unit_system?.temperature === "°F";
+    card.buffer_scale = fahrenheit ? [59, 104] : [15, 40];
+  }
+  return withBufferTarget(card, override?.entities);
+}
+
+// The Hydraulic Card has no buffer target. When there is one to show, our wrapper draws it.
+function withBufferTarget(card, own = {}) {
+  const { buffer_target, ...entities } = card.entities;
+  const shown = buffer_target && !entities.buffer_mode && (entities.buffer_top || card.buffer);
+  if (!shown) return { ...card, entities };
+  const drawn = { ...card.entities };
+  // The same target above the circuit's pump reads like a value of the pump: show it once, below the tank.
+  if (!own.hc_setpoint && drawn.hc_setpoint === buffer_target) delete drawn.hc_setpoint;
+  return { ...card, type: `custom:${HEAT_PUMP_CARD}`, entities: drawn };
 }
 
 const drawing = (card) => ({ type: "grid", column_span: 2, cards: [{ ...card, grid_options: FULL }] });
@@ -1593,7 +1615,92 @@ export class AppliancesHeatingCurveCard extends DrawingCard {
   }
 }
 
+const BUFFER_TARGET_LABEL = "sensor.appliances_buffer_target_label";
+
+// The Hydraulic Card writes the state of `buffer_mode` below the buffer tank, where the hot water tank has its target.
+// This adds a made-up entity holding the target, worded like the hot water one, to what that card sees of Home Assistant.
+export function bufferTargetHass(hass, entity, word = "Target", previous = undefined) {
+  const source = hass.states[entity];
+  const value = Number.parseFloat(source?.state);
+  const unit = source?.attributes?.unit_of_measurement ?? "°C";
+  const digits = { maximumFractionDigits: 0 };
+  // A blank, because the card shows a dash for an empty state.
+  const state = Number.isFinite(value) ? `${word} ${value.toLocaleString(hass.locale?.language, digits)} ${unit}` : " ";
+  const label =
+    previous?.state === state ? previous : { entity_id: BUFFER_TARGET_LABEL, state, attributes: {} };
+  return { hass: { ...hass, states: { ...hass.states, [BUFFER_TARGET_LABEL]: label } }, label };
+}
+
+// The Hydraulic Card keeps a line free between the pump of circuit 1 and its name for a flow temperature or volume.
+// Without them the name looks lost: move it up to the pump and centre it there, in the size of the other labels.
+const PUMP_NAME_STYLE = `text.pump-name[x="688"][y="416"] {
+  text-anchor: middle; transform: translate(32px, -20px); font-size: calc(14px * var(--k2, 1)); }`;
+
+export class AppliancesHeatPumpCard extends ElementBase {
+  setConfig(config) {
+    if (!config?.entities?.buffer_target) throw new Error("entities.buffer_target is required");
+    const { buffer_target, ...entities } = config.entities;
+    this._target = buffer_target;
+    this._cardConfig = {
+      ...config,
+      type: `custom:${HYDRAULIC_CARD}`,
+      entities: { ...entities, buffer_mode: BUFFER_TARGET_LABEL },
+    };
+    if (this._card) this._card.setConfig(this._cardConfig);
+    else customElements.whenDefined(HYDRAULIC_CARD).then(() => this._create());
+    this._update();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._update();
+  }
+
+  getCardSize() {
+    return this._card?.getCardSize?.() ?? 9;
+  }
+
+  getGridOptions() {
+    return this._card?.getGridOptions?.() ?? { columns: "full", min_columns: 6, rows: "auto" };
+  }
+
+  _create() {
+    if (this._card) return;
+    this._card = document.createElement(HYDRAULIC_CARD);
+    this._card.setConfig(this._cardConfig);
+    this.style.display = "block";
+    this.replaceChildren(this._card);
+    this._update();
+  }
+
+  _update() {
+    if (!this._card || !this._hass) return;
+    // The card's own translation of "Target", known once it has seen Home Assistant.
+    const word = () => this._card._i?.target;
+    const used = word();
+    this._show(used);
+    if (word() !== used) this._show(word());
+  }
+
+  _show(word) {
+    const { hass, label } = bufferTargetHass(this._hass, this._target, word, this._label);
+    this._label = label;
+    this._card.hass = hass;
+    this._movePumpName();
+  }
+
+  _movePumpName() {
+    const root = this._card.shadowRoot;
+    if (!root) return;
+    if (!this._pumpStyle) this._pumpStyle = document.createElement("style");
+    const { hc_flow, hc_volume } = this._cardConfig.entities;
+    this._pumpStyle.textContent = hc_flow || hc_volume ? "" : PUMP_NAME_STYLE;
+    if (this._pumpStyle.parentNode !== root) root.append(this._pumpStyle);
+  }
+}
+
 if (typeof customElements !== "undefined") {
+  if (!customElements.get(HEAT_PUMP_CARD)) customElements.define(HEAT_PUMP_CARD, AppliancesHeatPumpCard);
   if (!customElements.get(HEATING_CURVE_CARD)) {
     customElements.define(HEATING_CURVE_CARD, AppliancesHeatingCurveCard);
     window.customCards = window.customCards ?? [];

@@ -6,6 +6,8 @@ import {
   AppliancesHeatingCurveCard,
   AppliancesParticleCard,
   AppliancesVentilationCard,
+  bufferTargetHass,
+  HEAT_PUMP_CARD,
   HEATING_CURVE_CARD,
   HYDRAULIC_CARD,
   heatingCurveWater,
@@ -197,10 +199,11 @@ test("the Hydraulic Card gets the Aquami entities", async () => {
   const hass = fixture();
   const [heatPump] = await withHydraulicCard(async () => (await generateDashboard({}, hass)).views);
   const card = drawingCard(heatPump);
-  assert.equal(card.type, `custom:${HYDRAULIC_CARD}`);
+  assert.equal(card.type, `custom:${HEAT_PUMP_CARD}`);
   assert.equal(card.entities.valve, "binary_sensor.aquami_3_way_valve_sv1");
   assert.equal(card.entities.flow, "sensor.aquami_total_water_outlet_temperature");
   assert.equal(card.entities.hc_pump, "binary_sensor.aquami_external_pump");
+  assert.equal(card.hc_pump_name, "External pump");
   assert.equal(card.entities.circulation, "switch.virtual_clu_s_1_09_2_dhw_pump");
   assert.equal(card.entities.power, "sensor.aquami_outdoor_unit_apparent_power");
   assert.equal(card.entities.grid, "sensor.aquami_outdoor_unit_apparent_power");
@@ -237,6 +240,63 @@ test("buffer tank sensors show on the drawing, as tiles and in the history", asy
   assert.deepEqual(await page([]), { drawn: [upper, lower], tiles: [upper, lower], graph: [upper, lower] });
   assert.deepEqual(await page([lower]), { drawn: [upper, undefined], tiles: [upper], graph: [upper] });
   assert.deepEqual(await page([upper, lower]), { drawn: [undefined, undefined], tiles: undefined, graph: [] });
+});
+
+test("the buffer target needs a buffer on the drawing", async () => {
+  const draw = async (heat_pump_card, prepare = () => {}) => {
+    const hass = fixture();
+    prepare(hass);
+    const [view] = await withHydraulicCard(async () => (await generateDashboard({ heat_pump_card }, hass)).views);
+    return drawingCard(view);
+  };
+  const curve = "sensor.aquami_zone_1_curve_water_target";
+  const fixed = "sensor.aquami_zone_1_water_set_point";
+  const setCurve = (state) => (hass) => {
+    hass.states["binary_sensor.aquami_zone_1_climate_curve_active"].state = state;
+  };
+  assert.equal((await draw({}, setCurve("on"))).entities.buffer_target, curve);
+  assert.equal((await draw({}, setCurve("off"))).entities.buffer_target, fixed);
+
+  // The target stands once on the drawing: below the buffer, or at the circuit when there is no buffer.
+  assert.ok(!("hc_setpoint" in (await draw({}, setCurve("on"))).entities));
+  assert.equal((await draw({ entities: { hc_setpoint: curve } }, setCurve("on"))).entities.hc_setpoint, curve);
+
+  const noSensor = (hass) => delete hass.entities["sensor.aquami_buffer_tank_upper_temperature"];
+  const plain = await draw({}, noSensor);
+  assert.equal(plain.type, `custom:${HYDRAULIC_CARD}`);
+  assert.ok(!("buffer_target" in plain.entities));
+  assert.ok(plain.entities.hc_setpoint);
+  assert.equal((await draw({ buffer: true }, noSensor)).type, `custom:${HEAT_PUMP_CARD}`);
+  for (const entities of [{ buffer_target: null }, { buffer_mode: "sensor.x" }]) {
+    const card = await draw({ entities });
+    assert.equal(card.type, `custom:${HYDRAULIC_CARD}`);
+    assert.ok(!("buffer_target" in card.entities));
+  }
+});
+
+test("a floor heating buffer has its own colour scale", async () => {
+  const scale = async (heat_pump_card, temperature = "°C") => {
+    const hass = { ...fixture(), config: { unit_system: { temperature } } };
+    const [view] = await withHydraulicCard(async () => (await generateDashboard({ heat_pump_card }, hass)).views);
+    return drawingCard(view).buffer_scale;
+  };
+  assert.deepEqual(await scale({}), [15, 40]);
+  assert.deepEqual(await scale({}, "°F"), [59, 104]);
+  assert.deepEqual(await scale({ buffer_scale: [20, 45] }), [20, 45]);
+  assert.equal(await scale({ hc_type: "radiator" }), undefined);
+});
+
+test("the buffer target reads like the hot water target", () => {
+  const hass = {
+    locale: { language: "pl" },
+    states: { "sensor.t": { state: "33", attributes: { unit_of_measurement: "°C" } } },
+  };
+  const first = bufferTargetHass(hass, "sensor.t", "Cel");
+  assert.equal(first.hass.states[first.label.entity_id].state, "Cel 33 °C");
+  assert.equal(Object.keys(hass.states).length, 1);
+  assert.equal(bufferTargetHass(hass, "sensor.t", "Cel", first.label).label, first.label);
+  hass.states["sensor.t"].state = "unavailable";
+  assert.equal(bufferTargetHass(hass, "sensor.t", "Cel", first.label).label.state, " ");
 });
 
 test("Grenton sensors come from the vCLU and can be overridden", async () => {
