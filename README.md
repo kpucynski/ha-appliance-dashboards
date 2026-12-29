@@ -204,7 +204,7 @@ The generated heat pump drawing assumes underfloor heating, and draws a buffer t
 reports its upper temperature (Tbt1). Below the tank stands its target: the curve target or, while the curve is off, the
 zone 1 water set point, because the Aquami has no set point of its own for the buffer. Set `buffer_target` under
 `entities` to another entity, or to `null` to hide it. The heating circuit's
-pump then no longer shows the same target. With underfloor heating the buffer is coloured from blue at
+pump then no longer shows the same target. That pump is labelled "External pump"; `hc_pump_name` changes the name. With underfloor heating the buffer is coloured from blue at
 15 °C to red at 40 °C; change it with `buffer_scale: [15, 40]` under `heat_pump_card`. A buffer without sensors, radiators, or a
 tank heater are set like this:
 

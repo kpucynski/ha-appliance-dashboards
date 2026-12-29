@@ -271,6 +271,7 @@ export function heatPumpCardConfig(e, hass, override, grenton = {}) {
     hc_type: "underfloor",
     hc_count: zone2 ? 2 : 1,
     primary_pump: true,
+    ...(e["binary_sensor.external_pump"] && { hc_pump_name: "External pump" }),
     timeline: true,
     // The Aquami reports Off, Cooling or Heating; hot water shows through the 3-way valve.
     mode_map: { off: "off", heating: "heating", cooling: "cooling" },

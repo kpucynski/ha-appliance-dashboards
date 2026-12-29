@@ -203,6 +203,7 @@ test("the Hydraulic Card gets the Aquami entities", async () => {
   assert.equal(card.entities.valve, "binary_sensor.aquami_3_way_valve_sv1");
   assert.equal(card.entities.flow, "sensor.aquami_total_water_outlet_temperature");
   assert.equal(card.entities.hc_pump, "binary_sensor.aquami_external_pump");
+  assert.equal(card.hc_pump_name, "External pump");
   assert.equal(card.entities.circulation, "switch.virtual_clu_s_1_09_2_dhw_pump");
   assert.equal(card.entities.power, "sensor.aquami_outdoor_unit_apparent_power");
   assert.equal(card.entities.grid, "sensor.aquami_outdoor_unit_apparent_power");
