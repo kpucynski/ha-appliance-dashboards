@@ -1086,19 +1086,19 @@
    "platform": "rotenso_aquami",
    "translation_key": "zone2_water_temperature"
   },
-  "sensor.home_grenton_a_in_belimo_co2": {
+  "sensor.grenton_a_in_belimo_co2": {
    "device_id": "dev_vclu",
-   "entity_id": "sensor.home_grenton_a_in_belimo_co2",
+   "entity_id": "sensor.grenton_a_in_belimo_co2",
    "platform": "mqtt"
   },
-  "sensor.home_grenton_a_in_belimo_voc": {
+  "sensor.grenton_a_in_belimo_voc": {
    "device_id": "dev_vclu",
-   "entity_id": "sensor.home_grenton_a_in_belimo_voc",
+   "entity_id": "sensor.grenton_a_in_belimo_voc",
    "platform": "mqtt"
   },
-  "sensor.home_grenton_a_in_water_pressure_in": {
+  "sensor.grenton_a_in_water_pressure_in": {
    "device_id": "dev_vclu",
-   "entity_id": "sensor.home_grenton_a_in_water_pressure_in",
+   "entity_id": "sensor.grenton_a_in_water_pressure_in",
    "platform": "mqtt"
   },
   "sensor.homevap_32_direct_cooling_demand": {
@@ -1404,11 +1404,16 @@
   "valve.home_virtual_clu_s_1_09_1_zawor_wody": {
    "device_id": "dev_vclu",
    "entity_id": "valve.home_virtual_clu_s_1_09_1_zawor_wody",
+   "platform": "switch_as_x"
+  },
+  "switch.grenton_o_water_valve": {
+   "device_id": "dev_vclu",
+   "entity_id": "switch.grenton_o_water_valve",
    "platform": "mqtt"
   },
-  "switch.virtual_clu_s_1_09_2_dhw_pump": {
+  "switch.grenton_s_1_09_2_dhw_pump": {
    "device_id": "dev_vclu",
-   "entity_id": "switch.virtual_clu_s_1_09_2_dhw_pump",
+   "entity_id": "switch.grenton_s_1_09_2_dhw_pump",
    "platform": "mqtt"
   },
   "sensor.hager_energy_import": {
@@ -2359,25 +2364,25 @@
    "entity_id": "sensor.aquami_zone_2_water_temperature",
    "state": "1"
   },
-  "sensor.home_grenton_a_in_belimo_co2": {
+  "sensor.grenton_a_in_belimo_co2": {
    "attributes": {
-    "friendly_name": "Home Grenton A_IN_Belimo_CO2"
+    "friendly_name": "Grenton A_IN_Belimo_CO2"
    },
-   "entity_id": "sensor.home_grenton_a_in_belimo_co2",
+   "entity_id": "sensor.grenton_a_in_belimo_co2",
    "state": "1"
   },
-  "sensor.home_grenton_a_in_belimo_voc": {
+  "sensor.grenton_a_in_belimo_voc": {
    "attributes": {
-    "friendly_name": "Home Grenton A_IN_Belimo_VOC"
+    "friendly_name": "Grenton A_IN_Belimo_VOC"
    },
-   "entity_id": "sensor.home_grenton_a_in_belimo_voc",
+   "entity_id": "sensor.grenton_a_in_belimo_voc",
    "state": "1"
   },
-  "sensor.home_grenton_a_in_water_pressure_in": {
+  "sensor.grenton_a_in_water_pressure_in": {
    "attributes": {
-    "friendly_name": "Home Grenton A_IN_Water_Pressure_In"
+    "friendly_name": "Grenton A_IN_Water_Pressure_In"
    },
-   "entity_id": "sensor.home_grenton_a_in_water_pressure_in",
+   "entity_id": "sensor.grenton_a_in_water_pressure_in",
    "state": "1"
   },
   "sensor.homevap_32_direct_cooling_demand": {
@@ -2632,16 +2637,23 @@
   },
   "valve.home_virtual_clu_s_1_09_1_zawor_wody": {
    "attributes": {
-    "friendly_name": "Home Virtual CLU S_1_09_1_Zawor_Wody"
+    "friendly_name": "Grenton S_1_09_1_Water_Softener"
    },
    "entity_id": "valve.home_virtual_clu_s_1_09_1_zawor_wody",
    "state": "1"
   },
-  "switch.virtual_clu_s_1_09_2_dhw_pump": {
+  "switch.grenton_o_water_valve": {
    "attributes": {
-    "friendly_name": "Virtual CLU S_1_09_2_DHW_Pump"
+    "friendly_name": "Grenton O_Water_Valve"
    },
-   "entity_id": "switch.virtual_clu_s_1_09_2_dhw_pump",
+   "entity_id": "switch.grenton_o_water_valve",
+   "state": "on"
+  },
+  "switch.grenton_s_1_09_2_dhw_pump": {
+   "attributes": {
+    "friendly_name": "Grenton S_1_09_2_DHW_Pump"
+   },
+   "entity_id": "switch.grenton_s_1_09_2_dhw_pump",
    "state": "off"
   },
   "sensor.hager_energy_import": {
