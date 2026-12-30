@@ -75,7 +75,7 @@ Each page starts with a drawing of the appliance:
 
 - **Heat pump**: status and fault (shown only while active), heating zone 1 (and zone 2 when configured) water
   temperatures and climate curve, the room thermostats (Grenton `TH_*`: room temperature and set point) and the
-  floor heating circuits (Grenton `CO_*` outputs, with a 24-hour timeline), hot water tank, buffer tank (the sensors the unit reports), COP and compressor gauges, outdoor unit electrics (apparent power
+  floor heating circuits (Grenton `HF_*` outputs, with a 24-hour timeline), hot water tank, buffer tank (the sensors the unit reports), COP and compressor gauges, outdoor unit electrics (apparent power
   drives power and grid on the hydraulic drawing), refrigerant temperatures and expansion valve, pumps and heaters
   (including the tank heater TBH and circulation from Grenton), heat-pump lifetime kWh counters and daily electricity/heat for 30 days,
   24-hour history of water temperatures, outdoor temperature and compressor; the smart grid signal
@@ -156,20 +156,22 @@ strategy:
 ### Grenton sensors
 
 Five entities come from Grenton objects, which the vCLU publishes to Home Assistant named after the object, the
-readings without a unit. The strategy finds them by entity ID or name, with or without a device name in front:
+readings without a unit. The strategy finds them by entity ID or name, with or without a device name in front. The
+entity IDs on the reference installation follow ADR-060 of the Mandarynka project (`<domain>.grenton_<object>`):
 
 | Key | Grenton object | Entity on the reference installation | Shown on |
 | --- | --- | --- | --- |
-| `co2` | `A_IN_Belimo_CO2` (ppm) | `sensor.home_grenton_a_in_belimo_co2` | ventilation drawing, extract duct |
-| `voc` | `A_IN_Belimo_VOC` (ppb TVOC equivalent) | `sensor.home_grenton_a_in_belimo_voc` | ventilation drawing, extract duct |
-| `water_pressure` | `A_IN_Water_Pressure_In` | `sensor.home_grenton_a_in_water_pressure_in` | heat pump drawing ("Water inlet" tile) and the Water inlet section |
-| `water_valve` | the main water valve | `valve.home_virtual_clu_s_1_09_1_zawor_wody` | heat pump drawing ("Water valve" tile) and the Water inlet section |
-| `dhw_circulation_pump` | `S_1_09_2_DHW_Pump` on CLU_MAIN (DHW circulation DOUT in the technical room; also tries `S_1_02_2_DHW_Pump` and `DHW_Pump`) | `switch.virtual_clu_s_1_09_2_dhw_pump` | hydraulic drawing `circulation` entity, Hot water tile "Circulation pump" |
+| `co2` | `A_IN_Belimo_CO2` (ppm) | `sensor.grenton_a_in_belimo_co2` | ventilation drawing, extract duct |
+| `voc` | `A_IN_Belimo_VOC` (ppb TVOC equivalent) | `sensor.grenton_a_in_belimo_voc` | ventilation drawing, extract duct |
+| `water_pressure` | `A_IN_Water_Pressure_In` | `sensor.grenton_a_in_water_pressure_in` | heat pump drawing ("Water inlet" tile) and the Water inlet section |
+| `water_valve` | `O_Water_Valve`, the main water valve (a Satel output; `switch` or `valve`; also tries a `zawor_wody` valve, the name before the Mandarynka renames) | `switch.grenton_o_water_valve` | heat pump drawing ("Water valve" tile) and the Water inlet section |
+| `dhw_circulation_pump` | `S_1_09_2_DHW_Pump` on CLU_MAIN (DHW circulation DOUT in the technical room; also tries `S_1_02_2_DHW_Pump` and `DHW_Pump`) | `switch.grenton_s_1_09_2_dhw_pump` | hydraulic drawing `circulation` entity, Hot water tile "Circulation pump" |
 
-Floor heating circuits: every `switch` or `binary_sensor` from MQTT whose entity ID or name ends in `CO_<room>`
-(the Grenton thermostat outputs that open the manifold actuators, for example `switch.virtual_clu_co_salon`) gets a
+Floor heating circuits: every `switch` or `binary_sensor` from MQTT whose entity ID or name ends in `HF_<room>`
+(the Grenton thermostat outputs that open the manifold actuators, for example `binary_sensor.grenton_hf_livingroom`;
+`CO_<room>` before Mandarynka 3.0.0, still found) gets a
 tile named after the room in the "Floor heating circuits" section, sorted by name, plus a 24-hour timeline of all of
-them. The section is left out when none is found; the vCLU must publish the `CO_*` objects. To choose them or name
+them. The section is left out when none is found; the vCLU must publish the `HF_*` objects. To choose them or name
 them yourself, give a list of entity IDs or a map of entity ID to name; `null` hides the section:
 
 ```yaml
@@ -177,17 +179,17 @@ strategy:
   type: custom:appliances
   grenton:
     floor_heating:
-      switch.virtual_clu_co_salon: Living room
-      switch.virtual_clu_co_kuchnia: Kitchen
+      binary_sensor.grenton_hf_livingroom: Living room
+      binary_sensor.grenton_hf_kitchen: Kitchen
 ```
 
 Room thermostats: every `climate` entity from MQTT whose entity ID or name ends in `TH_<room>` (the Grenton
-thermostats, for example `climate.virtual_clu_th_salon`) gets a tile named after the room in the "Room thermostats"
+thermostats, for example `climate.home_grenton_th_livingroom`) gets a tile named after the room in the "Room thermostats"
 section, showing the room temperature and the set point. vCLU 1.10 and later publish a Grenton thermostat only when
 a vCLU module exposes it by its technical name, named after the Object Manager object:
 
 ```lua
-expose(_:get("CLU221004079.THE0572"), "climate", { name = "TH_Salon", area = "Salon", readonly = true })
+expose(_:get("CLU221004079.THE0572"), "climate", { name = "TH_LivingRoom", area = "Living room", readonly = true })
 ```
 
 Without the `TH_<room>` name, list the entities yourself. `grenton.thermostats` takes the same list or map as `floor_heating`;

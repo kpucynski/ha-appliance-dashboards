@@ -2,7 +2,7 @@
 // Card, with the heating curve drawn by appliances-heating-curve-card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card, and an
 // optional Particle+, drawn by appliances-particle-card), built from the entities of their integrations.
 
-export const VERSION = "0.2.31";
+export const VERSION = "0.2.32";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -64,19 +64,22 @@ export function findAppliance(hass, { platform, marker }) {
   return entities;
 }
 
-// Grenton objects reach Home Assistant through the vCLU, named after the object (sensor.home_grenton_a_in_belimo_co2),
-// the readings without units; the main water valve is a vCLU valve (valve.home_virtual_clu_s_1_09_1_zawor_wody).
+// Grenton objects reach Home Assistant through the vCLU, named after the object (sensor.grenton_a_in_belimo_co2),
+// the readings without units; the main water valve is the Satel output O_Water_Valve (switch.grenton_o_water_valve).
 export const GRENTON = {
   co2: [["sensor", "number"], "A_IN_Belimo_CO2"],
   voc: [["sensor", "number"], "A_IN_Belimo_VOC"],
   water_pressure: [["sensor", "number"], "A_IN_Water_Pressure_In"],
-  water_valve: [["valve"], "zawor_wody"],
+  water_valve: [["switch", "valve"], "O_Water_Valve"],
   // Object id from the Mandarynka project (room 1_09 technical). Older names stay as aliases for findGrenton.
   dhw_circulation_pump: [["switch", "binary_sensor"], "S_1_09_2_DHW_Pump"],
 };
 
-// Extra Grenton names to try when the canonical one does not match the vCLU entity id.
+// Extra Grenton names to try when the canonical one does not match the vCLU entity id. "zawor_wody" is the vCLU
+// valve of installations before the Mandarynka renames; on the reference house it is now the water softener relay
+// (S_1_09_1_Water_Softener), so it is tried only when no O_Water_Valve is found.
 const GRENTON_NAME_ALIASES = {
+  water_valve: ["zawor_wody"],
   dhw_circulation_pump: ["S_1_02_2_DHW_Pump", "DHW_Pump"],
 };
 
@@ -107,12 +110,12 @@ export function findGrenton(hass, name, domains = ["sensor", "number"]) {
   return suffixed[0]?.[0];
 }
 
-// Grenton room objects from the vCLU, found by a name prefix: CO_<room> floor heating circuits (thermostat outputs
-// that drive the manifold actuators, switch or binary_sensor) and TH_<room> thermostats (climate entities, exposed
+// Grenton room objects from the vCLU, found by a name prefix: HF_<room> floor heating circuits (thermostat outputs
+// that drive the manifold actuators, switch or binary_sensor; CO_<room> before Mandarynka 3.0.0) and TH_<room> thermostats (climate entities, exposed
 // in a vCLU module with expose(th, "climate")). Override with grenton.floor_heating / grenton.thermostats: a list
 // of entity IDs or { entity_id: name }; null hides the section.
 const ROOM_OBJECTS = {
-  floor_heating: { prefix: "co", domains: ["switch", "binary_sensor"] },
+  floor_heating: { prefix: "(?:hf|co)", domains: ["switch", "binary_sensor"] },
   thermostats: { prefix: "th", domains: ["climate"] },
 };
 
