@@ -53,7 +53,7 @@ Each page starts with a drawing of the appliance:
   HomEvap sits in the supply duct as a box with a droplet, the demand inside it, with the room humidity target below it; the supply air values sit below
   the end of the supply duct. The exhaust air has no
   sensor; its temperature is estimated (≈) from the exchanger balance. In a house-shaped box at the rooms' end of the extract duct, CO₂ (ppm) and VOC
-  (ppb) of the Belimo 22DCV-11 in that duct (see [Grenton sensors](#grenton-sensors)), each with a dot coloured
+  (ppb) of a CO₂/VOC sensor in that duct (see [Grenton sensors](#grenton-sensors)), each with a dot coloured
   Good, Fair, Poor or Very poor: green, lime, amber and red up to 800, 1000 and 1400 ppm CO₂ (the EN 13779 indoor air
   classes IDA 1-3 at 400 ppm outdoors) and up to 220, 660 and 2200 ppb VOC (the TVOC guide levels of the German
   Environment Agency, UBA: 1, 3 and 10 mg/m³). Both show the time-weighted mean of the last minute, refreshed once a
@@ -162,8 +162,8 @@ different name, set the entity (below).
 
 | Key | Object name | Example entity | Shown on |
 | --- | --- | --- | --- |
-| `co2` | `Belimo_CO2` (ppm) | `sensor.grenton_belimo_co2` | ventilation drawing, extract duct |
-| `voc` | `Belimo_VOC` (ppb TVOC equivalent) | `sensor.grenton_belimo_voc` | ventilation drawing, extract duct |
+| `co2` | `Extract_CO2`, extract air CO₂ (ppm) | `sensor.grenton_extract_co2` | ventilation drawing, extract duct |
+| `voc` | `Extract_VOC`, extract air VOC (ppb TVOC equivalent) | `sensor.grenton_extract_voc` | ventilation drawing, extract duct |
 | `water_pressure` | `Water_Pressure_In`, the house cold-water inlet | `sensor.grenton_water_pressure_in` | heat pump drawing ("Water inlet" tile) and the Water inlet section |
 | `water_valve` | `Water_Valve`, the main water valve (`switch` or `valve`; then `Zawor_Wody`) | `switch.grenton_water_valve` | heat pump drawing ("Water valve" tile) and the Water inlet section |
 | `dhw_circulation_pump` | `DHW_Circulation_Pump` (`switch` or `binary_sensor`; then `DHW_Pump`) | `switch.grenton_dhw_circulation_pump` | hydraulic drawing `circulation` entity, Hot water tile "Circulation pump" |

@@ -304,7 +304,7 @@ test("Grenton sensors come from the vCLU and can be overridden", async () => {
   const config = { grenton: { voc: null, water_pressure: "sensor.my_pressure" } };
   const [heatPump, ventilation] = await withHydraulicCard(async () => (await generateDashboard(config, fixture())).views);
   const { entities } = drawingCard(ventilation);
-  assert.equal(entities.co2, "sensor.grenton_belimo_co2");
+  assert.equal(entities.co2, "sensor.grenton_extract_co2");
   assert.ok(!("voc" in entities));
   assert.equal(drawingCard(heatPump).tiles.at(-2).entity, "sensor.my_pressure");
   assert.ok(entityIds(heatPump).has("switch.grenton_water_valve"));
@@ -463,8 +463,8 @@ test("the ventilation drawing gets AirPack4 and HomEvap entities", async () => {
   assert.equal(card.type, `custom:${VENTILATION_CARD}`);
   assert.equal(card.entities.extract, "sensor.airpack4_extract_temperature");
   assert.equal(card.entities.duct_humidity, "sensor.homevap_32_duct_humidity");
-  assert.equal(card.entities.co2, "sensor.grenton_belimo_co2");
-  assert.equal(card.entities.voc, "sensor.grenton_belimo_voc");
+  assert.equal(card.entities.co2, "sensor.grenton_extract_co2");
+  assert.equal(card.entities.voc, "sensor.grenton_extract_voc");
   assert.ok(Object.keys(card.entities).length >= 30);
   for (const id of Object.values(card.entities)) {
     assert.ok(id in hass.entities, id);

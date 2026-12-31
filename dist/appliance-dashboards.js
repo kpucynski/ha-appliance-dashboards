@@ -64,12 +64,12 @@ export function findAppliance(hass, { platform, marker }) {
   return entities;
 }
 
-// Grenton objects reach Home Assistant through the vCLU, named after the object (sensor.grenton_belimo_co2), the
+// Grenton objects reach Home Assistant through the vCLU, named after the object (sensor.grenton_extract_co2), the
 // readings without units. A name matches the end of the entity ID or friendly name, so a prefix in front of it
 // (a device name, a room or module code) does not matter. Set the entity under grenton: when a name does not fit.
 export const GRENTON = {
-  co2: [["sensor", "number"], "Belimo_CO2"],
-  voc: [["sensor", "number"], "Belimo_VOC"],
+  co2: [["sensor", "number"], "Extract_CO2"],
+  voc: [["sensor", "number"], "Extract_VOC"],
   water_pressure: [["sensor", "number"], "Water_Pressure_In"],
   water_valve: [["switch", "valve"], "Water_Valve"],
   dhw_circulation_pump: [["switch", "binary_sensor"], "DHW_Circulation_Pump"],
@@ -1233,7 +1233,7 @@ export class AppliancesVentilationCard extends DrawingCard {
           <text x="178" y="46">${escapeHtml(text("ambient"))}</text>
         </g>`
       : "";
-    // Belimo 22DCV-11 in the extract duct, in a house at the rooms' end of the duct; the vCLU gives its readings
+    // A CO2/VOC sensor in the extract duct, in a house at the rooms' end of the duct; the vCLU gives its readings
     // without a unit.
     const airQuality = (key, y, name, unit, title) => {
       if (!entities[key]) return "";
@@ -1249,8 +1249,8 @@ export class AppliancesVentilationCard extends DrawingCard {
     const roomAir =
       entities.co2 || entities.voc
         ? `<path class="house" d="M430,121 L474,103 L518,121 L518,158 L430,158 Z"/>
-          ${airQuality("co2", 138, "CO₂", "ppm", "Extract air CO₂ (Belimo), mean of the last minute:")}
-          ${airQuality("voc", 153, "VOC", "ppb", "Extract air VOC (Belimo), mean of the last minute:")}`
+          ${airQuality("co2", 138, "CO₂", "ppm", "Extract air CO₂, mean of the last minute:")}
+          ${airQuality("voc", 153, "VOC", "ppb", "Extract air VOC, mean of the last minute:")}`
         : "";
     const showDashes = fansOn;
     // The room air box fills the space between the ducts, so the supply labels go below the supply duct and the

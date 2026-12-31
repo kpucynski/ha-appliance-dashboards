@@ -1086,14 +1086,14 @@
    "platform": "rotenso_aquami",
    "translation_key": "zone2_water_temperature"
   },
-  "sensor.grenton_belimo_co2": {
+  "sensor.grenton_extract_co2": {
    "device_id": "dev_vclu",
-   "entity_id": "sensor.grenton_belimo_co2",
+   "entity_id": "sensor.grenton_extract_co2",
    "platform": "mqtt"
   },
-  "sensor.grenton_belimo_voc": {
+  "sensor.grenton_extract_voc": {
    "device_id": "dev_vclu",
-   "entity_id": "sensor.grenton_belimo_voc",
+   "entity_id": "sensor.grenton_extract_voc",
    "platform": "mqtt"
   },
   "sensor.grenton_water_pressure_in": {
@@ -2359,18 +2359,18 @@
    "entity_id": "sensor.aquami_zone_2_water_temperature",
    "state": "1"
   },
-  "sensor.grenton_belimo_co2": {
+  "sensor.grenton_extract_co2": {
    "attributes": {
-    "friendly_name": "Grenton Belimo_CO2"
+    "friendly_name": "Grenton Extract_CO2"
    },
-   "entity_id": "sensor.grenton_belimo_co2",
+   "entity_id": "sensor.grenton_extract_co2",
    "state": "1"
   },
-  "sensor.grenton_belimo_voc": {
+  "sensor.grenton_extract_voc": {
    "attributes": {
-    "friendly_name": "Grenton Belimo_VOC"
+    "friendly_name": "Grenton Extract_VOC"
    },
-   "entity_id": "sensor.grenton_belimo_voc",
+   "entity_id": "sensor.grenton_extract_voc",
    "state": "1"
   },
   "sensor.grenton_water_pressure_in": {
