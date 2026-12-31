@@ -205,7 +205,7 @@ test("the Hydraulic Card gets the Aquami entities", async () => {
   assert.equal(card.entities.flow, "sensor.aquami_total_water_outlet_temperature");
   assert.equal(card.entities.hc_pump, "binary_sensor.aquami_external_pump");
   assert.equal(card.hc_pump_name, "External pump");
-  assert.equal(card.entities.circulation, "switch.grenton_s_1_09_2_dhw_pump");
+  assert.equal(card.entities.circulation, "switch.grenton_dhw_circulation_pump");
   assert.equal(card.entities.power, "sensor.aquami_outdoor_unit_apparent_power");
   assert.equal(card.entities.grid, "sensor.aquami_outdoor_unit_apparent_power");
   assert.equal(card.entities.dhw_top, "sensor.aquami_hot_water_tank_temperature");
@@ -215,8 +215,8 @@ test("the Hydraulic Card gets the Aquami entities", async () => {
   assert.ok(card.tiles.some((t) => t.entity === "sensor.aquami_electricity_price_signal"));
   assert.ok(heatPump.badges.some((b) => b.entity === "sensor.aquami_electricity_price_signal"));
   assert.deepEqual(card.tiles.slice(-2), [
-    { entity: "sensor.grenton_a_in_water_pressure_in", name: "Water inlet", decimals: 1 },
-    { entity: "switch.grenton_o_water_valve", name: "Water valve" },
+    { entity: "sensor.grenton_water_pressure_in", name: "Water inlet", decimals: 1 },
+    { entity: "switch.grenton_water_valve", name: "Water valve" },
   ]);
 });
 
@@ -304,23 +304,25 @@ test("Grenton sensors come from the vCLU and can be overridden", async () => {
   const config = { grenton: { voc: null, water_pressure: "sensor.my_pressure" } };
   const [heatPump, ventilation] = await withHydraulicCard(async () => (await generateDashboard(config, fixture())).views);
   const { entities } = drawingCard(ventilation);
-  assert.equal(entities.co2, "sensor.grenton_a_in_belimo_co2");
+  assert.equal(entities.co2, "sensor.grenton_belimo_co2");
   assert.ok(!("voc" in entities));
   assert.equal(drawingCard(heatPump).tiles.at(-2).entity, "sensor.my_pressure");
-  assert.ok(entityIds(heatPump).has("switch.grenton_o_water_valve"));
-  assert.ok(entityIds(heatPump).has("switch.grenton_s_1_09_2_dhw_pump"));
+  assert.ok(entityIds(heatPump).has("switch.grenton_water_valve"));
+  assert.ok(entityIds(heatPump).has("switch.grenton_dhw_circulation_pump"));
 });
 
-test("the water valve is O_Water_Valve, not the softener relay's zawor_wody valve", async () => {
+test("the water valve is Water_Valve first, then Zawor_Wody", async () => {
   const { grentonEntities } = await import("../dist/appliance-dashboards.js");
   const hass = fixture();
-  assert.equal(grentonEntities(hass).water_valve, "switch.grenton_o_water_valve");
+  const alias = "valve.grenton_clu_main_zawor_wody";
+  hass.entities[alias] = { device_id: "dev_vclu", entity_id: alias, platform: "switch_as_x" };
+  hass.states[alias] = { attributes: { friendly_name: "Grenton Zawor_Wody" }, entity_id: alias, state: "open" };
+  assert.equal(grentonEntities(hass).water_valve, "switch.grenton_water_valve");
   const [heatPump] = (await generateDashboard({}, hass)).views;
-  assert.ok(!entityIds(heatPump).has("valve.home_virtual_clu_s_1_09_1_zawor_wody"));
-  // An installation from before the Mandarynka renames has only the vCLU valve.
-  delete hass.entities["switch.grenton_o_water_valve"];
-  delete hass.states["switch.grenton_o_water_valve"];
-  assert.equal(grentonEntities(hass).water_valve, "valve.home_virtual_clu_s_1_09_1_zawor_wody");
+  assert.ok(!entityIds(heatPump).has(alias));
+  delete hass.entities["switch.grenton_water_valve"];
+  delete hass.states["switch.grenton_water_valve"];
+  assert.equal(grentonEntities(hass).water_valve, alias);
 });
 
 const floorSection = (view) =>
@@ -332,11 +334,11 @@ const withCircuits = () => {
     hass.entities[id] = { device_id: "dev_vclu", entity_id: id, platform };
     hass.states[id] = { attributes: { friendly_name: friendly }, entity_id: id, state: "on" };
   };
-  add("binary_sensor.grenton_hf_livingroom", "Grenton HF_LivingRoom");
-  add("binary_sensor.grenton_hf_bathroom_groundfloor", "Grenton HF_Bathroom_GroundFloor");
-  add("binary_sensor.grenton_hf_room_l_z", "Grenton HF_Room_L_Z");
-  // CO_<room>: the names before Mandarynka 3.0.0.
-  add("switch.virtual_clu_co_wykusz", "Virtual CLU CO_Wykusz");
+  add("binary_sensor.grenton_hf_living_room", "Grenton HF_Living_Room");
+  add("binary_sensor.grenton_hf_bathroom_ground_floor", "Grenton HF_Bathroom_Ground_Floor");
+  add("binary_sensor.grenton_hf_kitchen", "Grenton HF_Kitchen");
+  // CO_<room>, the Polish abbreviation.
+  add("switch.virtual_clu_co_bedroom", "Virtual CLU CO_Bedroom");
   add("switch.other_hf_ignored", "Not Grenton", "demo");
   return hass;
 };
@@ -349,10 +351,10 @@ test("floor heating circuits come from the Grenton HF_ (and older CO_) outputs",
   assert.deepEqual(
     tiles.map((card) => [card.entity, card.name]),
     [
-      ["binary_sensor.grenton_hf_bathroom_groundfloor", "Bathroom GroundFloor"],
-      ["binary_sensor.grenton_hf_livingroom", "LivingRoom"],
-      ["binary_sensor.grenton_hf_room_l_z", "Room L Z"],
-      ["switch.virtual_clu_co_wykusz", "Wykusz"],
+      ["binary_sensor.grenton_hf_bathroom_ground_floor", "Bathroom Ground Floor"],
+      ["switch.virtual_clu_co_bedroom", "Bedroom"],
+      ["binary_sensor.grenton_hf_kitchen", "Kitchen"],
+      ["binary_sensor.grenton_hf_living_room", "Living Room"],
     ],
   );
   const graph = section.cards.find((card) => card.type === "history-graph");
@@ -363,7 +365,7 @@ test("floor heating circuits come from the Grenton HF_ (and older CO_) outputs",
 
 test("floor heating circuits can be listed or hidden", async () => {
   const hass = withCircuits();
-  const listed = (await generateDashboard({ grenton: { floor_heating: { "binary_sensor.grenton_hf_livingroom": "Living room" } } }, hass)).views[0];
+  const listed = (await generateDashboard({ grenton: { floor_heating: { "binary_sensor.grenton_hf_living_room": "Living room" } } }, hass)).views[0];
   const tiles = floorSection(listed).cards.filter((card) => card.type === "tile");
   assert.deepEqual(tiles.map((card) => card.name), ["Living room"]);
   const hidden = (await generateDashboard({ grenton: { floor_heating: null } }, hass)).views[0];
@@ -382,8 +384,8 @@ const withThermostats = () => {
       state: "heat",
     };
   };
-  add("climate.virtual_clu_th_salon", "Virtual CLU TH_Salon");
-  add("climate.virtual_clu_th_lazienka_pietro", "Virtual CLU TH_Lazienka_Pietro");
+  add("climate.virtual_clu_th_kitchen", "Virtual CLU TH_Kitchen");
+  add("climate.virtual_clu_th_bathroom_first_floor", "Virtual CLU TH_Bathroom_First_Floor");
   add("climate.living_room_ac", "Living room AC", "rotenso");
   add("switch.virtual_clu_th_not_climate", "TH_Not_Climate");
   return hass;
@@ -395,8 +397,8 @@ test("room thermostats come from the Grenton TH_ climate entities", async () => 
   assert.deepEqual(
     tiles.map((card) => [card.entity, card.name]),
     [
-      ["climate.virtual_clu_th_lazienka_pietro", "Lazienka Pietro"],
-      ["climate.virtual_clu_th_salon", "Salon"],
+      ["climate.virtual_clu_th_bathroom_first_floor", "Bathroom First Floor"],
+      ["climate.virtual_clu_th_kitchen", "Kitchen"],
     ],
   );
   assert.deepEqual(tiles[0].state_content, ["current_temperature", "temperature"]);
@@ -405,11 +407,11 @@ test("room thermostats come from the Grenton TH_ climate entities", async () => 
 
 test("room thermostats can be listed or hidden", async () => {
   const hass = withThermostats();
-  const config = { grenton: { thermostats: ["climate.virtual_clu_th_salon"] } };
+  const config = { grenton: { thermostats: ["climate.virtual_clu_th_kitchen"] } };
   const tiles = sectionNamed((await generateDashboard(config, hass)).views[0], "Room thermostats").cards.filter(
     (card) => card.type === "tile",
   );
-  assert.deepEqual(tiles.map((card) => card.name), ["Salon"]);
+  assert.deepEqual(tiles.map((card) => card.name), ["Kitchen"]);
   const hidden = (await generateDashboard({ grenton: { thermostats: null } }, hass)).views[0];
   assert.equal(sectionNamed(hidden, "Room thermostats"), undefined);
 });
@@ -418,25 +420,25 @@ test("DHW circulation pump matches binary_sensor and alternate object names", as
   const { findGrenton, grentonEntities } = await import("../dist/appliance-dashboards.js");
   const base = fixture();
   assert.equal(
-    findGrenton(base, "S_1_09_2_DHW_Pump", ["switch", "binary_sensor"]),
-    "switch.grenton_s_1_09_2_dhw_pump",
+    findGrenton(base, "DHW_Circulation_Pump", ["switch", "binary_sensor"]),
+    "switch.grenton_dhw_circulation_pump",
   );
   const alt = structuredClone(base);
-  alt.entities["binary_sensor.grenton_clu181154_s_1_02_2_dhw_pump"] = {
+  alt.entities["binary_sensor.grenton_clu_main_dhw_pump"] = {
     device_id: "dev_vclu",
-    entity_id: "binary_sensor.grenton_clu181154_s_1_02_2_dhw_pump",
+    entity_id: "binary_sensor.grenton_clu_main_dhw_pump",
     platform: "mqtt",
   };
-  alt.states["binary_sensor.grenton_clu181154_s_1_02_2_dhw_pump"] = {
+  alt.states["binary_sensor.grenton_clu_main_dhw_pump"] = {
     attributes: {},
-    entity_id: "binary_sensor.grenton_clu181154_s_1_02_2_dhw_pump",
+    entity_id: "binary_sensor.grenton_clu_main_dhw_pump",
     state: "off",
   };
-  delete alt.entities["switch.grenton_s_1_09_2_dhw_pump"];
-  delete alt.states["switch.grenton_s_1_09_2_dhw_pump"];
+  delete alt.entities["switch.grenton_dhw_circulation_pump"];
+  delete alt.states["switch.grenton_dhw_circulation_pump"];
   assert.equal(
     grentonEntities(alt).dhw_circulation_pump,
-    "binary_sensor.grenton_clu181154_s_1_02_2_dhw_pump",
+    "binary_sensor.grenton_clu_main_dhw_pump",
   );
 });
 
@@ -461,8 +463,8 @@ test("the ventilation drawing gets AirPack4 and HomEvap entities", async () => {
   assert.equal(card.type, `custom:${VENTILATION_CARD}`);
   assert.equal(card.entities.extract, "sensor.airpack4_extract_temperature");
   assert.equal(card.entities.duct_humidity, "sensor.homevap_32_duct_humidity");
-  assert.equal(card.entities.co2, "sensor.grenton_a_in_belimo_co2");
-  assert.equal(card.entities.voc, "sensor.grenton_a_in_belimo_voc");
+  assert.equal(card.entities.co2, "sensor.grenton_belimo_co2");
+  assert.equal(card.entities.voc, "sensor.grenton_belimo_voc");
   assert.ok(Object.keys(card.entities).length >= 30);
   for (const id of Object.values(card.entities)) {
     assert.ok(id in hass.entities, id);
