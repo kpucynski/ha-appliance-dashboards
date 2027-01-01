@@ -97,6 +97,15 @@ Each page starts with a drawing of the appliance:
 
 ![Power monitor card](docs/power-monitor-card.png)
 
+- **Energy price** (between them, when a [Pstryk integration](#energy-prices-pstryk) is found): `custom:appliances-energy-price-card`. The price
+  of this and the next hour and whether it is in the cheapest, middle or dearest third of the day, the cheapest and dearest three hours
+  ahead, and what the present power costs per hour; the hourly prices of today and, once known, tomorrow; the cost of each hour
+  of today from the Hager meter's energy, with the mean price paid against the plain mean of the same hours; and the
+  cost, energy and mean price that the supplier reports for the day, month and year. Fixed monthly fees are only in the
+  figures of an integration that adds them.
+
+![Energy price card](docs/energy-price-card.png)
+
 - **Load analysis** (below it): `custom:appliances-load-analysis-card`, from the recorder's statistics, refreshed every 5 minutes.
   Energy today and this month against the same point of yesterday and last month, the peak 15-minute demand, the highest
   power of the month, base load (the lowest 15-minute mean) and load factor (mean over peak demand) of the last 24 hours;
@@ -182,6 +191,7 @@ Options:
 | `particle_card` | | The same for the air purifier card (`title`, `pm`, `entities`) |
 | `grenton` | | Grenton entity overrides by key (`co2`, `voc`, `water_pressure`, `water_valve`, `dhw_circulation_pump`, `floor_heating`, `thermostats`); `null` leaves one out |
 | `energy_card` | | Options for the Electrical Energy page: `contracted_power`, `main_fuse`, `nominal_voltage`, `title`, `entities` ([below](#electrical-energy-hager)) |
+| `price_card` | | Options for the energy price card: `title`, `entities` ([below](#energy-prices-pstryk)) |
 | `grid_meter` | (off) | Optional whole-house meter: `true` or overrides for Hager `energy_import` / `energy_export`; adds tiles and a chart series, not the hydraulic drawing |
 
 ### Heat pump electrical (Aquami)
@@ -208,6 +218,26 @@ strategy:
 
 `nominal_voltage` (230) changes the reference of the voltage check. `entities` replaces single entities, `null` leaves one out, for
 example `active_tariff: null` with a single tariff.
+
+### Energy prices (Pstryk)
+
+The Electrical Energy page adds a price card on its own when one of the Pstryk integrations for Home Assistant is set up:
+[balgerion/ha_Pstryk](https://github.com/balgerion/ha_Pstryk) or its fork [kriskomp/ha_Pstryk](https://github.com/kriskomp/ha_Pstryk),
+[Pstryk AiO](https://github.com/xmemphis-xyz/Pstryk-all-in-one), [pstryk-ha-next](https://github.com/Miosp/pstryk-ha-next) or
+[pstryk-home-assistant](https://github.com/Bankilo/pstryk-home-assistant). They have no common keys, so the entities are found by the
+end of their IDs. If yours are renamed, or the prices come from elsewhere, set them:
+
+```yaml
+strategy:
+  type: custom:appliances
+  price_card:
+    entities:
+      buy: sensor.my_price # attributes: prices, prices_today or today_prices, a list of {start, price}
+      sell: null # leaves one out
+```
+
+The keys are `buy`, `sell`, `buy_list` and `sell_list` (the JSON sensors, with the prices of tomorrow), and `cost_`, `energy_`, `revenue_` and
+`balance_` with `day`, `month` or `year`, `bill` and `bill_forecast`.
 
 ### Optional house grid meter (Hager)
 

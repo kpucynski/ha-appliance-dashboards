@@ -17,7 +17,13 @@ import {
   loadAnalysis,
   loadMeters,
   meterReadings,
+  AppliancesEnergyPriceCard,
+  PRICE_CARD,
   dailyEnergy,
+  hourlyCost,
+  hourlyPrices,
+  priceEntities,
+  priceOutlook,
   phaseBalance,
   phaseShifts,
   POWER_CARD,
@@ -1068,4 +1074,90 @@ test("the meter totals show shares and tan phi since installation", () => {
   assert.ok(!html.includes("Export by") && !html.includes("T3"));
   hass.states = {};
   assert.equal(card._lifetime(String), null);
+});
+
+// --- Energy prices ---
+
+test("price entities of each Pstryk integration are found by their IDs", () => {
+  const found = (platform, ...names) => priceEntities({ entities: Object.fromEntries(names.map((name) => [name, { entity_id: `sensor.${name}`, platform }])) });
+  assert.deepEqual(found("pstryk", "pstryk_current_buy_price", "pstryk_current_sell_price", "pstryk_json_buy", "pstryk_monthly_financial_balance", "pstryk_buy_monthly_average"), {
+    buy: "sensor.pstryk_current_buy_price", sell: "sensor.pstryk_current_sell_price", buy_list: "sensor.pstryk_json_buy",
+    balance_month: "sensor.pstryk_monthly_financial_balance",
+  });
+  assert.deepEqual(found("pstryk", "pstryk_energy_prices_buy_price", "pstryk_energy_prices_sell_price", "pstryk_energy_prices_buy_price_next_hour"), {
+    buy: "sensor.pstryk_energy_prices_buy_price", sell: "sensor.pstryk_energy_prices_sell_price",
+  });
+  assert.deepEqual(found("pstryk_energy", "pstryk_next_hour_price", "pstryk_current_price", "pstryk_cost_month", "pstryk_consumption_month"), {
+    buy: "sensor.pstryk_current_price", cost_month: "sensor.pstryk_cost_month", energy_month: "sensor.pstryk_consumption_month",
+  });
+  assert.deepEqual(found("pstryk_aio", "pstryk_aio_cena_zakupu_pradu_jutro", "pstryk_aio_obecna_cena_zakupu_pradu", "pstryk_aio_prognoza_rachunku"), {
+    buy: "sensor.pstryk_aio_obecna_cena_zakupu_pradu", bill_forecast: "sensor.pstryk_aio_prognoza_rachunku",
+  });
+  assert.deepEqual(found("other", "current_price"), {});
+});
+
+test("hourly prices are read in every format", () => {
+  const zone = "Europe/Warsaw";
+  const expected = [{ start: Date.parse("2026-10-15T08:00:00Z"), price: 0.5 }, { start: Date.parse("2026-10-15T09:00:00Z"), price: 0.7 }];
+  const read = (attributes, more = {}) => hourlyPrices([{ attributes }, { attributes: more }, undefined], zone);
+  assert.deepEqual(read({ "All prices": [{ start: "2026-10-15T10:00:00", price: 0.5 }, { start: "2026-10-15T11:00:00", price: 0.7 }] }), expected);
+  assert.deepEqual(read({ prices_today: [{ time: "2026-10-15T11:00:00+02:00", price: 0.7 }], prices_tomorrow: [] },
+    { prices: [{ time: "2026-10-15T10:00:00+02:00", price: 0.5 }, { time: "2026-10-15T11:00:00+02:00", price: 0.7 }] }), expected);
+  const both = [{ start: "2026-10-15T08:00:00+00:00", gross: 0.5, net: 0.4 }, { start: "2026-10-15T09:00:00+00:00", gross: 0.7, net: 0.6 }];
+  assert.deepEqual(read({ basis: "gross", today_prices: both }), expected);
+  assert.deepEqual(read({ basis: "net", today_prices: both }).map((row) => row.price), [0.4, 0.6]);
+  assert.deepEqual(read({ prices: [{ start: "nonsense", price: 1 }, { start: "2026-10-15T08:00:00Z", price: null }, null] }), []);
+});
+
+test("the price outlook ranks the hour and finds the cheapest hours ahead", () => {
+  const midnight = Date.parse("2026-10-14T22:00:00Z");
+  const prices = Array.from({ length: 24 }, (_, hour) => ({ start: midnight + hour * HOUR, price: hour < 6 ? 0.3 : hour === 13 || hour === 14 || hour === 15 ? 0.4 : hour > 17 && hour < 21 ? 1.5 : 1 }));
+  const at = (hour) => priceOutlook(prices, midnight + hour * HOUR + 60000, "Europe/Warsaw");
+  assert.equal(at(2).level, "low");
+  assert.equal(at(19).level, "high");
+  // The cheap night is over: only hours from now on count.
+  const noon = at(12);
+  assert.equal((noon.cheapest.start - midnight) / HOUR, 13);
+  assert.equal((noon.dearest.start - midnight) / HOUR, 18);
+  assert.equal(noon.next.price, 0.4);
+  assert.equal(at(23).cheapest, null);
+  assert.equal(priceOutlook([], midnight, "Europe/Warsaw").level, "unknown");
+  const cost = hourlyCost([{ start: midnight, change: 4 }, { start: midnight + 7 * HOUR, change: 1 }, { start: midnight + 30 * HOUR, change: 9 }], prices);
+  assert.ok(Math.abs(cost.cost - 2.2) < 1e-9 && Math.abs(cost.paid - 0.44) < 1e-9 && Math.abs(cost.plain - 0.65) < 1e-9 && cost.kwh === 5);
+});
+
+test("the price card stands on the energy page and shows prices, costs and the supplier's sums", async () => {
+  const hass = { ...fixture(), locale: { language: "en" }, config: { time_zone: "Europe/Warsaw" } };
+  const cards = async (config) => (await energyPage(hass, config)).sections.map((section) => section.cards[0].type);
+  assert.ok(!(await cards()).includes(`custom:${PRICE_CARD}`));
+  assert.ok((await cards({ price_card: { entities: { buy: "sensor.mine" } } })).includes(`custom:${PRICE_CARD}`));
+  const now = Date.parse("2026-10-15T10:30:00Z");
+  const midnight = Date.parse("2026-10-14T22:00:00Z");
+  const list = (from, factor = 1) => Array.from({ length: 24 }, (_, hour) => ({ start: new Date(midnight + (from + hour) * HOUR).toISOString(), price: factor * (0.5 + hour / 50) }));
+  const add = (id, state, attributes) => {
+    hass.states[id] = { entity_id: id, state: String(state), attributes };
+    hass.entities[id] = { entity_id: id, platform: "pstryk", device_id: "p" };
+  };
+  add("sensor.pstryk_current_buy_price", 0.74, { unit_of_measurement: "PLN/kWh", "All prices": list(0) });
+  add("sensor.pstryk_current_sell_price", 0.3, { unit_of_measurement: "PLN/kWh", "All prices": list(0, 0.4) });
+  add("sensor.pstryk_monthly_financial_balance", 120, { "Buy cost": -120, "Energy bought": 150, "Sell revenue": 0 });
+  const page = await energyPage(hass);
+  const config = page.sections[1].cards[0];
+  assert.equal(config.type, `custom:${PRICE_CARD}`);
+  const card = new AppliancesEnergyPriceCard();
+  card._hass = hass;
+  card._config = config;
+  card._energy = Array.from({ length: 12 }, (_, n) => ({ start: midnight + n * HOUR, change: 1 }));
+  const show = () => card._html(config.entities, Object.fromEntries(Object.entries(config.entities).map(([key, id]) => [key, hass.states[id]])), now);
+  const html = show();
+  for (const expected of ["Average hour", "0.76 in the next hour", "12:00–15:00", "Cost by hour", ">120.00<", ">150.0<", "Sale price"]) assert.ok(html.includes(expected), expected);
+  assert.ok(!html.includes(">Tomorrow<") && !html.includes("Sold") && !/undefined|NaN|Infinity/.test(html));
+  const tips = [...html.matchAll(/class="term" data-tip="([^"]*)"/g)].map((match) => match[1]);
+  for (const tip of tips) assert.ok(tip.length > 10 && tip.length <= 90, tip);
+  add("sensor.pstryk_json_buy", "x", { prices: list(24) });
+  config.entities.buy_list = "sensor.pstryk_json_buy";
+  assert.ok(show().includes(">Tomorrow<") && !/undefined|NaN|Infinity/.test(show()));
+  hass.states["sensor.pstryk_current_buy_price"] = { state: "unavailable", attributes: {} };
+  delete config.entities.buy_list;
+  assert.ok(show().includes("no list of hourly prices") && !/undefined|NaN|Infinity/.test(show()));
 });
