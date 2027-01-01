@@ -95,7 +95,10 @@ Each page starts with a drawing of the appliance:
   Energy today and this month against the same point of yesterday and last month, the peak 15-minute demand, the highest
   power of the month, base load (the lowest 15-minute mean) and load factor (mean over peak demand) of the last 24 hours;
   the 15-minute demand of 24 hours, a heat map (green, yellow, red) of the energy in each hour of 14 days, and the load duration curve of
-  7 days: how much of the time the demand was at or above a power. The demand is the mean power on clock quarters, calculated from
+  7 days: how much of the time the demand was at or above a power. The tan φ history shows tan φ (reactive over active
+  power) of each hour of 7 days against the limit of 0.4, without hours under 0.5 kW, and over 24 hours, 7 and 30 days as all
+  reactive over all active energy. It uses the reactive power sensor once that has statistics; until then the power
+  factor, which does not tell inductive from capacitive. The demand is the mean power on clock quarters, calculated from
   Home Assistant's 5-minute statistics, so it can differ slightly from the grid operator's meter.
 
 ![Load analysis card](docs/load-analysis-card.png)

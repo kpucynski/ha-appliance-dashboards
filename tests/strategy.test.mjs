@@ -21,6 +21,7 @@ import {
   POWER_CARD,
   quarterDemand,
   supplyChecks,
+  tanHistory,
   voltageUnbalance,
   PARTICLE_CARD,
   pmColor,
@@ -898,7 +899,7 @@ test("the load analysis renders statistics, no statistics and errors", () => {
   card._hass = { ...fixture(), locale: { language: "en" } };
   card._config = { contracted_power: 14 };
   const entities = card._entities();
-  assert.deepEqual(Object.keys(entities), ["power", "energy_import", "energy_export"]);
+  assert.deepEqual(Object.keys(entities), ["power", "energy_import", "energy_export", "reactive_power", "power_factor"]);
   assert.ok(card._html(entities).includes("Loading"));
   const at = Date.parse("2026-10-15T08:30:00Z");
   card._data = { rows: loadRows(at), at };
@@ -915,4 +916,42 @@ test("the load analysis renders statistics, no statistics and errors", () => {
   assert.ok(card._html(entities).includes("No statistics yet"));
   card._data = { error: true };
   assert.ok(card._html(entities).includes("could not be read"));
+});
+
+test("tan phi history uses reactive power, or the power factor without a sign", () => {
+  const now = 100 * 24 * HOUR;
+  const row = (ago, mean) => ({ start: now - ago * HOUR, end: now - (ago - 1) * HOUR, mean });
+  const hourPower = [row(200, 1), row(30, 2), row(3, 4), row(2, 0.1), row(1, -1)];
+  const measured = tanHistory({ hourPower, hourReactive: [row(200, 1), row(30, 1), row(3, -2), row(2, 0.1), row(1, 0.2)], hourFactor: [row(3, 1)] }, now);
+  assert.ok(measured.signed);
+  // The hour at 0.1 kW is not drawn but counts in the periods; exported power counts by its size.
+  assert.deepEqual(measured.hours.map((hour) => hour.tan), [0.5, -0.5, 0.2]);
+  assert.ok(Math.abs(measured.day - -1.7 / 5.1) < 1e-9);
+  assert.ok(Math.abs(measured.week - -0.7 / 7.1) < 1e-9);
+  assert.ok(Math.abs(measured.month - 0.3 / 8.1) < 1e-9);
+  const estimated = tanHistory({ hourPower, hourFactor: [row(3, 0.8), row(1, -0.8)] }, now);
+  assert.ok(!estimated.signed);
+  assert.ok(estimated.hours.every((hour) => Math.abs(hour.tan - 0.75) < 1e-9) && estimated.hours.length === 2);
+  const none = tanHistory({}, now);
+  assert.ok(none.hours.length === 0 && Number.isNaN(none.day));
+});
+
+test("the tan phi panel draws both signs, and says when the sign is unknown", () => {
+  const card = new AppliancesLoadAnalysisCard();
+  card._hass = { ...fixture(), locale: { language: "en" } };
+  card._config = {};
+  const at = Date.parse("2026-10-15T08:30:00Z");
+  const rows = loadRows(at);
+  rows.hourPower = rows.hourPower.map((row) => ({ ...row, mean: 1 }));
+  const html = (extra) => {
+    card._data = { rows: { ...rows, ...extra }, at };
+    return card._html(card._entities());
+  };
+  assert.ok(!html({}).includes("tan φ history"));
+  const signed = html({ hourReactive: rows.hourPower.map((row, n) => ({ ...row, mean: n % 2 ? 0.5 : -0.3 })) });
+  assert.ok(signed.includes("limit ±0.4") && signed.includes("bar over") && signed.includes("below 0 capacitive"));
+  assert.equal(signed.match(/class="limit"/g).length, 2);
+  const unsigned = html({ hourFactor: rows.hourPower.map((row) => ({ ...row, mean: 0.95 })) });
+  assert.ok(unsigned.includes("≈ 0.33") && unsigned.includes("Calculated from the power factor"));
+  for (const page of [signed, unsigned]) assert.ok(!/undefined|NaN|Infinity/.test(page));
 });

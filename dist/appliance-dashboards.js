@@ -1710,6 +1710,8 @@ export const loadCardEntities = (h) =>
     power: h?.["sensor.power"],
     energy_import: h?.["sensor.energy_import"],
     energy_export: h?.["sensor.energy_export"],
+    reactive_power: h?.["sensor.reactive_power"],
+    power_factor: h?.["sensor.power_factor"],
   });
 
 // The numbers of the energy cards' options: main_fuse (A), contracted_power (kW) and nominal_voltage (V).
@@ -1825,6 +1827,7 @@ export function phaseBalance(currents) {
 
 // Below this active power tan phi says more about standby electronics than about the installation.
 const TAN_PHI_MIN_KW = 0.5;
+const TAN_PHI_LIMIT = 0.4;
 
 // The present readings against the limits of EN 50160 (voltage, frequency, unbalance), the usual tan phi limit of
 // 0.4 and, when set, the main fuse and the contracted power. "warn" starts at 90 % of a limit, for loads at 80 %.
@@ -1845,7 +1848,7 @@ export function supplyChecks(readings, { nominal_voltage: nominal = 230, main_fu
     check("voltage", "Voltage deviation", deviation, 1, "%", "±10 %", Math.abs(deviation) / 10, voltage?.phase.toUpperCase()),
     check("frequency", "Frequency", frequency, 2, "Hz", `${nominalHz} ±1 %`, Math.abs(frequency - nominalHz) / (nominalHz / 100)),
     phases.length === 3 && check("unbalance", "Voltage unbalance", unbalance, 2, "%", "≤ 2 %", unbalance / 2),
-    check("tan_phi", "tan φ", loaded ? tan : NaN, 2, "", "≤ 0.4", loaded ? Math.abs(tan) / 0.4 : NaN,
+    check("tan_phi", "tan φ", loaded ? tan : NaN, 2, "", "≤ 0.4", loaded ? Math.abs(tan) / TAN_PHI_LIMIT : NaN,
       !finite(total.p) ? "" : !loaded ? "low load" : total.signed ? (total.q < 0 ? "capacitive" : "inductive") : ""),
     fuse && check("fuse", "Main fuse load", (100 * current?.i) / fuse, 0, "%", `${fuse} A`, current?.i / fuse, current?.phase.toUpperCase(), LOAD_WARN),
     contracted && check("contract", "Contracted power", (100 * total.p) / contracted, 0, "%", `${contracted} kW`,
@@ -1888,6 +1891,7 @@ const ENERGY_STYLE = `
   .panel { border: 1px solid var(--line); border-radius: 6px; padding: 12px; min-width: 0; }
   .panel h3 { margin: 0 0 10px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
     color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+  .panel h3 .plain { font-style: normal; text-transform: none; font-size: 12px; }
   .panel h3 span { font-weight: 400; letter-spacing: 0; text-transform: none; text-align: right; }
   .hero { font-size: 52px; line-height: 1; font-weight: 500; }
   .hero small { font-size: 20px; font-weight: 400; color: var(--muted); margin-left: 6px; }
@@ -1943,6 +1947,7 @@ const ENERGY_STYLE = `
   .kpi b { display: block; font-size: 24px; font-weight: 500; line-height: 1.3; white-space: nowrap; }
   .kpi b small { font-size: 13px; font-weight: 400; color: var(--muted); margin-left: 4px; }
   .limit { stroke: var(--bad); stroke-width: 1.5; stroke-dasharray: 6 4; }
+  .bar.over { fill: var(--bad); }
   .bar.import { fill: var(--l1); } .bar.export { fill: var(--l2); }
   .duration { fill: none; stroke: var(--l1); stroke-width: 2; stroke-linejoin: round; }
   .area { fill: var(--l1); opacity: 0.12; }
@@ -1951,7 +1956,7 @@ const ENERGY_STYLE = `
   .cell:hover { stroke: var(--primary-text-color); stroke-width: 1.5; }
   .scale { display: flex; align-items: center; gap: 2px; margin-top: 8px; font-size: 11px; color: var(--muted); }
   .scale i { width: 18px; height: 8px; } .scale i:first-of-type { margin-left: 6px; } .scale i:last-of-type { margin-right: 6px; }
-  .legend { display: flex; gap: 14px; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
   .tip { position: absolute; z-index: 10; pointer-events: none; padding: 5px 9px; border-radius: 4px; font-size: 12px; white-space: nowrap;
     background: var(--primary-text-color); color: var(--card-background-color, #fff); display: none; }
   .full, .gauges-panel { grid-column: 1 / -1; }
@@ -1976,6 +1981,29 @@ const modelOf = (hass, entityId) => {
 };
 
 const CHECK_WORDS = { ok: "OK", warn: "Near limit", alarm: "Over limit", unknown: "–" };
+
+// Tan phi of each hour and over whole periods, from hourly means of active power (kW) and of reactive power (kvar) or,
+// without that, of the power factor; the sign (inductive or capacitive) is then unknown. A period counts as on a
+// bill, all reactive over all active energy; single hours with hardly any load are left out.
+export function tanHistory({ hourPower = [], hourReactive = [], hourFactor = [] }, now) {
+  const signed = hourReactive.some((row) => Number.isFinite(row.mean));
+  const other = new Map((signed ? hourReactive : hourFactor).map((row) => [row.start, row.mean]));
+  const hours = hourPower.flatMap(({ start, mean: p }) => {
+    const value = other.get(start);
+    const factor = Math.min(1, Math.abs(value));
+    const q = signed ? value : factor > 0 ? Math.abs(p) * Math.sqrt(1 / factor ** 2 - 1) : NaN;
+    return finite(p, q) ? [{ start, p: Math.abs(p), q }] : [];
+  });
+  const over = (days) => {
+    const rows = hours.filter((row) => row.start >= now - days * DAY);
+    const active = rows.reduce((total, row) => total + row.p, 0);
+    return active > 0 ? rows.reduce((total, row) => total + row.q, 0) / active : NaN;
+  };
+  return {
+    signed, day: over(1), week: over(7), month: over(30),
+    hours: hours.filter((row) => row.start >= now - 7 * DAY && row.p >= TAN_PHI_MIN_KW).map((row) => ({ ...row, tan: row.q / row.p })),
+  };
+}
 
 // Round steps for about `count` ticks over a span.
 const tickStep = (span, count) => {
@@ -2465,7 +2493,7 @@ export class AppliancesLoadAnalysisCard extends DrawingCard {
   }
 
   async _load() {
-    const { power, energy_import: energyImport, energy_export: energyExport } = this._entities();
+    const { power, energy_import: energyImport, energy_export: energyExport, reactive_power: reactive, power_factor: factor } = this._entities();
     const now = Date.now();
     const energy = [energyImport, energyExport].filter(Boolean);
     const query = async (days, ids, period, types) =>
@@ -2476,15 +2504,20 @@ export class AppliancesLoadAnalysisCard extends DrawingCard {
             statistic_ids: ids, period, types, units: { energy: "kWh", power: "kW" },
           })
         : {};
-    const [hourEnergy, hourPower, finePower, fineEnergy] = await Promise.all([
+    const [hourEnergy, hourPower, finePower, fineEnergy, hourOther] = await Promise.all([
       query(MONTH_HISTORY_DAYS, energy, "hour", ["change", "sum"]),
-      query(31, [power].filter(Boolean), "hour", ["max"]),
+      query(31, [power].filter(Boolean), "hour", ["max", "mean"]),
       query(DURATION_DAYS, [power].filter(Boolean), "5minute", ["mean"]),
       query(0.125, energy, "5minute", ["sum"]),
+      query(31, [reactive, factor].filter(Boolean), "hour", ["mean"]),
     ]);
+    // Older Home Assistant versions do not convert reactive power, so it comes in the unit of the sensor.
+    const scale = kiloFactor(this._hass.states[reactive]);
     return {
       hourImport: hourEnergy[energyImport], hourExport: hourEnergy[energyExport], hourPower: hourPower[power],
       finePower: finePower[power], fineImport: fineEnergy[energyImport], fineExport: fineEnergy[energyExport],
+      hourReactive: hourOther[reactive]?.map((row) => ({ ...row, mean: row.mean === null ? NaN : row.mean * scale })),
+      hourFactor: hourOther[factor],
     };
   }
 
@@ -2586,6 +2619,7 @@ export class AppliancesLoadAnalysisCard extends DrawingCard {
           ${data.quarters.length ? this._demand(data, wide, zone, fmt, contracted) : ""}
           ${data.heat.length ? this._heatmap(data.heat, half, fmt, dayName) : ""}
           ${data.duration.length > 3 ? this._duration(data.duration, half, fmt, contracted) : ""}
+          ${this._tanPhi(tanHistory(this._data.rows, this._data.at), wide, zone, fmt, dayName)}
         </div><div class="tip"></div>`);
   }
 
@@ -2620,6 +2654,45 @@ export class AppliancesLoadAnalysisCard extends DrawingCard {
           ${contracted ? `<path class="limit" d="M${left},${y(contracted).toFixed(1)} H${right}"/><text class="small halo" x="${right}" y="${(y(contracted) - 5).toFixed(1)}" text-anchor="end">Contracted ${fmt(contracted, 1)} kW</text>` : ""}
           ${peak?.kw > 0 ? `<text class="halo" x="${px.toFixed(1)}" y="${(y(peak.kw) - 5).toFixed(1)}" text-anchor="${px > right - 60 ? "end" : px < left + 60 ? "start" : "middle"}">Peak ${fmt(peak.kw, 2)}</text>` : ""}
         </svg>
+      </div>`;
+  }
+
+  _tanPhi({ signed, hours, day, week, month }, width, zone, fmt, dayName) {
+    if (!hours.length) return "";
+    const [left, right, top, bottom] = [34, width, 14, 170];
+    const first = hours[0].start;
+    const last = hours.at(-1).start + 3600000;
+    const values = hours.map((hour) => hour.tan);
+    const high = Math.max(0.5, ...values) * 1.08;
+    const low = Math.min(0, ...values) < 0 ? Math.min(-0.5, ...values) * 1.08 : 0;
+    const x = (t) => left + ((right - left) * (t - first)) / (last - first);
+    const y = (tan) => bottom - ((bottom - top) * (tan - low)) / (high - low);
+    const slot = x(first + 3600000) - left;
+    const bar = Math.min(24, Math.max(0.8, slot - (slot > 4 ? 2 : 0.5)));
+    const bars = hours.map(({ start, p, q, tan }) => {
+      const at = localTime(start, zone);
+      return `<rect class="bar ${Math.abs(tan) > TAN_PHI_LIMIT ? "over" : "import"}" x="${x(start).toFixed(1)}" y="${Math.min(y(tan), y(0)).toFixed(1)}"
+          width="${bar.toFixed(1)}" height="${Math.max(0.5, Math.abs(y(tan) - y(0))).toFixed(1)}"/>
+        <rect class="hit" x="${x(start).toFixed(1)}" y="${top}" width="${slot.toFixed(1)}" height="${bottom - top}"
+          data-tip="${escapeHtml(dayName(at.date, { weekday: "short", day: "numeric" }))}, ${at.clock}  tan φ ${fmt(tan, 2)}  (P ${fmt(p, 2)} kW, Q ${fmt(q, 2)} kvar)"/>`;
+    });
+    // The days at their midnights, also where the hour itself has hardly any load.
+    const days = [];
+    for (let t = first; t < last; t += 3600000) {
+      const at = localTime(t, zone);
+      if (at.minute < 60) days.push(`<path class="axis" d="M${x(t).toFixed(1)},${bottom} v5"/><text class="small" x="${(x(t) + 4).toFixed(1)}" y="${bottom + 16}">${escapeHtml(x(t) < right - 44 ? dayName(at.date, width < 500 ? { weekday: "short" } : { weekday: "short", day: "numeric" }) : "")}</text>`);
+    }
+    const limit = (value) => `<path class="limit" d="M${left},${y(value).toFixed(1)} H${right}"/>`;
+    const figure = (name, value) => `<div><span>${name}</span><b>${signed || !finite(value) ? "" : "≈ "}${fmt(value, 2)}</b></div>`;
+    return `<div class="panel wide">
+        <h3><i class="plain">tan φ history</i><span>last 7 days by hour, limit ${low < 0 ? "±" : ""}${fmt(TAN_PHI_LIMIT, 1)}</span></h3>
+        <div class="legend"><span><i class="key" style="background:var(--l1)"></i>Within the limit</span><span><i class="key" style="background:var(--bad)"></i>Over the limit</span>${signed ? "<span>above 0 inductive, below 0 capacitive</span>" : ""}</div>
+        <svg viewBox="0 0 ${width} 192" role="img" aria-label="Tan phi of each hour in the last 7 days">
+          ${yAxis(low, high, y, left, right, fmt)}
+          ${bars.join("")}${limit(TAN_PHI_LIMIT)}${low < 0 ? limit(-TAN_PHI_LIMIT) : ""}${days.join("")}
+        </svg>
+        <div class="stats">${figure("Last 24 h", day)}${figure("Last 7 days", week)}${figure("Last 30 days", month)}</div>
+        <div class="note">Hours under ${fmt(TAN_PHI_MIN_KW, 1)} kW are not drawn; the three figures are all reactive over all active energy.${signed ? "" : " Calculated from the power factor, so without telling inductive from capacitive: enable the meter's reactive power sensor for that."}</div>
       </div>`;
   }
 
