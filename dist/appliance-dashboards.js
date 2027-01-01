@@ -1955,6 +1955,8 @@ const ENERGY_STYLE = `
   .limit.guide { stroke: var(--warn); }
   .bar.import { fill: var(--l1); } .bar.export { fill: var(--l2); }
   .wave { fill: none; stroke-width: 2; stroke-linejoin: round; }
+  .guide-line { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 3; }
+  .shift { stroke: var(--muted); stroke-width: 1; fill: none; }
   .duration { fill: none; stroke: var(--l1); stroke-width: 2; stroke-linejoin: round; }
   .area { fill: var(--l1); opacity: 0.12; }
   .hit { fill: transparent; }
@@ -1965,7 +1967,7 @@ const ENERGY_STYLE = `
   .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
   .term { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
   .tip { position: absolute; z-index: 10; pointer-events: none; padding: 5px 9px; border-radius: 4px; font-size: 12px; line-height: 1.4;
-    white-space: pre-line; width: max-content; max-width: min(260px, calc(100% - 24px)); box-sizing: border-box;
+    width: max-content; max-width: min(260px, calc(100% - 24px)); box-sizing: border-box;
     background: var(--primary-text-color); color: var(--card-background-color, #fff); display: none; }
   .full, .gauges-panel { grid-column: 1 / -1; }
   @container (min-width: 620px) {
@@ -2019,9 +2021,7 @@ const TERMS = {
   angle: "Shift between voltage and current. 0° is ideal.",
   inductive: "Current lags the voltage, as with motors.",
   capacitive: "Current leads the voltage, as with many power supplies.",
-  waves: "Voltage and current of each phase, as ideal sine curves. Distortion is not shown.",
-  wave_u: "The three voltages peak a third of a period apart.",
-  wave_i: "Higher curves carry more current. A shift from the voltage is φ.",
+  waves: "Ideal curves for orientation: the phases follow each other a third of a period apart.",
   load_total: "Total power against the contracted power.",
   load_phase_fuse: "Current of this phase against the main fuse.",
   load_phase_contract: "Power of this phase against a third of the contracted power.",
@@ -2052,25 +2052,6 @@ const TOUCH_TIP_MS = 6000;
 class EnergyCard extends DrawingCard {
   get _style() {
     return ENERGY_STYLE;
-  }
-
-  // The charts are drawn for the width of the card, so that their text keeps its size.
-  connectedCallback() {
-    super.connectedCallback();
-    if (typeof ResizeObserver === "undefined") return;
-    this._observer ??= new ResizeObserver(([entry]) => {
-      const width = Math.round(entry.contentRect.width);
-      if (!width || width === this._width) return;
-      this._width = width;
-      this._signature = null;
-      this._render();
-    });
-    this._observer.observe(this);
-  }
-
-  disconnectedCallback() {
-    super.disconnectedCallback();
-    this._observer?.disconnect();
   }
 
   _paint(html) {
@@ -2143,15 +2124,6 @@ export function tanHistory({ hourPower = [], hourReactive = [], hourFactor = [] 
     signed, day: over(1), week: over(7), month: over(30),
     hours: hours.filter((row) => row.start >= now - 7 * DAY && row.p >= TAN_PHI_MIN_KW).map((row) => ({ ...row, tan: row.q / row.p })),
   };
-}
-
-// The sine curves of the phases from their effective values: peaks of voltage and current and the angle (radians) by
-// which each lags the voltage of L1. The voltages are taken as 120 degrees apart, as in the phasor diagram.
-export function phaseWaves(phases) {
-  return phases.map(({ phase, u, i, p, q }, n) => {
-    const shift = (2 * Math.PI * n) / 3;
-    return { phase, u: { peak: u * Math.SQRT2, lag: shift }, i: { peak: Math.abs(i) * Math.SQRT2, lag: shift + Math.atan2(q, p) } };
-  });
 }
 
 // Round steps for about `count` ticks over a span.
@@ -2271,7 +2243,6 @@ export class AppliancesPowerMonitorCard extends EnergyCard {
           ${totals}
           ${this._strip(entities, states, fmt, ref)}
           ${phases.length === 3 ? this._phasors(phases, nominal) : ""}
-          ${phases.length === 3 ? this._waves(phases, readings.frequency, fmt) : ""}
           ${this._loadMeters(meters, options, fmt, ref)}
           ${phases.length === 3 ? this._balance(phases, meters.length ? "" : "full", fmt) : ""}
           ${table}
@@ -2475,53 +2446,35 @@ export class AppliancesPowerMonitorCard extends EnergyCard {
     });
     return `<div class="panel fixed">
         <h3>${term("Phasor diagram", "phasors")} <span>thin U · thick I</span></h3>
-        <svg viewBox="0 0 380 256" role="img" aria-label="Phasor diagram of voltages and currents">
+        <svg viewBox="0 14 380 222" role="img" aria-label="Phasor diagram of voltages and currents">
           <circle class="axis" cx="${centre[0]}" cy="${centre[1]}" r="88"/><circle class="axis" cx="${centre[0]}" cy="${centre[1]}" r="44"/>
           <path class="axis" d="M50,128 H250 M150,28 V228"/>
           ${body.join("")}${angles.join("")}
         </svg>
+        ${this._waves(phases, nominal)}
       </div>`;
   }
 
-  // The voltages of the phases over each other and below them, on the same time axis, their currents.
-  _waves(phases, frequency, fmt) {
-    const waves = phaseWaves(phases);
-    const width = Math.max(260, (this._width ?? 1000) - 60);
-    const period = 1000 / (frequency > 0 ? frequency : 50);
-    const span = period * (width < 500 ? 1 : 2);
-    const [left, right, bottom] = [40, width - 2, 318];
-    const x = (ms) => left + ((right - left) * ms) / span;
-    const at = ({ peak, lag }, ms) => peak * Math.sin((2 * Math.PI * ms) / period - lag);
-    const plot = (kind, top, height, least) => {
-      const high = Math.max(least, ...waves.map((wave) => wave[kind].peak).filter(Number.isFinite)) * 1.12;
-      const y = (value) => top + (height * (high - value)) / (2 * high);
-      const steps = Math.ceil((right - left) / 5);
-      return `${yAxis(-high, high, y, left, right, fmt)}
-          ${waves.filter((wave) => finite(wave[kind].peak, wave[kind].lag)).map((wave) => `<polyline class="wave" stroke="var(--${wave.phase})" points="${
-            Array.from({ length: steps + 1 }, (_, n) => `${x((span * n) / steps).toFixed(1)},${y(at(wave[kind], (span * n) / steps)).toFixed(1)}`).join(" ")}"/>`).join("")}`;
-    };
-    const list = (kind, ms, digits) => waves.map((wave) => fmt(at(wave[kind], ms), digits)).join(" / ");
-    const columns = 20 * Math.round(span / period);
-    const slot = (right - left) / columns;
-    const hits = Array.from({ length: columns }, (_, n) => {
-      const ms = (span * (n + 0.5)) / columns;
-      return `<rect class="hit" x="${(left + n * slot).toFixed(1)}" y="22" width="${slot.toFixed(1)}" height="${bottom - 22}"
-          data-tip="${fmt(ms, 1)} ms, L1 / L2 / L3
-U ${list("u", ms, 0)} V
-I ${list("i", ms, 1)} A"/>`;
-    });
-    const marks = Array.from({ length: Math.round((4 * span) / period) + 1 }, (_, n) => (n * period) / 4);
-    return `<div class="panel full">
-        <h3>${term("Phase sine curves", "waves")} <span>drawn from U, I and φ, not recorded</span></h3>
-        <div class="legend">${phases.map(({ phase }) => `<span><i class="key" style="background:var(--${phase})"></i>${phase.toUpperCase()}</span>`).join("")}</div>
-        <svg viewBox="0 0 ${width} 338" role="img" aria-label="Sine curves of the phase voltages and currents">
-          ${svgTerm("Voltage, V", "wave_u", `class="small" x="0" y="12"`)}${plot("u", 22, 136, 1)}
-          ${svgTerm("Current, A", "wave_i", `class="small" x="0" y="178"`)}${plot("i", 188, 130, 0.1)}
-          ${marks.map((ms, n) => `<text class="small" x="${x(ms).toFixed(1)}" y="${bottom + 16}" text-anchor="${n === 0 ? "start" : n === marks.length - 1 ? "end" : "middle"}">${fmt(ms)}${n === marks.length - 1 ? " ms" : ""}</text>`).join("")}
-          ${hits.join("")}
-        </svg>
-        ${phases.every((phase) => phase.signed) ? "" : '<div class="note">Without the meter\'s reactive power sensors every current is drawn as lagging its voltage.</div>'}
-      </div>`;
+  // One period of the three phase voltages over each other, for orientation: ideal curves from the measured voltages,
+  // 120 degrees apart like the phasors above them.
+  _waves(phases, nominal) {
+    const [left, right, top, middle, height] = [10, 370, 46, 88, 36];
+    const x = (degrees) => left + ((right - left) * degrees) / 360;
+    const waves = phases.map(({ phase, u }, n) => ({ phase, n, peak: 90 + 120 * n, size: (height * Math.min(u, nominal * 1.15)) / nominal }))
+      .filter((wave) => finite(wave.size));
+    const curves = waves.map(({ phase, n, peak, size }) => `<polyline class="wave" stroke="var(--${phase})" points="${
+      Array.from({ length: 73 }, (_, step) => `${x(step * 5).toFixed(1)},${(middle - size * Math.cos(((step * 5 - peak) * Math.PI) / 180)).toFixed(1)}`).join(" ")}"/>
+        <path class="guide-line" d="M${x(peak)},${top - 12} V${middle}"/>
+        <text x="${x(peak)}" y="${top - 16}" text-anchor="middle">U${n + 1}</text>`);
+    const shifts = [150, 270].map((degrees) => `<path class="shift" d="M${x(degrees - 48)},${top - 20} H${x(degrees - 18)} M${x(degrees + 18)},${top - 20} H${x(degrees + 48)}
+          m-5,-3 l5,3 l-5,3 M${x(degrees - 48) + 5},${top - 23} l-5,3 l5,3"/>
+        <text class="small" x="${x(degrees)}" y="${top - 16}" text-anchor="middle">120°</text>`);
+    return `<svg viewBox="0 0 380 144" role="img" aria-label="Sine curves of the phase voltages, 120 degrees apart">
+          ${svgTerm("Phase voltages, one period", "waves", 'class="small" x="0" y="10"')}
+          <path class="axis" d="M${left},${middle} H${right}"/>
+          ${curves.join("")}${shifts.join("")}
+          ${[0, 90, 180, 270, 360].map((degrees) => `<text class="small" x="${x(degrees)}" y="142" text-anchor="${degrees === 0 ? "start" : degrees === 360 ? "end" : "middle"}">${degrees}°</text>`).join("")}
+        </svg>`;
   }
 }
 
@@ -2654,14 +2607,22 @@ export class AppliancesLoadAnalysisCard extends EnergyCard {
   }
 
   connectedCallback() {
-    super.connectedCallback();
     this._refresh ??= setInterval(() => this._render(), 60000);
+    if (typeof ResizeObserver !== "undefined") {
+      this._observer ??= new ResizeObserver(([entry]) => {
+        const width = Math.round(entry.contentRect.width);
+        if (!width || width === this._width) return;
+        this._width = width;
+        this._render();
+      });
+      this._observer.observe(this);
+    }
   }
 
   disconnectedCallback() {
-    super.disconnectedCallback();
     clearInterval(this._refresh);
     this._refresh = null;
+    this._observer?.disconnect();
   }
 
   _entities() {

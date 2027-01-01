@@ -18,7 +18,6 @@ import {
   loadMeters,
   meterReadings,
   phaseBalance,
-  phaseWaves,
   POWER_CARD,
   quarterDemand,
   supplyChecks,
@@ -978,22 +977,13 @@ test("every technical term has a short explanation", async () => {
   for (const tip of tips) assert.ok(tip.length > 10 && tip.length <= 90 && tip !== "undefined", tip);
 });
 
-test("the sine curves show the phases 120 degrees apart and each current behind its voltage by phi", async () => {
-  const phase = (name, p, q) => ({ phase: name, u: 230, i: 10, p, q });
-  const [l1, l2, l3] = phaseWaves([phase("l1", 2, 2), phase("l2", 2, -2), phase("l3", -2, 0)]);
-  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} ${b}`);
-  near(l1.u.peak, 325.269119);
-  near(l1.i.peak, 14.142136);
-  near(l2.u.lag - l1.u.lag, (2 * Math.PI) / 3);
-  near(l1.i.lag - l1.u.lag, Math.PI / 4);
-  near(l2.i.lag - l2.u.lag, -Math.PI / 4);
-  near(l3.i.lag - l3.u.lag, Math.PI);
-
+test("the phasor panel shows the phase voltages over each other, 120 degrees apart", async () => {
   const hass = fixture();
   const html = await monitorHtml(hass);
-  assert.equal(html.match(/class="wave"/g).length, 6);
+  assert.equal(html.match(/class="wave"/g).length, 3);
+  assert.equal(html.match(/>120°</g).length, 2);
   hass.states[`${METER}voltage_l2`].state = "unavailable";
   const partial = await monitorHtml(hass);
-  assert.equal(partial.match(/class="wave"/g).length, 5);
+  assert.equal(partial.match(/class="wave"/g).length, 2);
   assert.ok(!/undefined|NaN|Infinity/.test(partial));
 });
