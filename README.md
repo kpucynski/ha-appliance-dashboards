@@ -2,13 +2,14 @@
 
 # Karol's Home Appliance Dashboards
 
-A dashboard strategy that builds an **Appliances** dashboard with up to four pages, each led by a drawing of the appliance:
+A dashboard strategy that builds an **Appliances** dashboard with up to five pages, each led by a drawing of the appliance:
 
 | Page | Devices | Integration |
 | --- | --- | --- |
 | Heat pump | Rotenso Aquami | [ha-rotenso-aquami](https://github.com/kpucynski/ha-rotenso-aquami) |
 | Mechanical Heat Recovery Ventilation | Thessla Green AirPack4 (heat recovery), HomEvap (humidifier) | [ha-thesslagreen](https://github.com/kpucynski/ha-thesslagreen), [ha-homevap](https://github.com/kpucynski/ha-homevap) |
 | Air Purification (only when a Particle+ is found) | Thessla Green Particle+ (air purifier) | [ha-thesslagreen](https://github.com/kpucynski/ha-thesslagreen) |
+| Air Quality (only when air sensors are found) | All temperature, humidity, CO₂, VOC and dust sensors and thermostats of the home | any integration |
 | Electrical Energy (only when a Hager meter is found) | Hager energy meter (ECR/ECA) | [ha-hager-energy-meter](https://github.com/kpucynski/ha-hager-energy-meter) |
 
 The strategy finds the entities through their integrations, not by entity ID, so renamed devices and entities keep
@@ -71,6 +72,27 @@ Each page starts with a drawing of the appliance:
   used, whichever the unit measures.
 
 ![Air purifier card](docs/particle-card.png)
+
+- **Air quality** (on the Air Quality page): `custom:appliances-air-quality-card`, the air of the whole home now. Mean temperature
+  and humidity with their extremes, the worst CO₂, VOC, PM2.5 and PM10; a table of the rooms with a graded lamp for each value, dew
+  point and water content; the comfort diagram, humidity over temperature of each room against the comfort range; and checks with the
+  worst room for each quantity. "Cold corners" estimates the humidity at the coldest corner of an outside wall
+  that just meets a temperature factor of 0.7, where mould can grow from 80 %; "Water in the air" tells whether airing would dry the home.
+
+![Air quality card](docs/air-quality-card.png)
+
+- **Sun and blinds** (below it): `custom:appliances-sun-card`. A compass with the house in its middle, the path of the sun today and the sun
+  where it stands now; its direction and height, sunrise, highest point and sunset; and for each side of the house whether the sun is on it, at
+  which hours it can be, and its blinds with their position and slat angle. Trees, hills and other houses are not considered.
+
+![Sun and blinds card](docs/sun-card.png)
+
+- **Air analysis** (below it): `custom:appliances-air-analysis-card`, from the recorder, refreshed every 5 minutes. Pick a quantity and a
+  room: 24 hours with the span and mean of the rooms, a histogram of 7 days, a heat map of 14 days by hour, all rooms by hour, and for 7 days
+  the range of each room and its time in each class. Thermostats and sensors without statistics are read from the state
+  history instead, 7 days at most.
+
+![Air analysis card](docs/air-analysis-card.png)
 
 - **Power monitor** (on the Electrical Energy page, when a Hager meter is found): `custom:appliances-power-monitor-card`, the live
   page of a power analyser. Total active, apparent and reactive power, power factor, frequency and neutral current; the live
@@ -139,6 +161,7 @@ Each page starts with a drawing of the appliance:
   warning tiles appear only while active.
 - **Air Purification**: Particle+ state, mode, fan, PM in and out, set point, filter wear and pressure drops, 24-hour
   PM history. Error and warning tiles appear only while active.
+- **Air Quality**: the air quality, sun and blinds, and air analysis cards, and tiles for other air sensors (such as carbon monoxide, radon, ozone).
 - **Electrical Energy**: the power monitor and the load analysis, 24-hour history of power, current and voltage per phase, frequency
   and power factor, daily energy for 30 days, and the meter's registers (import, export, reactive, per phase and the
   tariffs in use, as far as their sensors are enabled).
@@ -190,6 +213,8 @@ Options:
 | `ventilation_card` | | The same for the ventilation card (`title`, `entities`) |
 | `particle_card` | | The same for the air purifier card (`title`, `pm`, `entities`) |
 | `grenton` | | Grenton entity overrides by key (`co2`, `voc`, `water_pressure`, `water_valve`, `dhw_circulation_pump`, `floor_heating`, `thermostats`); `null` leaves one out |
+| `air_card` | | Options for the Air Quality page: `sensors`, `comfort`, `title` ([below](#air-quality)) |
+| `sun_card` | | Options for the sun and blinds card: `house_rotation`, `blinds`, `tilt_angles`, `title` ([below](#sun-and-blinds)); `null` hides it |
 | `energy_card` | | Options for the Electrical Energy page: `contracted_power`, `main_fuse`, `nominal_voltage`, `title`, `entities` ([below](#electrical-energy-hager)) |
 | `price_card` | | Options for the energy price card: `title`, `entities` ([below](#energy-prices-pstryk)) |
 | `grid_meter` | (off) | Optional whole-house meter: `true` or overrides for Hager `energy_import` / `energy_export`; adds tiles and a chart series, not the hydraulic drawing |
@@ -199,6 +224,58 @@ Options:
 The hydraulic drawing uses the Aquami **outdoor unit apparent power** (voltage x current, VA) for both `power` and
 `grid`, and the unit's **electricity consumption** / **heat produced** kWh counters for energy tiles and the
 30-day chart. There is no separate active-power register on the heat pump.
+
+### Air quality
+
+The sensors are found by their device class, in any integration. Their room is the area of the entity or device, else it is taken from the name;
+a device with several sensors of a kind, such as a gateway, is always split by entity area or name. Left out are
+diagnostic and hidden entities, set points, dew points, and temperatures of water, appliances and computers, as far as their names tell.
+A temperature sensor alone needs an area, or an MQTT name. Grenton readings without a device class are recognised by a word in the
+object name (`Kitchen_Temperature`, `Wilgotnosc_Salon`, `CO2_Office`), and the AirPack4, HomEvap, Particle+ and the
+heat pump give the extract, supply and outdoor air. Thermostats (`climate`) count where a room has no sensor of its own. Outdoors, one
+source for each quantity is used: a sensor first, a `weather` entity last.
+
+Correct what does not fit in the dashboard configuration:
+
+```yaml
+strategy:
+  type: custom:appliances
+  air_card:
+    sensors:
+      sensor.hallway_climate_temperature: Hall # the room
+      sensor.north_wall_temperature: outdoor # or supply, extract
+      sensor.aquarium_temperature: null # leaves it out
+      sensor.study_reading: { room: Study, kind: co2 } # temperature, humidity, co2, voc, pm25 or pm10
+    comfort: # the range graded Good; these are the defaults
+      temperature: [20, 26] # °C
+      humidity: [30, 60] # %
+```
+
+The default temperature range spans the heating and cooling seasons of category II of EN 16798-1. Up to 2 °C or 10 % outside the range is Fair, up
+to 4 °C or 20 % Poor; these steps are the card's own. CO₂, VOC and dust use the limits of the ventilation and air purifier drawings. VOC in
+µg/m³ is converted to ppb with the same factor as those guide levels (1 mg/m³ = 220 ppb).
+
+### Sun and blinds
+
+The sun is calculated from the home location in Home Assistant. Every `cover` except garage doors, gates, doors and groups counts as a blind.
+Home Assistant does not know on which side of the house a blind is: names with north, east, south or west (or the Polish words) are sorted
+in, the others are listed under "Blinds without a side" until you set theirs:
+
+```yaml
+strategy:
+  type: custom:appliances
+  sun_card:
+    house_rotation: 15 # degrees the north side is turned clockwise from north (-45 to 45)
+    blinds:
+      cover.living_room_left: south # or north, east, west
+      cover.studio: 250 # or the compass direction it faces: the nearest side is taken
+      cover.kitchen: { side: east, name: Kitchen, tilt: sensor.kitchen_slats } # tilt and position: entities with 0-100 %
+      cover.pergola: null # leaves it out
+    tilt_angles: [90, 0] # slat angle from flat at 0 % (closed) and 100 % (open) tilt; these are the defaults
+```
+
+Home Assistant reports the tilt in percent, not in degrees, so the angle is calculated with `tilt_angles`. Set them to what your blinds do, for
+example `[90, -45]`.
 
 ### Electrical energy (Hager)
 

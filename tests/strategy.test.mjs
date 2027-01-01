@@ -41,6 +41,31 @@ import {
   estimateExhaust,
   generateDashboard,
   temperatureColor,
+  absoluteHumidity,
+  AIR_ANALYSIS_CARD,
+  AIR_CARD,
+  airGrade,
+  airRooms,
+  airSensors,
+  airSummary,
+  airValue,
+  AppliancesAirAnalysisCard,
+  AppliancesAirQualityCard,
+  AppliancesSunCard,
+  blindReading,
+  compassPoint,
+  houseBlinds,
+  houseWalls,
+  SUN_CARD,
+  sunDay,
+  sunOnWall,
+  sunPosition,
+  cornerHumidity,
+  dewPoint,
+  histogram,
+  quantile,
+  spread,
+  stepMeans,
 } from "../dist/appliance-dashboards.js";
 
 const withHydraulicCard = async (run) => {
@@ -77,7 +102,7 @@ test("all pages use only existing entities", async () => {
   assert.equal(dashboard.title, "Appliances");
   assert.deepEqual(
     dashboard.views.map((view) => view.path),
-    ["heat-pump", "ventilation", "air-purification", "energy"],
+    ["heat-pump", "ventilation", "air-purification", "air-quality", "energy"],
   );
   const used = entityIds(dashboard);
   assert.ok(used.size > 80, `only ${used.size} entities used`);
@@ -125,7 +150,7 @@ test("without a Particle+ there is no purification tab", async () => {
     if (entry.device_id === "dev_particle") delete hass.entities[id];
   }
   const dashboard = await generateDashboard({}, hass);
-  assert.deepEqual(dashboard.views.map((view) => view.path), ["heat-pump", "ventilation", "energy"]);
+  assert.deepEqual(dashboard.views.map((view) => view.path), ["heat-pump", "ventilation", "air-quality", "energy"]);
   assert.ok(!JSON.stringify(dashboard).includes(PARTICLE_CARD));
   assert.ok(!cards(dashboard.views[1]).some((card) => card.type === "markdown"));
 });
@@ -1160,4 +1185,272 @@ test("the price card stands on the energy page and shows prices, costs and the s
   hass.states["sensor.pstryk_current_buy_price"] = { state: "unavailable", attributes: {} };
   delete config.entities.buy_list;
   assert.ok(show().includes("no list of hourly prices") && !/undefined|NaN|Infinity/.test(show()));
+});
+
+// --- Air quality ---
+
+// Rows: entity ID, platform, device, device class, unit, state, more registry fields, more attributes.
+const airHome = (rows, { areas = {}, devices = {} } = {}) => {
+  const hass = { states: {}, entities: {}, areas: {}, devices: {}, locale: { language: "en" }, config: { unit_system: { temperature: "°C" }, time_zone: "Europe/Warsaw" } };
+  for (const [id, name, more] of Object.entries(areas).map(([id, name]) => [id, ...[name].flat()])) hass.areas[id] = { area_id: id, name, ...more };
+  for (const [id, [name, area]] of Object.entries(devices)) hass.devices[id] = { id, name, area_id: area };
+  for (const [id, platform, device, device_class, unit, state, entry = {}, attributes = {}] of rows) {
+    hass.entities[id] = { entity_id: id, platform, device_id: device, ...entry };
+    hass.states[id] = { entity_id: id, state: String(state), attributes: { ...(device_class && { device_class }), ...(unit && { unit_of_measurement: unit }), ...attributes } };
+  }
+  return hass;
+};
+const placesOf = (sensors) => Object.fromEntries(sensors.map((sensor) => [`${sensor.entity}${sensor.kind === "humidity" && sensor.attribute ? "#h" : ""}`, `${sensor.place}/${sensor.room}/${sensor.kind}`]));
+
+test("air sensors of these integrations stand for their place", () => {
+  const sensors = airSensors(fixture(), { grenton: { co2: "sensor.grenton_extract_co2", voc: "sensor.grenton_extract_voc" } });
+  const places = placesOf(sensors);
+  assert.equal(places["sensor.grenton_extract_co2"], "extract/Extract air/co2");
+  assert.equal(places["sensor.airpack4_extract_temperature"], "extract/Extract air/temperature");
+  assert.equal(places["sensor.airpack4_outside_temperature"], "outdoor/Outdoors/temperature");
+  assert.equal(places["sensor.homevap_32_duct_humidity"], "supply/Supply air/humidity");
+  assert.equal(places["sensor.particle_indoor_pm2_5"], "supply/Supply air/pm25");
+  assert.ok(Object.keys(places).every((id) => !/tank|water|curve|setpoint|compressor|refrigerant/.test(id)), Object.keys(places).join());
+});
+
+test("rooms come from areas, devices and names; machines and set points are left out", () => {
+  const t = ["temperature", "°C", 21];
+  const hass = airHome([
+    ["sensor.a_t", "zha", "a", ...t], ["sensor.a_h", "zha", "a", "humidity", "%", 45],
+    ["sensor.lone_t", "zha", "lone", ...t], ["sensor.noroom_t", "zha", "noroom", ...t],
+    ["sensor.cpu_temperature", "other", "a", ...t], ["sensor.x_dew_point", "belimo_sensors", "a", ...t],
+    ["sensor.diag", "zha", "a", ...t, { entity_category: "diagnostic" }], ["sensor.hidden", "zha", "a", ...t, { hidden: true }],
+    ["sensor.fridge_temperature", "zha", "lone", ...t],
+    ["sensor.vclu_1", "mqtt", "v", null, null, 22.5, {}, { friendly_name: "Grenton Salon_Temperature" }],
+    ["sensor.vclu_2", "mqtt", "v", null, null, 50, {}, { friendly_name: "Grenton Łazienka_Wilgotność" }],
+    ["sensor.vclu_3", "mqtt", "v", null, null, 20, {}, { friendly_name: "Grenton Gabinet_Temperatura" }],
+    ["sensor.vclu_4", "mqtt", "v", null, null, 55, {}, { friendly_name: "Grenton CWU_Temperatura" }],
+    ["climate.grenton_th_salon", "mqtt", "v", null, null, "heat", {}, { friendly_name: "Grenton TH_Salon", current_temperature: 22 }],
+    ["climate.grenton_th_hall", "mqtt", "v", null, null, "heat", {}, { friendly_name: "Grenton TH_Hall", current_temperature: 20.5 }],
+    ["sensor.balcony_t", "zha", "out", ...t], ["sensor.gios_pm25", "gios", "g", "pm25", "µg/m³", 30],
+    ["weather.home", "met", "w", null, null, "sunny", {}, { temperature: 41, temperature_unit: "°F", humidity: 80 }],
+  ], {
+    areas: { bed: "Bedroom", kit: "Kitchen", bath: "Łazienka", tech: "Technical", bal: "Balcony" },
+    devices: { a: ["Sensor A", "bed"], lone: ["Plug", "kit"], noroom: ["Thing", null], v: ["Grenton", "tech"], out: ["O", "bal"] },
+  });
+  assert.deepEqual(placesOf(airSensors(hass)), {
+    "sensor.a_t": "room/Bedroom/temperature", "sensor.a_h": "room/Bedroom/humidity", "sensor.lone_t": "room/Kitchen/temperature",
+    "sensor.vclu_1": "room/Salon/temperature", "sensor.vclu_2": "room/Łazienka/humidity", "sensor.vclu_3": "room/Gabinet/temperature",
+    "climate.grenton_th_hall": "room/Hall/temperature",
+    "sensor.balcony_t": "outdoor/Outdoors/temperature", "sensor.gios_pm25": "outdoor/Outdoors/pm25", "weather.home#h": "outdoor/Outdoors/humidity",
+  });
+  const own = placesOf(airSensors(hass, { overrides: {
+    "sensor.a_t": null, "sensor.noroom_t": "Attic", "weather.home": "outdoor", "sensor.diag": { room: "Cellar" }, "sensor.vclu_4": { room: "Odd", kind: "voc" },
+  } }));
+  assert.ok(!("sensor.a_t" in own) && !("sensor.balcony_t" in own));
+  assert.equal(own["sensor.noroom_t"], "room/Attic/temperature");
+  assert.equal(own["weather.home"], "outdoor/Outdoors/temperature");
+  assert.equal(own["sensor.diag"], "room/Cellar/temperature");
+  assert.equal(own["sensor.vclu_4"], "room/Odd/voc");
+  assert.ok(Math.abs(airValue(hass, { entity: "weather.home", attribute: "temperature", kind: "temperature" }) - 5) < 1e-9);
+});
+
+test("a second sensor of a room keeps its own row", () => {
+  const hass = airHome(
+    [["sensor.a", "zha", "a", "co2", "ppm", 1], ["sensor.b1", "zha", "b", "humidity", "%", 40], ["sensor.b2", "zha", "c", "humidity", "%", 42]],
+    { areas: { bed: "Bedroom" }, devices: { a: ["A", "bed"], b: ["B", "bed"], c: ["C", "bed"] } },
+  );
+  assert.deepEqual(airSensors(hass).map((sensor) => sensor.room), ["Bedroom", "Bedroom · C"]);
+  hass.areas.bed.humidity_entity_id = "sensor.b2";
+  assert.equal(placesOf(airSensors(hass))["sensor.b2"], "room/Bedroom/humidity");
+});
+
+test("air grades, dew point and the humidity at a cold corner", () => {
+  const grade = (...args) => { const { word, side } = airGrade(...args); return [word, side].filter(Boolean).join(" "); };
+  assert.deepEqual([21, 19, 29, 10].map((value) => grade("temperature", value)), ["Good", "Fair low", "Poor high", "Very poor low"]);
+  assert.deepEqual([30, 65, 85].map((value) => grade("humidity", value)), ["Good", "Fair high", "Very poor high"]);
+  assert.equal(grade("temperature", 19, { temperature: [18, 24] }), "Good");
+  assert.equal(grade("temperature", 19, { temperature: ["x"] }), "Fair low");
+  assert.deepEqual([700, 1400, 1401].map((value) => grade("co2", value)), ["Good", "Poor", "Very poor"]);
+  assert.deepEqual([5, 200].map((value) => grade("pm25", value)), ["Good", "Extremely poor"]);
+  assert.equal(grade("co2", NaN), "–");
+  assert.ok(Math.abs(dewPoint(20, 50) - 9.3) < 0.1 && Math.abs(absoluteHumidity(20, 50) - 8.6) < 0.1);
+  assert.ok(Math.abs(cornerHumidity(20, 50, -5) - 80) < 1, String(cornerHumidity(20, 50, -5)));
+  assert.ok(Math.abs(cornerHumidity(20, 50, 30) - 50) < 1e-9 && Number.isNaN(cornerHumidity(20, 50, undefined)) && Number.isNaN(dewPoint(20, 0)));
+});
+
+test("units are brought to those of the cards", () => {
+  const hass = airHome([["sensor.v", "x", "d", "volatile_organic_compounds", "µg/m³", 1000], ["sensor.f", "x", "d", "temperature", "°F", 68], ["sensor.u", "x", "d", "temperature", "°C", "unknown"]]);
+  assert.equal(airValue(hass, { entity: "sensor.v", kind: "voc" }), 220);
+  assert.equal(airValue(hass, { entity: "sensor.f", kind: "temperature" }), 20);
+  assert.ok(Number.isNaN(airValue(hass, { entity: "sensor.u", kind: "temperature" })));
+});
+
+test("means by step, spread, quantiles and bins of the history", () => {
+  const means = stepMeans([{ t: 0, value: 10 }, { t: 30, value: 20 }, { t: 100, value: NaN }, { t: 250, value: 5 }], 0, 300, 100);
+  assert.deepEqual([...means], [[0, 17], [200, 5]]);
+  const moments = spread([{ room: "A", values: new Map([[0, 1], [1, 2]]) }, { room: "B", values: new Map([[0, 3]]) }, { room: "C", values: new Map([[0, 5]]) }]);
+  assert.equal(moments.length, 1);
+  assert.deepEqual([moments[0].mean, moments[0].low.room, moments[0].high.room], [3, "A", "C"]);
+  assert.equal(quantile([1, 2, 3, 4], 0.5), 2.5);
+  const bins = histogram([20, 20.5, 21, 24], 4, 0.1);
+  assert.equal(bins.reduce((sum, bin) => sum + bin.count, 0), 4);
+  assert.ok(histogram([7, 7]).length === 1 && histogram([]).length === 0);
+});
+
+const airDemo = () => airHome([
+  ["sensor.bed_t", "zha", "a", "temperature", "°C", 21], ["sensor.bed_h", "zha", "a", "humidity", "%", 45], ["sensor.bed_c", "zha", "a", "carbon_dioxide", "ppm", 1200],
+  ["sensor.kit_t", "zha", "b", "temperature", "°C", 23], ["sensor.kit_h", "zha", "b", "humidity", "%", "unavailable"],
+  ["sensor.out_outdoor_t", "zha", "c", "temperature", "°C", -2], ["sensor.out_outdoor_h", "zha", "c", "humidity", "%", 85],
+  ["climate.hall", "mqtt", "v", null, null, "heat", {}, { friendly_name: "TH_Hall<b>", current_temperature: 20 }],
+  ["sensor.co", "zha", "b", "carbon_monoxide", "ppm", 0],
+], { areas: { bed: "Bedroom", kit: "Kitchen" }, devices: { a: ["A", "bed"], b: ["B", "kit"], c: ["C", null], v: ["V", null] } });
+
+test("the air page stands before the energy page and needs an indoor sensor", async () => {
+  const views = async (hass, config = {}) => (await generateDashboard(config, hass)).views;
+  const page = (await views(airDemo(), { air_card: { comfort: { temperature: [19, 24] }, sensors: { "sensor.kit_t": null } } })).find((view) => view.path === "air-quality");
+  assert.deepEqual(page.sections.slice(0, 2).map((section) => section.cards[0].type), [`custom:${AIR_CARD}`, `custom:${SUN_CARD}`]);
+  assert.deepEqual(page.sections[0].cards[0].comfort, { temperature: [19, 24] });
+  assert.ok(!entityIds(page).has("sensor.kit_t") && entityIds(page.sections[3]).has("sensor.co"));
+  const outdoorOnly = airHome([["sensor.outdoor_temperature", "zha", "c", "temperature", "°C", 1]]);
+  assert.ok(!(await views(outdoorOnly)).some((view) => view.path === "air-quality"));
+});
+
+test("the air quality card shows rooms, grades and checks", () => {
+  const hass = airDemo();
+  const card = new AppliancesAirQualityCard();
+  card._hass = hass;
+  card._config = {};
+  const rows = airRooms(hass, airSensors(hass));
+  assert.equal(airSummary(rows, "co2").worst.grade.word, "Poor");
+  const html = card._html(rows);
+  for (const expected of ["CO₂: Poor", "Bedroom", "Outdoors", "Comfort diagram", "Cold corners", "Airing dries", "Hall&#60;b&#62;", "20 Hall&#60;b&#62;".replace("20", "20.0")]) assert.ok(html.includes(expected), expected);
+  assert.ok(!/undefined|NaN|Infinity/.test(html));
+  for (const state of Object.values(hass.states)) Object.assign(state, { state: "unavailable" });
+  assert.ok(card._html(airRooms(hass, airSensors(hass))).includes("No air sensor reports a value"));
+});
+
+test("the air analysis reads statistics, and the history of sensors without them", async () => {
+  const hass = airDemo();
+  const now = Date.now();
+  const hour = Math.floor(now / HOUR) * HOUR;
+  const calls = [];
+  hass.callWS = async (message) => {
+    calls.push(message);
+    if (message.type.startsWith("recorder")) {
+      const step = message.period === "hour" ? HOUR : 300000;
+      const count = message.period === "hour" ? 14 * 24 : 24 * 12;
+      return Object.fromEntries(message.statistic_ids.filter((id) => id !== "sensor.kit_h").map((id, k) =>
+        [id, Array.from({ length: count }, (_, n) => ({ start: hour - (n + 1) * step, mean: id.endsWith("_c") ? 500 + 5 * (n % 200) : 20 + k + (n % 5) / 5 })).reverse()]));
+    }
+    return Object.fromEntries(message.entity_ids.map((id) => [id, [{ s: "heat", a: { current_temperature: 20 }, lu: now / 1000 - 86400 }, { s: "heat", a: { current_temperature: 22 }, lu: now / 1000 - 43200 }]]));
+  };
+  const card = new AppliancesAirAnalysisCard();
+  card._hass = hass;
+  card.setConfig = undefined;
+  card._config = {};
+  card._samples = {};
+  const rows = await card._load();
+  const hall = rows.find((row) => row.entity === "climate.hall");
+  assert.ok(hall.hours.size >= 24 && [...hall.hours.values()][1] === 20 && [...hall.hours.values()].at(-1) === 22);
+  card._data = { rows, at: now };
+  card._width = 1200;
+  for (const kind of ["temperature", "humidity", "co2"]) {
+    for (const room of [null, "Bedroom"]) {
+      Object.assign(card, { _kind: kind, _room: room });
+      const html = card._html();
+      for (const expected of ["Distribution", "Hours and days", "Range by room", "Time in each class"]) assert.ok(html.includes(expected), `${kind} ${expected}`);
+      assert.ok(!/undefined|NaN|Infinity/.test(html), `${kind} ${room}`);
+      assert.equal(html.includes("Rooms by hour"), kind === "temperature");
+    }
+  }
+  // The next refresh reads only the new states.
+  calls.length = 0;
+  await card._load();
+  const again = calls.find((call) => call.type.startsWith("history"));
+  assert.ok(Date.parse(again.start_time) >= now - 1000);
+  card._data = { rows: [], at: now };
+  assert.ok(card._html().includes("No history yet"));
+});
+
+// --- Sun and blinds ---
+
+test("the sun stands where almanacs say", () => {
+  // Equinox noon at the equator and Greenwich; midsummer and midwinter heights at 52° N.
+  const top = (date, latitude, longitude) => sunDay(Date.parse(`${date}T00:00:00Z`), latitude, longitude);
+  assert.ok(Math.abs(top("2026-03-20", 0, 0).noon.elevation - 90) < 1);
+  const summer = top("2026-06-21", 52, 0);
+  assert.ok(Math.abs(summer.noon.elevation - 61.4) < 0.2 && Math.abs(summer.noon.azimuth - 180) < 2);
+  assert.ok(Math.abs((summer.sunset - summer.sunrise) / HOUR - 16.75) < 0.1, String((summer.sunset - summer.sunrise) / HOUR));
+  assert.ok(Math.abs(top("2026-12-21", 52, 0).noon.elevation - 14.6) < 0.2);
+  const morning = sunPosition(Date.parse("2026-03-20T06:07:00Z"), 52, 0);
+  assert.ok(Math.abs(morning.azimuth - 90) < 1.5 && Math.abs(morning.elevation) < 1);
+  assert.ok(Number.isNaN(top("2026-06-21", 75, 0).sunset));
+});
+
+test("walls get sun from their side of the sky, with the house turned", () => {
+  const walls = houseWalls(-10);
+  assert.deepEqual(walls, { north: 350, east: 80, south: 170, west: 260 });
+  assert.ok(sunOnWall({ azimuth: 100, elevation: 20 }, walls.east) && !sunOnWall({ azimuth: 100, elevation: 20 }, walls.west));
+  assert.ok(!sunOnWall({ azimuth: 100, elevation: -2 }, walls.east));
+  const { spans } = sunDay(Date.parse("2026-12-21T00:00:00Z"), 52, 0, houseWalls());
+  assert.equal(spans.north.length, 0);
+  assert.equal(spans.south.length, 1);
+  assert.deepEqual([0, 359, 180, 226].map(compassPoint), ["N", "N", "S", "SW"]);
+});
+
+const blindHome = () => {
+  const hass = airDemo();
+  Object.assign(hass.config, { latitude: 52, longitude: 0, time_zone: "UTC" });
+  const add = (id, state, attributes) => {
+    hass.states[id] = { entity_id: id, state, attributes };
+    hass.entities[id] = { entity_id: id, platform: "mqtt" };
+  };
+  add("cover.south_1", "open", { friendly_name: "South window", current_position: 40, current_tilt_position: 50 });
+  add("cover.sypialnia", "closed", { friendly_name: "Roleta Wschód" });
+  add("cover.odd", "unavailable", { friendly_name: "Odd <one>" });
+  add("cover.gate", "closed", { device_class: "gate", friendly_name: "North gate" });
+  add("cover.garage", "closed", { friendly_name: "Brama garażowa" });
+  add("cover.all", "open", { friendly_name: "All", entity_id: ["cover.odd"] });
+  add("sensor.slats", "25", {});
+  return hass;
+};
+
+test("blinds are sorted by side from their names and the configuration", () => {
+  const hass = blindHome();
+  const sides = (options) => Object.fromEntries(houseBlinds(hass, options).map(({ entity, side }) => [entity, side]));
+  assert.deepEqual(sides(), { "cover.south_1": "south", "cover.sypialnia": "east", "cover.odd": undefined });
+  assert.deepEqual(sides({ rotation: 40, overrides: { "cover.odd": 300, "cover.south_1": null, "cover.sypialnia": 0, "cover.all": { side: "west" } } }),
+    { "cover.odd": "west", "cover.sypialnia": "north", "cover.all": "west" });
+});
+
+test("blind position and slat angle", () => {
+  const hass = blindHome();
+  const south = blindReading(hass, { entity: "cover.south_1" });
+  assert.deepEqual([south.position, south.tilt, south.angle], [40, 50, 45]);
+  assert.equal(blindReading(hass, { entity: "cover.south_1", tilt: "sensor.slats" }, [90, -45]).angle, 56.25);
+  const closed = blindReading(hass, { entity: "cover.sypialnia" });
+  assert.ok(closed.position === 0 && !closed.exact && Number.isNaN(closed.tilt));
+  assert.ok(Number.isNaN(blindReading(hass, { entity: "cover.odd" }).position) && Number.isNaN(blindReading(hass, { entity: "cover.none" }).position));
+});
+
+test("the sun card shows the compass, the sides and the blinds, by day and night", () => {
+  const hass = blindHome();
+  const card = new AppliancesSunCard();
+  card._hass = hass;
+  card._config = {};
+  const html = (time) => card._html(houseBlinds(hass).map((blind) => ({ ...blind, ...blindReading(hass, blind) })), Date.parse(time));
+  const day = html("2026-06-21T09:00:00Z");
+  for (const expected of ["Sun on the east and south sides", "40 % open", "slats 45°", "Closed", "Blinds without a side", "Odd &#60;one&#62;", "No blinds on this side", ">SW<"]) assert.ok(day.includes(expected), expected);
+  const night = html("2026-12-21T23:00:00Z");
+  assert.ok(night.includes("Sun is down") && night.includes("no sun today") && !night.includes('class="ray"'));
+  hass.config.latitude = 75;
+  for (const text of [day, night, html("2026-06-21T23:30:00Z"), html("2026-12-21T12:00:00Z")]) assert.ok(!/undefined|NaN|Infinity/.test(text));
+  const tips = [...day.matchAll(/class="term" data-tip="([^"]*)"/g)].map((match) => match[1]);
+  for (const tip of tips) assert.ok(tip.length > 10 && tip.length <= 90, tip);
+  hass.config = {};
+  assert.ok(html("2026-06-21T09:00:00Z").includes("Set the location"));
+});
+
+test("the sun card can be configured and hidden", async () => {
+  const sunCard = async (config) => (await generateDashboard(config, blindHome())).views.find((view) => view.path === "air-quality").sections.flatMap((section) => section.cards).find((card) => card.type === `custom:${SUN_CARD}`);
+  const card = await sunCard({ sun_card: { house_rotation: 15, blinds: { "cover.odd": "west" } } });
+  assert.equal(card.house_rotation, 15);
+  assert.equal(card.blinds.find((blind) => blind.entity === "cover.odd").side, "west");
+  assert.equal(await sunCard({ sun_card: null }), undefined);
 });
