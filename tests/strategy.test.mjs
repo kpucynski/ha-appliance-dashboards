@@ -4,13 +4,23 @@ import { test } from "node:test";
 
 import {
   AppliancesHeatingCurveCard,
+  AppliancesLoadAnalysisCard,
   AppliancesParticleCard,
+  AppliancesPowerMonitorCard,
   AppliancesVentilationCard,
   bufferTargetHass,
   HEAT_PUMP_CARD,
   HEATING_CURVE_CARD,
   HYDRAULIC_CARD,
   heatingCurveWater,
+  LOAD_CARD,
+  loadAnalysis,
+  loadMeters,
+  meterReadings,
+  POWER_CARD,
+  quarterDemand,
+  supplyChecks,
+  voltageUnbalance,
   PARTICLE_CARD,
   pmColor,
   targetLabelEntities,
@@ -57,7 +67,7 @@ test("all pages use only existing entities", async () => {
   assert.equal(dashboard.title, "Appliances");
   assert.deepEqual(
     dashboard.views.map((view) => view.path),
-    ["heat-pump", "ventilation", "air-purification"],
+    ["heat-pump", "ventilation", "air-purification", "energy"],
   );
   const used = entityIds(dashboard);
   assert.ok(used.size > 80, `only ${used.size} entities used`);
@@ -105,7 +115,7 @@ test("without a Particle+ there is no purification tab", async () => {
     if (entry.device_id === "dev_particle") delete hass.entities[id];
   }
   const dashboard = await generateDashboard({}, hass);
-  assert.deepEqual(dashboard.views.map((view) => view.path), ["heat-pump", "ventilation"]);
+  assert.deepEqual(dashboard.views.map((view) => view.path), ["heat-pump", "ventilation", "energy"]);
   assert.ok(!JSON.stringify(dashboard).includes(PARTICLE_CARD));
   assert.ok(!cards(dashboard.views[1]).some((card) => card.type === "markdown"));
 });
@@ -642,4 +652,250 @@ test("a click on a tank target opens the target, not the tank temperature", () =
     "t-buf-mode": "sensor.water_set",
   });
   assert.deepEqual(targetLabelEntities({}, undefined), {});
+});
+
+// --- Electrical energy ---
+
+const METER = "sensor.hager_ecr380d_";
+// The sensors the integration enables by default.
+const DEFAULT_METER = ["voltage_l1", "voltage_l2", "voltage_l3", "frequency", "current_l1", "current_l2", "current_l3",
+  "current_neutral", "power", "power_l1", "power_l2", "power_l3", "power_factor", "energy_import", "energy_export", "active_tariff"];
+const defaultMeter = () => {
+  const hass = fixture();
+  for (const id of Object.keys(hass.entities)) {
+    if (id.startsWith(METER) && !DEFAULT_METER.includes(id.slice(METER.length))) delete hass.entities[id];
+  }
+  return hass;
+};
+const energyPage = async (hass, config = {}) => (await generateDashboard(config, hass)).views.find((view) => view.path === "energy");
+const readingsOf = async (hass) => {
+  const { entities } = drawingCard(await energyPage(hass));
+  return meterReadings(entities, Object.fromEntries(Object.entries(entities).map(([key, id]) => [key, hass.states[id]])));
+};
+const monitorHtml = async (hass, energyCard = {}) => {
+  const config = drawingCard(await energyPage(hass, { energy_card: energyCard }));
+  const card = new AppliancesPowerMonitorCard();
+  card._hass = hass;
+  card._config = config;
+  return card._html(config.entities, Object.fromEntries(Object.entries(config.entities).map(([key, id]) => [key, hass.states[id]])));
+};
+
+test("the energy tab needs a Hager meter and passes its options on", async () => {
+  const hass = fixture();
+  const page = await energyPage(hass, {
+    energy_card: { contracted_power: 14, main_fuse: 25, entities: { active_tariff: null, power: "sensor.hager_ecr380d_power_l1" } },
+  });
+  const [monitor, load] = [drawingCard(page), page.sections[1].cards[0]];
+  assert.equal(monitor.type, `custom:${POWER_CARD}`);
+  assert.equal(load.type, `custom:${LOAD_CARD}`);
+  for (const card of [monitor, load]) {
+    assert.equal(card.contracted_power, 14);
+    assert.equal(card.entities.power, "sensor.hager_ecr380d_power_l1");
+  }
+  assert.equal(monitor.main_fuse, 25);
+  assert.ok(!("active_tariff" in monitor.entities));
+  // Only the tariff registers in use get a tile.
+  const tiles = [...entityIds(page)].filter((id) => id.includes("_tariff_"));
+  assert.deepEqual(tiles, ["sensor.hager_ecr380d_energy_import_tariff_1"]);
+  for (const id of Object.keys(hass.entities)) if (id.startsWith(METER)) delete hass.entities[id];
+  assert.equal(await energyPage(hass), undefined);
+});
+
+test("meter readings are measured where possible and calculated otherwise", async () => {
+  const measured = await readingsOf(fixture());
+  assert.equal(measured.calculated.size, 0);
+  assert.equal(measured.total.p, 3);
+  assert.equal(measured.total.q, 0.9);
+  assert.ok(measured.phases.every((phase) => phase.signed));
+  const calculated = await readingsOf(defaultMeter());
+  assert.ok(Math.abs(calculated.total.s - 3 / 0.958) < 1e-9);
+  assert.ok(Math.abs(calculated.total.q - 0.898) < 0.01);
+  assert.ok(Math.abs(calculated.phases[0].s - (231 * 3.699) / 1000) < 1e-9);
+  assert.ok(Math.abs(calculated.lineVoltages[0] - 401.4) < 0.1);
+  assert.ok(!calculated.total.signed && calculated.calculated.has("line_voltage"));
+  const kilowatts = fixture();
+  kilowatts.states[`${METER}power`] = { entity_id: `${METER}power`, state: "2.5", attributes: { unit_of_measurement: "kW" } };
+  assert.equal((await readingsOf(kilowatts)).total.p, 2.5);
+});
+
+test("voltage unbalance is negative over positive sequence", () => {
+  assert.ok(voltageUnbalance([400, 400, 400]) < 1e-4);
+  // Phasors with 230 V positive and 4.6 V negative sequence: 2 %.
+  const phase = (n) => [1, -1].map((side) => (-side * n * 2 * Math.PI) / 3);
+  const u = [0, 1, 2].map((n) => {
+    const [a, b] = phase(n);
+    return [230 * Math.cos(a) + 4.6 * Math.cos(b), 230 * Math.sin(a) + 4.6 * Math.sin(b)];
+  });
+  const line = [0, 1, 2].map((n) => Math.hypot(u[n][0] - u[(n + 1) % 3][0], u[n][1] - u[(n + 1) % 3][1]));
+  assert.ok(Math.abs(voltageUnbalance(line) - 2) < 1e-6);
+  assert.ok(Number.isNaN(voltageUnbalance([400, NaN, 400])));
+  assert.ok(Number.isNaN(voltageUnbalance([])));
+});
+
+test("supply checks grade the worst phase against the limits", async () => {
+  const state = (checks, id) => checks.find((check) => check.id === id)?.state;
+  const hass = fixture();
+  const good = supplyChecks(await readingsOf(hass), { main_fuse: 25, contracted_power: 14 });
+  assert.deepEqual(good.map((check) => check.state), ["ok", "ok", "ok", "ok", "ok", "ok"]);
+  assert.equal(good[0].detail, "L2");
+  hass.states[`${METER}voltage_l1`].state = "254";
+  hass.states[`${METER}frequency`].state = "49.52";
+  hass.states[`${METER}reactive_power`].state = "2000";
+  hass.states[`${METER}current_l2`].state = "26";
+  const bad = supplyChecks(await readingsOf(hass), { main_fuse: 25, contracted_power: 3.2 });
+  assert.equal(state(bad, "voltage"), "alarm");
+  assert.equal(state(bad, "frequency"), "warn");
+  assert.equal(state(bad, "tan_phi"), "alarm");
+  assert.equal(state(bad, "fuse"), "alarm");
+  assert.equal(state(bad, "contract"), "warn");
+  assert.equal(state(supplyChecks(await readingsOf(hass)), "fuse"), undefined);
+  // Hardly any load: tan phi says nothing. Exporting does not use up the contracted power.
+  hass.states[`${METER}power`].state = "100";
+  assert.equal(state(supplyChecks(await readingsOf(hass)), "tan_phi"), "unknown");
+  hass.states[`${METER}power`].state = "-9000";
+  assert.equal(state(supplyChecks(await readingsOf(hass), { contracted_power: 4 }), "contract"), "ok");
+});
+
+test("the power monitor renders measured, calculated, exported and missing values", async () => {
+  const html = await monitorHtml(fixture(), { main_fuse: 25, contracted_power: 14 });
+  for (const expected of ["3.00<small>kW", "Importing from the grid", "Supply within limits", "21 % of 14.0 kW", "Tariff T1", "Live power", "inductive", "21°"]) {
+    assert.ok(html.includes(expected), expected);
+  }
+  assert.ok(!/undefined|NaN|Infinity/.test(html));
+  const calculated = await monitorHtml(defaultMeter());
+  assert.ok(calculated.includes("≈ ") && calculated.includes("are calculated") && calculated.includes("±"));
+  const exporting = fixture();
+  exporting.states[`${METER}power`].state = "-2000";
+  for (const n of [1, 2, 3]) exporting.states[`${METER}power_l${n}`].state = "-650";
+  const exported = await monitorHtml(exporting);
+  assert.ok(exported.includes("Exporting to the grid"));
+  const offline = fixture();
+  for (const id of Object.keys(offline.states)) if (id.startsWith(METER)) offline.states[id].state = "unavailable";
+  const missing = await monitorHtml(offline);
+  assert.ok(missing.includes("No data from the meter"));
+  for (const page of [calculated, exported, missing]) assert.ok(!/undefined|NaN|Infinity/.test(page));
+});
+
+test("load meters follow the limits that are set", async () => {
+  const readings = await readingsOf(fixture());
+  const show = (options) => loadMeters(readings, options).map((meter) => [meter.key, meter.limit, meter.unit, meter.state]);
+  assert.deepEqual(show({}), []);
+  assert.deepEqual(show({ contracted_power: 6 }), [
+    ["power", 6, "kW", "ok"], ["power_l1", 2, "kW", "ok"], ["power_l2", 2, "kW", "warn"], ["power_l3", 2, "kW", "ok"],
+  ]);
+  assert.deepEqual(show({ contracted_power: 2.9, main_fuse: 10 }), [
+    ["power", 2.9, "kW", "alarm"], ["current_l1", 10, "A", "ok"], ["current_l2", 10, "A", "ok"], ["current_l3", 10, "A", "ok"],
+  ]);
+  // Exported power does not load the connection.
+  assert.equal(loadMeters({ ...readings, total: { p: -5 } }, { contracted_power: 6 })[0].ratio, 0);
+  const html = await monitorHtml(fixture(), { contracted_power: 6 });
+  assert.equal(html.match(/class="gauge"/g).length, 4);
+  assert.ok(html.includes("L2 · 85 % of 2.0 kW") && !/undefined|NaN|Infinity/.test(html));
+  assert.ok(!(await monitorHtml(fixture())).includes("Load meters"));
+});
+
+test("the live power trend joins history and live values", async () => {
+  const hass = fixture();
+  const card = new AppliancesPowerMonitorCard();
+  const now = Date.now();
+  const power = `${METER}power`;
+  let request;
+  hass.callWS = async (message) => {
+    request = message;
+    return { [power]: [
+      { s: "1000", lu: now / 1000 - 3600 }, { s: "unavailable", lu: now / 1000 - 1800 }, { s: "2000", lu: now / 1000 - 900 },
+    ] };
+  };
+  let html = "";
+  card.shadowRoot = {};
+  card._paint = (content) => { html = content; };
+  card.setConfig(drawingCard(await energyPage(hass)));
+  card.hass = hass;
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.deepEqual(request.entity_ids, [power]);
+  assert.deepEqual(card._trend.map((sample) => sample.value), [1000, NaN, 2000, 3000]);
+  // The time offline splits the line and does not count: 30 min at 1 kW and 15 min at 2 kW.
+  assert.equal(html.match(/<polyline/g).length, 2);
+  for (const expected of ["Lowest</span><b>1.00", "Mean</span><b>1.33", "Highest</span><b>3.00"]) assert.ok(html.includes(expected), expected);
+  assert.ok(!/undefined|NaN|Infinity/.test(html));
+});
+
+test("a single-phase meter gets no phasors and no unbalance", async () => {
+  const hass = fixture();
+  for (const id of Object.keys(hass.entities)) if (id.startsWith(METER) && /l[23]/.test(id)) delete hass.entities[id];
+  const html = await monitorHtml(hass);
+  assert.ok(!html.includes("Phasor") && !html.includes("unbalance") && !/undefined|NaN|Infinity/.test(html));
+});
+
+const HOUR = 3600000;
+// Constant 1 kW since 40 days before 2026-10-15 10:30 in Warsaw, 3 kW from 08:00 to 08:30 on the last day.
+const loadRows = (now) => {
+  const first = Math.floor(now / HOUR) * HOUR;
+  const hours = Array.from({ length: 40 * 24 }, (_, n) => {
+    const start = first - (40 * 24 - n) * HOUR;
+    return { start, end: start + HOUR, change: 1, sum: n + 1 };
+  });
+  const fine = Array.from({ length: 7 * 288 }, (_, n) => {
+    const start = Math.floor(now / 300000) * 300000 - (7 * 288 - n) * 300000;
+    const spike = start >= first - 2 * HOUR && start < first - 1.5 * HOUR;
+    return { start, end: start + 300000, mean: spike ? 3 : 1 };
+  });
+  return {
+    hourImport: hours,
+    hourPower: hours.map(({ start, end }, n) => ({ start, end, max: n === hours.length - 2 ? 5 : 2 })),
+    finePower: fine,
+    // The first sum equals the whole register: the tail must be counted from the last full hour.
+    fineImport: Array.from({ length: 6 }, (_, n) => ({
+      start: first + n * 300000, end: first + (n + 1) * 300000, sum: 960 + (n + 1) / 12,
+    })),
+  };
+};
+
+test("load analysis counts energy, demand, peaks and load factor", () => {
+  const now = Date.parse("2026-10-15T08:30:00Z");
+  const data = loadAnalysis(loadRows(now), now, "Europe/Warsaw");
+  assert.ok(Math.abs(data.today - 10.5) < 1e-6, String(data.today));
+  assert.ok(Math.abs(data.todayChange) < 1e-6);
+  assert.ok(Math.abs(data.month - (14 * 24 + 10.5)) < 1e-6);
+  // Recorded since 5 September: last month is not complete, so there is nothing to compare with.
+  assert.ok(Number.isNaN(data.monthChange));
+  assert.equal(data.peak.kw, 3);
+  assert.equal(data.peak.start, Date.parse("2026-10-15T06:00:00Z"));
+  assert.equal(data.monthPeak.max, 5);
+  assert.equal(data.base, 1);
+  assert.ok(data.loadFactor > 33 && data.loadFactor < 37);
+  assert.equal(data.heat.length, 14);
+  assert.equal(data.heat.at(-1).date, "2026-10-15");
+  assert.equal(data.heat.at(-1).hours[11], null);
+  assert.equal(data.duration[0], 3);
+  assert.ok(data.duration.length >= 7 * 96 - 2);
+});
+
+test("a quarter hour is complete with three 5-minute means", () => {
+  const quarters = quarterDemand([0, 1, 2, 3].map((n) => ({ start: n * 300000, mean: n })));
+  assert.deepEqual(quarters, [{ start: 0, kw: 1, complete: true }, { start: 900000, kw: 3, complete: false }]);
+});
+
+test("the load analysis renders statistics, no statistics and errors", () => {
+  const card = new AppliancesLoadAnalysisCard();
+  card._hass = { ...fixture(), locale: { language: "en" } };
+  card._config = { contracted_power: 14 };
+  const entities = card._entities();
+  assert.deepEqual(Object.keys(entities), ["power", "energy_import", "energy_export"]);
+  assert.ok(card._html(entities).includes("Loading"));
+  const at = Date.parse("2026-10-15T08:30:00Z");
+  card._data = { rows: loadRows(at), at };
+  const html = card._html(entities);
+  for (const expected of ["15-minute demand", "Peak 3.00", "Contracted 14.0 kW", "Load heat map", "Load duration curve", "last 7 days"]) {
+    assert.ok(html.includes(expected), expected);
+  }
+  assert.ok(!/undefined|NaN|Infinity/.test(html));
+  const exporting = loadRows(at);
+  exporting.finePower = exporting.finePower.map((row) => ({ ...row, mean: -row.mean }));
+  card._data = { rows: exporting, at };
+  assert.ok(card._html(entities).includes("bar export") && !/undefined|NaN|Infinity/.test(card._html(entities)));
+  card._data = { rows: {}, at };
+  assert.ok(card._html(entities).includes("No statistics yet"));
+  card._data = { error: true };
+  assert.ok(card._html(entities).includes("could not be read"));
 });

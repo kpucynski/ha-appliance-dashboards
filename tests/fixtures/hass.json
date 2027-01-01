@@ -1411,29 +1411,329 @@
    "entity_id": "switch.grenton_dhw_circulation_pump",
    "platform": "mqtt"
   },
-  "sensor.hager_energy_import": {
+  "sensor.hager_ecr380d_voltage_l1": {
    "device_id": "dev_hager",
-   "entity_id": "sensor.hager_energy_import",
+   "entity_id": "sensor.hager_ecr380d_voltage_l1",
    "platform": "hager_energy_meter",
-   "translation_key": "energy_import"
+   "translation_key": "voltage_l1"
   },
-  "sensor.hager_energy_export": {
+  "sensor.hager_ecr380d_voltage_l2": {
    "device_id": "dev_hager",
-   "entity_id": "sensor.hager_energy_export",
+   "entity_id": "sensor.hager_ecr380d_voltage_l2",
    "platform": "hager_energy_meter",
-   "translation_key": "energy_export"
+   "translation_key": "voltage_l2"
   },
-  "sensor.hager_power": {
+  "sensor.hager_ecr380d_voltage_l3": {
    "device_id": "dev_hager",
-   "entity_id": "sensor.hager_power",
+   "entity_id": "sensor.hager_ecr380d_voltage_l3",
+   "platform": "hager_energy_meter",
+   "translation_key": "voltage_l3"
+  },
+  "sensor.hager_ecr380d_voltage_l1_l2": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_voltage_l1_l2",
+   "platform": "hager_energy_meter",
+   "translation_key": "voltage_l1_l2"
+  },
+  "sensor.hager_ecr380d_voltage_l2_l3": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_voltage_l2_l3",
+   "platform": "hager_energy_meter",
+   "translation_key": "voltage_l2_l3"
+  },
+  "sensor.hager_ecr380d_voltage_l3_l1": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_voltage_l3_l1",
+   "platform": "hager_energy_meter",
+   "translation_key": "voltage_l3_l1"
+  },
+  "sensor.hager_ecr380d_frequency": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_frequency",
+   "platform": "hager_energy_meter",
+   "translation_key": "frequency"
+  },
+  "sensor.hager_ecr380d_current_l1": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_current_l1",
+   "platform": "hager_energy_meter",
+   "translation_key": "current_l1"
+  },
+  "sensor.hager_ecr380d_current_l2": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_current_l2",
+   "platform": "hager_energy_meter",
+   "translation_key": "current_l2"
+  },
+  "sensor.hager_ecr380d_current_l3": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_current_l3",
+   "platform": "hager_energy_meter",
+   "translation_key": "current_l3"
+  },
+  "sensor.hager_ecr380d_current_neutral": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_current_neutral",
+   "platform": "hager_energy_meter",
+   "translation_key": "current_n"
+  },
+  "sensor.hager_ecr380d_power": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_power",
    "platform": "hager_energy_meter",
    "translation_key": "power"
   },
-  "sensor.hager_power_factor": {
+  "sensor.hager_ecr380d_power_l1": {
    "device_id": "dev_hager",
-   "entity_id": "sensor.hager_power_factor",
+   "entity_id": "sensor.hager_ecr380d_power_l1",
+   "platform": "hager_energy_meter",
+   "translation_key": "power_l1"
+  },
+  "sensor.hager_ecr380d_power_l2": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_power_l2",
+   "platform": "hager_energy_meter",
+   "translation_key": "power_l2"
+  },
+  "sensor.hager_ecr380d_power_l3": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_power_l3",
+   "platform": "hager_energy_meter",
+   "translation_key": "power_l3"
+  },
+  "sensor.hager_ecr380d_reactive_power": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_reactive_power",
+   "platform": "hager_energy_meter",
+   "translation_key": "reactive_power"
+  },
+  "sensor.hager_ecr380d_reactive_power_l1": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_reactive_power_l1",
+   "platform": "hager_energy_meter",
+   "translation_key": "reactive_power_l1"
+  },
+  "sensor.hager_ecr380d_reactive_power_l2": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_reactive_power_l2",
+   "platform": "hager_energy_meter",
+   "translation_key": "reactive_power_l2"
+  },
+  "sensor.hager_ecr380d_reactive_power_l3": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_reactive_power_l3",
+   "platform": "hager_energy_meter",
+   "translation_key": "reactive_power_l3"
+  },
+  "sensor.hager_ecr380d_apparent_power": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_apparent_power",
+   "platform": "hager_energy_meter",
+   "translation_key": "apparent_power"
+  },
+  "sensor.hager_ecr380d_apparent_power_l1": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_apparent_power_l1",
+   "platform": "hager_energy_meter",
+   "translation_key": "apparent_power_l1"
+  },
+  "sensor.hager_ecr380d_apparent_power_l2": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_apparent_power_l2",
+   "platform": "hager_energy_meter",
+   "translation_key": "apparent_power_l2"
+  },
+  "sensor.hager_ecr380d_apparent_power_l3": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_apparent_power_l3",
+   "platform": "hager_energy_meter",
+   "translation_key": "apparent_power_l3"
+  },
+  "sensor.hager_ecr380d_power_factor": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_power_factor",
    "platform": "hager_energy_meter",
    "translation_key": "power_factor"
+  },
+  "sensor.hager_ecr380d_power_factor_l1": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_power_factor_l1",
+   "platform": "hager_energy_meter",
+   "translation_key": "power_factor_l1"
+  },
+  "sensor.hager_ecr380d_power_factor_l2": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_power_factor_l2",
+   "platform": "hager_energy_meter",
+   "translation_key": "power_factor_l2"
+  },
+  "sensor.hager_ecr380d_power_factor_l3": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_power_factor_l3",
+   "platform": "hager_energy_meter",
+   "translation_key": "power_factor_l3"
+  },
+  "sensor.hager_ecr380d_energy_import": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_energy_import",
+   "platform": "hager_energy_meter",
+   "translation_key": "energy_import"
+  },
+  "sensor.hager_ecr380d_energy_export": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_energy_export",
+   "platform": "hager_energy_meter",
+   "translation_key": "energy_export"
+  },
+  "sensor.hager_ecr380d_reactive_energy_import": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_reactive_energy_import",
+   "platform": "hager_energy_meter",
+   "translation_key": "reactive_energy_import"
+  },
+  "sensor.hager_ecr380d_reactive_energy_export": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_reactive_energy_export",
+   "platform": "hager_energy_meter",
+   "translation_key": "reactive_energy_export"
+  },
+  "sensor.hager_ecr380d_energy_import_l1": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_energy_import_l1",
+   "platform": "hager_energy_meter",
+   "translation_key": "energy_import_l1"
+  },
+  "sensor.hager_ecr380d_energy_import_l2": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_energy_import_l2",
+   "platform": "hager_energy_meter",
+   "translation_key": "energy_import_l2"
+  },
+  "sensor.hager_ecr380d_energy_import_l3": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_energy_import_l3",
+   "platform": "hager_energy_meter",
+   "translation_key": "energy_import_l3"
+  },
+  "sensor.hager_ecr380d_energy_export_l1": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_energy_export_l1",
+   "platform": "hager_energy_meter",
+   "translation_key": "energy_export_l1"
+  },
+  "sensor.hager_ecr380d_energy_export_l2": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_energy_export_l2",
+   "platform": "hager_energy_meter",
+   "translation_key": "energy_export_l2"
+  },
+  "sensor.hager_ecr380d_energy_export_l3": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_energy_export_l3",
+   "platform": "hager_energy_meter",
+   "translation_key": "energy_export_l3"
+  },
+  "sensor.hager_ecr380d_energy_import_tariff_1": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_energy_import_tariff_1",
+   "platform": "hager_energy_meter",
+   "translation_key": "energy_import_t1"
+  },
+  "sensor.hager_ecr380d_energy_import_tariff_2": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_energy_import_tariff_2",
+   "platform": "hager_energy_meter",
+   "translation_key": "energy_import_t2"
+  },
+  "sensor.hager_ecr380d_energy_import_tariff_3": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_energy_import_tariff_3",
+   "platform": "hager_energy_meter",
+   "translation_key": "energy_import_t3"
+  },
+  "sensor.hager_ecr380d_energy_import_tariff_4": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_energy_import_tariff_4",
+   "platform": "hager_energy_meter",
+   "translation_key": "energy_import_t4"
+  },
+  "sensor.hager_ecr380d_energy_import_tariff_5": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_energy_import_tariff_5",
+   "platform": "hager_energy_meter",
+   "translation_key": "energy_import_t5"
+  },
+  "sensor.hager_ecr380d_energy_import_tariff_6": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_energy_import_tariff_6",
+   "platform": "hager_energy_meter",
+   "translation_key": "energy_import_t6"
+  },
+  "sensor.hager_ecr380d_energy_import_tariff_7": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_energy_import_tariff_7",
+   "platform": "hager_energy_meter",
+   "translation_key": "energy_import_t7"
+  },
+  "sensor.hager_ecr380d_energy_import_tariff_8": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_energy_import_tariff_8",
+   "platform": "hager_energy_meter",
+   "translation_key": "energy_import_t8"
+  },
+  "sensor.hager_ecr380d_energy_export_tariff_1": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_energy_export_tariff_1",
+   "platform": "hager_energy_meter",
+   "translation_key": "energy_export_t1"
+  },
+  "sensor.hager_ecr380d_energy_export_tariff_2": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_energy_export_tariff_2",
+   "platform": "hager_energy_meter",
+   "translation_key": "energy_export_t2"
+  },
+  "sensor.hager_ecr380d_energy_export_tariff_3": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_energy_export_tariff_3",
+   "platform": "hager_energy_meter",
+   "translation_key": "energy_export_t3"
+  },
+  "sensor.hager_ecr380d_energy_export_tariff_4": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_energy_export_tariff_4",
+   "platform": "hager_energy_meter",
+   "translation_key": "energy_export_t4"
+  },
+  "sensor.hager_ecr380d_energy_export_tariff_5": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_energy_export_tariff_5",
+   "platform": "hager_energy_meter",
+   "translation_key": "energy_export_t5"
+  },
+  "sensor.hager_ecr380d_energy_export_tariff_6": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_energy_export_tariff_6",
+   "platform": "hager_energy_meter",
+   "translation_key": "energy_export_t6"
+  },
+  "sensor.hager_ecr380d_energy_export_tariff_7": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_energy_export_tariff_7",
+   "platform": "hager_energy_meter",
+   "translation_key": "energy_export_t7"
+  },
+  "sensor.hager_ecr380d_energy_export_tariff_8": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_energy_export_tariff_8",
+   "platform": "hager_energy_meter",
+   "translation_key": "energy_export_t8"
+  },
+  "sensor.hager_ecr380d_active_tariff": {
+   "device_id": "dev_hager",
+   "entity_id": "sensor.hager_ecr380d_active_tariff",
+   "platform": "hager_energy_meter",
+   "translation_key": "active_tariff"
   }
  },
  "states": {
@@ -2644,34 +2944,373 @@
    "entity_id": "switch.grenton_dhw_circulation_pump",
    "state": "off"
   },
-  "sensor.hager_energy_import": {
+  "sensor.hager_ecr380d_voltage_l1": {
    "attributes": {
-    "unit_of_measurement": "kWh",
-    "device_class": "energy"
+    "unit_of_measurement": "V"
    },
-   "entity_id": "sensor.hager_energy_import",
-   "state": "125430"
+   "entity_id": "sensor.hager_ecr380d_voltage_l1",
+   "state": "231"
   },
-  "sensor.hager_energy_export": {
+  "sensor.hager_ecr380d_voltage_l2": {
    "attributes": {
-    "unit_of_measurement": "kWh",
-    "device_class": "energy"
+    "unit_of_measurement": "V"
    },
-   "entity_id": "sensor.hager_energy_export",
-   "state": "12"
+   "entity_id": "sensor.hager_ecr380d_voltage_l2",
+   "state": "232.5"
   },
-  "sensor.hager_power": {
+  "sensor.hager_ecr380d_voltage_l3": {
    "attributes": {
-    "unit_of_measurement": "W",
-    "device_class": "power"
+    "unit_of_measurement": "V"
    },
-   "entity_id": "sensor.hager_power",
-   "state": "2840"
+   "entity_id": "sensor.hager_ecr380d_voltage_l3",
+   "state": "229"
   },
-  "sensor.hager_power_factor": {
+  "sensor.hager_ecr380d_voltage_l1_l2": {
+   "attributes": {
+    "unit_of_measurement": "V"
+   },
+   "entity_id": "sensor.hager_ecr380d_voltage_l1_l2",
+   "state": "401.4"
+  },
+  "sensor.hager_ecr380d_voltage_l2_l3": {
+   "attributes": {
+    "unit_of_measurement": "V"
+   },
+   "entity_id": "sensor.hager_ecr380d_voltage_l2_l3",
+   "state": "399.67"
+  },
+  "sensor.hager_ecr380d_voltage_l3_l1": {
+   "attributes": {
+    "unit_of_measurement": "V"
+   },
+   "entity_id": "sensor.hager_ecr380d_voltage_l3_l1",
+   "state": "398.37"
+  },
+  "sensor.hager_ecr380d_frequency": {
+   "attributes": {
+    "unit_of_measurement": "Hz"
+   },
+   "entity_id": "sensor.hager_ecr380d_frequency",
+   "state": "50.01"
+  },
+  "sensor.hager_ecr380d_current_l1": {
+   "attributes": {
+    "unit_of_measurement": "A"
+   },
+   "entity_id": "sensor.hager_ecr380d_current_l1",
+   "state": "3.699"
+  },
+  "sensor.hager_ecr380d_current_l2": {
+   "attributes": {
+    "unit_of_measurement": "A"
+   },
+   "entity_id": "sensor.hager_ecr380d_current_l2",
+   "state": "7.622"
+  },
+  "sensor.hager_ecr380d_current_l3": {
+   "attributes": {
+    "unit_of_measurement": "A"
+   },
+   "entity_id": "sensor.hager_ecr380d_current_l3",
+   "state": "2.227"
+  },
+  "sensor.hager_ecr380d_current_neutral": {
+   "attributes": {
+    "unit_of_measurement": "A"
+   },
+   "entity_id": "sensor.hager_ecr380d_current_neutral",
+   "state": "4.9"
+  },
+  "sensor.hager_ecr380d_power": {
+   "attributes": {
+    "unit_of_measurement": "W"
+   },
+   "entity_id": "sensor.hager_ecr380d_power",
+   "state": "3000"
+  },
+  "sensor.hager_ecr380d_power_l1": {
+   "attributes": {
+    "unit_of_measurement": "W"
+   },
+   "entity_id": "sensor.hager_ecr380d_power_l1",
+   "state": "800"
+  },
+  "sensor.hager_ecr380d_power_l2": {
+   "attributes": {
+    "unit_of_measurement": "W"
+   },
+   "entity_id": "sensor.hager_ecr380d_power_l2",
+   "state": "1700"
+  },
+  "sensor.hager_ecr380d_power_l3": {
+   "attributes": {
+    "unit_of_measurement": "W"
+   },
+   "entity_id": "sensor.hager_ecr380d_power_l3",
+   "state": "500"
+  },
+  "sensor.hager_ecr380d_reactive_power": {
+   "attributes": {
+    "unit_of_measurement": "var"
+   },
+   "entity_id": "sensor.hager_ecr380d_reactive_power",
+   "state": "900"
+  },
+  "sensor.hager_ecr380d_reactive_power_l1": {
+   "attributes": {
+    "unit_of_measurement": "var"
+   },
+   "entity_id": "sensor.hager_ecr380d_reactive_power_l1",
+   "state": "300"
+  },
+  "sensor.hager_ecr380d_reactive_power_l2": {
+   "attributes": {
+    "unit_of_measurement": "var"
+   },
+   "entity_id": "sensor.hager_ecr380d_reactive_power_l2",
+   "state": "500"
+  },
+  "sensor.hager_ecr380d_reactive_power_l3": {
+   "attributes": {
+    "unit_of_measurement": "var"
+   },
+   "entity_id": "sensor.hager_ecr380d_reactive_power_l3",
+   "state": "100"
+  },
+  "sensor.hager_ecr380d_apparent_power": {
+   "attributes": {
+    "unit_of_measurement": "VA"
+   },
+   "entity_id": "sensor.hager_ecr380d_apparent_power",
+   "state": "3132"
+  },
+  "sensor.hager_ecr380d_apparent_power_l1": {
+   "attributes": {
+    "unit_of_measurement": "VA"
+   },
+   "entity_id": "sensor.hager_ecr380d_apparent_power_l1",
+   "state": "854"
+  },
+  "sensor.hager_ecr380d_apparent_power_l2": {
+   "attributes": {
+    "unit_of_measurement": "VA"
+   },
+   "entity_id": "sensor.hager_ecr380d_apparent_power_l2",
+   "state": "1772"
+  },
+  "sensor.hager_ecr380d_apparent_power_l3": {
+   "attributes": {
+    "unit_of_measurement": "VA"
+   },
+   "entity_id": "sensor.hager_ecr380d_apparent_power_l3",
+   "state": "510"
+  },
+  "sensor.hager_ecr380d_power_factor": {
    "attributes": {},
-   "entity_id": "sensor.hager_power_factor",
-   "state": "0.97"
+   "entity_id": "sensor.hager_ecr380d_power_factor",
+   "state": "0.958"
+  },
+  "sensor.hager_ecr380d_power_factor_l1": {
+   "attributes": {},
+   "entity_id": "sensor.hager_ecr380d_power_factor_l1",
+   "state": "0.936"
+  },
+  "sensor.hager_ecr380d_power_factor_l2": {
+   "attributes": {},
+   "entity_id": "sensor.hager_ecr380d_power_factor_l2",
+   "state": "0.959"
+  },
+  "sensor.hager_ecr380d_power_factor_l3": {
+   "attributes": {},
+   "entity_id": "sensor.hager_ecr380d_power_factor_l3",
+   "state": "0.981"
+  },
+  "sensor.hager_ecr380d_energy_import": {
+   "attributes": {
+    "unit_of_measurement": "kWh"
+   },
+   "entity_id": "sensor.hager_ecr380d_energy_import",
+   "state": "12345.678"
+  },
+  "sensor.hager_ecr380d_energy_export": {
+   "attributes": {
+    "unit_of_measurement": "kWh"
+   },
+   "entity_id": "sensor.hager_ecr380d_energy_export",
+   "state": "0"
+  },
+  "sensor.hager_ecr380d_reactive_energy_import": {
+   "attributes": {
+    "unit_of_measurement": "kvarh"
+   },
+   "entity_id": "sensor.hager_ecr380d_reactive_energy_import",
+   "state": "1200"
+  },
+  "sensor.hager_ecr380d_reactive_energy_export": {
+   "attributes": {
+    "unit_of_measurement": "kvarh"
+   },
+   "entity_id": "sensor.hager_ecr380d_reactive_energy_export",
+   "state": "340"
+  },
+  "sensor.hager_ecr380d_energy_import_l1": {
+   "attributes": {
+    "unit_of_measurement": "kWh"
+   },
+   "entity_id": "sensor.hager_ecr380d_energy_import_l1",
+   "state": "4000"
+  },
+  "sensor.hager_ecr380d_energy_import_l2": {
+   "attributes": {
+    "unit_of_measurement": "kWh"
+   },
+   "entity_id": "sensor.hager_ecr380d_energy_import_l2",
+   "state": "5000"
+  },
+  "sensor.hager_ecr380d_energy_import_l3": {
+   "attributes": {
+    "unit_of_measurement": "kWh"
+   },
+   "entity_id": "sensor.hager_ecr380d_energy_import_l3",
+   "state": "3345"
+  },
+  "sensor.hager_ecr380d_energy_export_l1": {
+   "attributes": {
+    "unit_of_measurement": "kWh"
+   },
+   "entity_id": "sensor.hager_ecr380d_energy_export_l1",
+   "state": "0"
+  },
+  "sensor.hager_ecr380d_energy_export_l2": {
+   "attributes": {
+    "unit_of_measurement": "kWh"
+   },
+   "entity_id": "sensor.hager_ecr380d_energy_export_l2",
+   "state": "0"
+  },
+  "sensor.hager_ecr380d_energy_export_l3": {
+   "attributes": {
+    "unit_of_measurement": "kWh"
+   },
+   "entity_id": "sensor.hager_ecr380d_energy_export_l3",
+   "state": "0"
+  },
+  "sensor.hager_ecr380d_energy_import_tariff_1": {
+   "attributes": {
+    "unit_of_measurement": "kWh"
+   },
+   "entity_id": "sensor.hager_ecr380d_energy_import_tariff_1",
+   "state": "12345"
+  },
+  "sensor.hager_ecr380d_energy_import_tariff_2": {
+   "attributes": {
+    "unit_of_measurement": "kWh"
+   },
+   "entity_id": "sensor.hager_ecr380d_energy_import_tariff_2",
+   "state": "0"
+  },
+  "sensor.hager_ecr380d_energy_import_tariff_3": {
+   "attributes": {
+    "unit_of_measurement": "kWh"
+   },
+   "entity_id": "sensor.hager_ecr380d_energy_import_tariff_3",
+   "state": "0"
+  },
+  "sensor.hager_ecr380d_energy_import_tariff_4": {
+   "attributes": {
+    "unit_of_measurement": "kWh"
+   },
+   "entity_id": "sensor.hager_ecr380d_energy_import_tariff_4",
+   "state": "0"
+  },
+  "sensor.hager_ecr380d_energy_import_tariff_5": {
+   "attributes": {
+    "unit_of_measurement": "kWh"
+   },
+   "entity_id": "sensor.hager_ecr380d_energy_import_tariff_5",
+   "state": "0"
+  },
+  "sensor.hager_ecr380d_energy_import_tariff_6": {
+   "attributes": {
+    "unit_of_measurement": "kWh"
+   },
+   "entity_id": "sensor.hager_ecr380d_energy_import_tariff_6",
+   "state": "0"
+  },
+  "sensor.hager_ecr380d_energy_import_tariff_7": {
+   "attributes": {
+    "unit_of_measurement": "kWh"
+   },
+   "entity_id": "sensor.hager_ecr380d_energy_import_tariff_7",
+   "state": "0"
+  },
+  "sensor.hager_ecr380d_energy_import_tariff_8": {
+   "attributes": {
+    "unit_of_measurement": "kWh"
+   },
+   "entity_id": "sensor.hager_ecr380d_energy_import_tariff_8",
+   "state": "0"
+  },
+  "sensor.hager_ecr380d_energy_export_tariff_1": {
+   "attributes": {
+    "unit_of_measurement": "kWh"
+   },
+   "entity_id": "sensor.hager_ecr380d_energy_export_tariff_1",
+   "state": "0"
+  },
+  "sensor.hager_ecr380d_energy_export_tariff_2": {
+   "attributes": {
+    "unit_of_measurement": "kWh"
+   },
+   "entity_id": "sensor.hager_ecr380d_energy_export_tariff_2",
+   "state": "0"
+  },
+  "sensor.hager_ecr380d_energy_export_tariff_3": {
+   "attributes": {
+    "unit_of_measurement": "kWh"
+   },
+   "entity_id": "sensor.hager_ecr380d_energy_export_tariff_3",
+   "state": "0"
+  },
+  "sensor.hager_ecr380d_energy_export_tariff_4": {
+   "attributes": {
+    "unit_of_measurement": "kWh"
+   },
+   "entity_id": "sensor.hager_ecr380d_energy_export_tariff_4",
+   "state": "0"
+  },
+  "sensor.hager_ecr380d_energy_export_tariff_5": {
+   "attributes": {
+    "unit_of_measurement": "kWh"
+   },
+   "entity_id": "sensor.hager_ecr380d_energy_export_tariff_5",
+   "state": "0"
+  },
+  "sensor.hager_ecr380d_energy_export_tariff_6": {
+   "attributes": {
+    "unit_of_measurement": "kWh"
+   },
+   "entity_id": "sensor.hager_ecr380d_energy_export_tariff_6",
+   "state": "0"
+  },
+  "sensor.hager_ecr380d_energy_export_tariff_7": {
+   "attributes": {
+    "unit_of_measurement": "kWh"
+   },
+   "entity_id": "sensor.hager_ecr380d_energy_export_tariff_7",
+   "state": "0"
+  },
+  "sensor.hager_ecr380d_energy_export_tariff_8": {
+   "attributes": {
+    "unit_of_measurement": "kWh"
+   },
+   "entity_id": "sensor.hager_ecr380d_energy_export_tariff_8",
+   "state": "0"
+  },
+  "sensor.hager_ecr380d_active_tariff": {
+   "attributes": {},
+   "entity_id": "sensor.hager_ecr380d_active_tariff",
+   "state": "1"
   }
  }
 }

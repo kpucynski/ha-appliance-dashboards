@@ -2,13 +2,14 @@
 
 # Karol's Home Appliance Dashboards
 
-A dashboard strategy that builds an **Appliances** dashboard with up to three pages, each led by a drawing of the appliance:
+A dashboard strategy that builds an **Appliances** dashboard with up to four pages, each led by a drawing of the appliance:
 
 | Page | Devices | Integration |
 | --- | --- | --- |
 | Heat pump | Rotenso Aquami | [ha-rotenso-aquami](https://github.com/kpucynski/ha-rotenso-aquami) |
 | Mechanical Heat Recovery Ventilation | Thessla Green AirPack4 (heat recovery), HomEvap (humidifier) | [ha-thesslagreen](https://github.com/kpucynski/ha-thesslagreen), [ha-homevap](https://github.com/kpucynski/ha-homevap) |
 | Air Purification (only when a Particle+ is found) | Thessla Green Particle+ (air purifier) | [ha-thesslagreen](https://github.com/kpucynski/ha-thesslagreen) |
+| Electrical Energy (only when a Hager meter is found) | Hager energy meter (ECR/ECA) | [ha-hager-energy-meter](https://github.com/kpucynski/ha-hager-energy-meter) |
 
 The strategy finds the entities through their integrations, not by entity ID, so renamed devices and entities keep
 working. Cards for entities a device does not have, or that are disabled or hidden, are left out; a page whose
@@ -71,6 +72,33 @@ Each page starts with a drawing of the appliance:
 
 ![Air purifier card](docs/particle-card.png)
 
+- **Power monitor** (on the Electrical Energy page, when a Hager meter is found): `custom:appliances-power-monitor-card`, the live
+  page of a power analyser. Total active, apparent and reactive power, power factor, frequency and neutral current; the live
+  power of the last 60 minutes with its lowest, mean and highest value; the phasor diagram;
+  with the limits [set](#electrical-energy-hager), load meters with a green, amber (from 80 %) and red (above 100 %) scale
+  for the total against the contracted power and for each phase against the main fuse or, without one, a third of the
+  contracted power; a table of the phases; and the supply quality: the worst phase voltage (±10 % of 230 V),
+  frequency (±1 %) and voltage unbalance (2 %) against the limits of EN 50160, tan φ against the usual 0.4, and, when
+  [set](#electrical-energy-hager), the main fuse and the contracted power. A lamp turns amber from 90 % of a limit (80 % for
+  the two loads) and red above it. These are present values: EN 50160 itself judges 10-minute means over a week (10-second means over a year for the
+  frequency), and tan φ is billed over a longer period, so a red lamp is a hint and not a finding.
+
+  The meter's apparent and reactive power sensors are disabled by default. Without them the card calculates both (marked ≈)
+  and cannot tell inductive from capacitive load; enable "Reactive power", "Apparent power" and their L1-L3 sensors on the
+  meter's device page for the measured values. The phasors take the phase voltages as 120° apart, because
+  the meter does not report the angles between them.
+
+![Power monitor card](docs/power-monitor-card.png)
+
+- **Load analysis** (below it): `custom:appliances-load-analysis-card`, from the recorder's statistics, refreshed every 5 minutes.
+  Energy today and this month against the same point of yesterday and last month, the peak 15-minute demand, the highest
+  power of the month, base load (the lowest 15-minute mean) and load factor (mean over peak demand) of the last 24 hours;
+  the 15-minute demand of 24 hours, a heat map of the energy in each hour of 14 days, and the load duration curve of
+  7 days: how much of the time the demand was at or above a power. The demand is the mean power on clock quarters, calculated from
+  Home Assistant's 5-minute statistics, so it can differ slightly from the grid operator's meter.
+
+![Load analysis card](docs/load-analysis-card.png)
+
 ## What each page shows
 
 - **Heat pump**: status and fault (shown only while active), heating zone 1 (and zone 2 when configured) water
@@ -87,6 +115,9 @@ Each page starts with a drawing of the appliance:
   warning tiles appear only while active.
 - **Air Purification**: Particle+ state, mode, fan, PM in and out, set point, filter wear and pressure drops, 24-hour
   PM history. Error and warning tiles appear only while active.
+- **Electrical Energy**: the power monitor and the load analysis, 24-hour history of power, current and voltage per phase, frequency
+  and power factor, daily energy for 30 days, and the meter's registers (import, export, reactive, per phase and the
+  tariffs in use, as far as their sensors are enabled).
 
 ## Installation
 
@@ -135,6 +166,7 @@ Options:
 | `ventilation_card` | | The same for the ventilation card (`title`, `entities`) |
 | `particle_card` | | The same for the air purifier card (`title`, `pm`, `entities`) |
 | `grenton` | | Grenton entity overrides by key (`co2`, `voc`, `water_pressure`, `water_valve`, `dhw_circulation_pump`, `floor_heating`, `thermostats`); `null` leaves one out |
+| `energy_card` | | Options for the Electrical Energy page: `contracted_power`, `main_fuse`, `nominal_voltage`, `title`, `entities` ([below](#electrical-energy-hager)) |
 | `grid_meter` | (off) | Optional whole-house meter: `true` or overrides for Hager `energy_import` / `energy_export`; adds tiles and a chart series, not the hydraulic drawing |
 
 ### Heat pump electrical (Aquami)
@@ -142,6 +174,23 @@ Options:
 The hydraulic drawing uses the Aquami **outdoor unit apparent power** (voltage x current, VA) for both `power` and
 `grid`, and the unit's **electricity consumption** / **heat produced** kWh counters for energy tiles and the
 30-day chart. There is no separate active-power register on the heat pump.
+
+### Electrical energy (Hager)
+
+The page appears on its own when the Hager integration is set up. Two limits are not in the meter; set your own in the
+dashboard configuration (the numbers here are examples, there is no default) to add their
+checks, the load meters and the limit line in the charts:
+
+```yaml
+strategy:
+  type: custom:appliances
+  energy_card:
+    contracted_power: 14 # kW
+    main_fuse: 25 # A per phase
+```
+
+`nominal_voltage` (230) changes the reference of the voltage check. `entities` replaces single entities, `null` leaves one out, for
+example `active_tariff: null` with a single tariff.
 
 ### Optional house grid meter (Hager)
 
@@ -241,7 +290,7 @@ editable cards, which no longer follow the integrations.
 npm test
 ```
 
-`tests/fixtures/hass.json` holds the entities of the three integrations, generated from their translation files,
+`tests/fixtures/hass.json` holds the entities of the integrations, generated from their translation files,
 plus a Particle+ on the same Thessla Green integration and the vCLU's Grenton sensors on MQTT.
 
 ## License
