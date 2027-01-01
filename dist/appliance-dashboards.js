@@ -3,7 +3,7 @@
 // optional Particle+, drawn by appliances-particle-card), and with a Hager energy meter an electrical energy page
 // (appliances-power-monitor-card, appliances-load-analysis-card), built from the entities of their integrations.
 
-export const VERSION = "0.3.1";
+export const VERSION = "0.3.2";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -1184,8 +1184,9 @@ class DrawingCard extends ElementBase {
     if (!this.shadowRoot) {
       this.attachShadow({ mode: "open" });
       this.shadowRoot.addEventListener("click", (event) => {
-        const target = event.composedPath().find((node) => node.dataset?.entity);
-        if (!target) return;
+        // A tap on an explained term shows its tooltip only.
+        const target = event.composedPath().find((node) => node.dataset?.entity || node.classList?.contains("term"));
+        if (!target?.dataset.entity) return;
         const moreInfo = new Event("hass-more-info", { bubbles: true, composed: true });
         moreInfo.detail = { entityId: target.dataset.entity };
         this.dispatchEvent(moreInfo);
@@ -1829,7 +1830,7 @@ export function phaseBalance(currents) {
 const TAN_PHI_MIN_KW = 0.5;
 const TAN_PHI_LIMIT = 0.4;
 
-// The present readings against the limits of EN 50160 (voltage, frequency, unbalance), the usual tan phi limit of
+// The present readings against the limits of EN 50160 (voltage, frequency, unbalance), the usual tan phi value of
 // 0.4 and, when set, the main fuse and the contracted power. "warn" starts at 90 % of a limit, for loads at 80 %.
 export function supplyChecks(readings, { nominal_voltage: nominal = 230, main_fuse: fuse, contracted_power: contracted } = {}) {
   const worst = (items, of) =>
@@ -1844,12 +1845,15 @@ export function supplyChecks(readings, { nominal_voltage: nominal = 230, main_fu
   const tan = total.q / Math.abs(total.p);
   const current = worst(phases, (phase) => phase.i);
   const loaded = Math.abs(total.p) >= TAN_PHI_MIN_KW;
+  // Tan phi is billed to larger customers and hardly ever in homes: above its usual limit it warns, never more.
+  const tanPhi = check("tan_phi", "tan φ", loaded ? tan : NaN, 2, "", "≤ 0.4", loaded ? Math.abs(tan) / TAN_PHI_LIMIT : NaN,
+    !finite(total.p) ? "" : !loaded ? "low load" : total.signed ? (total.q < 0 ? "capacitive" : "inductive") : "");
+  if (tanPhi.state !== "unknown") tanPhi.state = tanPhi.ratio > 1 ? "warn" : "ok";
   return [
     check("voltage", "Voltage deviation", deviation, 1, "%", "±10 %", Math.abs(deviation) / 10, voltage?.phase.toUpperCase()),
     check("frequency", "Frequency", frequency, 2, "Hz", `${nominalHz} ±1 %`, Math.abs(frequency - nominalHz) / (nominalHz / 100)),
     phases.length === 3 && check("unbalance", "Voltage unbalance", unbalance, 2, "%", "≤ 2 %", unbalance / 2),
-    check("tan_phi", "tan φ", loaded ? tan : NaN, 2, "", "≤ 0.4", loaded ? Math.abs(tan) / TAN_PHI_LIMIT : NaN,
-      !finite(total.p) ? "" : !loaded ? "low load" : total.signed ? (total.q < 0 ? "capacitive" : "inductive") : ""),
+    tanPhi,
     fuse && check("fuse", "Main fuse load", (100 * current?.i) / fuse, 0, "%", `${fuse} A`, current?.i / fuse, current?.phase.toUpperCase(), LOAD_WARN),
     contracted && check("contract", "Contracted power", (100 * total.p) / contracted, 0, "%", `${contracted} kW`,
       Math.max(0, total.p) / contracted, "", LOAD_WARN),
@@ -1947,7 +1951,8 @@ const ENERGY_STYLE = `
   .kpi b { display: block; font-size: 24px; font-weight: 500; line-height: 1.3; white-space: nowrap; }
   .kpi b small { font-size: 13px; font-weight: 400; color: var(--muted); margin-left: 4px; }
   .limit { stroke: var(--bad); stroke-width: 1.5; stroke-dasharray: 6 4; }
-  .bar.over { fill: var(--bad); }
+  .bar.over { fill: var(--warn); }
+  .limit.guide { stroke: var(--warn); }
   .bar.import { fill: var(--l1); } .bar.export { fill: var(--l2); }
   .duration { fill: none; stroke: var(--l1); stroke-width: 2; stroke-linejoin: round; }
   .area { fill: var(--l1); opacity: 0.12; }
@@ -1957,7 +1962,9 @@ const ENERGY_STYLE = `
   .scale { display: flex; align-items: center; gap: 2px; margin-top: 8px; font-size: 11px; color: var(--muted); }
   .scale i { width: 18px; height: 8px; } .scale i:first-of-type { margin-left: 6px; } .scale i:last-of-type { margin-right: 6px; }
   .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
-  .tip { position: absolute; z-index: 10; pointer-events: none; padding: 5px 9px; border-radius: 4px; font-size: 12px; white-space: nowrap;
+  .term { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
+  .tip { position: absolute; z-index: 10; pointer-events: none; padding: 5px 9px; border-radius: 4px; font-size: 12px; line-height: 1.4;
+    width: max-content; max-width: min(260px, calc(100% - 24px)); box-sizing: border-box;
     background: var(--primary-text-color); color: var(--card-background-color, #fff); display: none; }
   .full, .gauges-panel { grid-column: 1 / -1; }
   @container (min-width: 620px) {
@@ -1975,11 +1982,90 @@ const ENERGY_STYLE = `
   }
 `;
 
+// What the technical terms mean, in a few words: shown over the underlined names.
+const TERMS = {
+  active: "The power that does the work and is billed.",
+  apparent: "Volts × amps: what cables and fuses must carry.",
+  reactive: "Power that swings to and fro without doing work.",
+  power_factor: "Active ÷ apparent power. 1 is ideal.",
+  frequency: "How often the grid voltage alternates each second.",
+  neutral: "Current flowing back in the neutral. Grows when the phases are uneven.",
+  line_voltage: "Mean voltage between two phases.",
+  voltage: "Voltage between the phase and neutral.",
+  current: "Current in the phase. Heats cables and trips fuses.",
+  deviation: "How far the worst phase is from the nominal voltage.",
+  unbalance: "How unequal the voltages of the three phases are.",
+  tan_phi: "Reactive ÷ active power. Rarely matters in homes, so it only warns.",
+  fuse: "Current of the busiest phase against the main fuse.",
+  contract: "Present power against the power agreed with the grid operator.",
+  phasors: "Arrows show how far each current is shifted from its voltage. Aligned is ideal.",
+  load: "How much of the allowed load is in use.",
+  balance: "How evenly the load is spread over the phases.",
+  current_unbalance: "Largest deviation of a phase from the mean. 0 % is even.",
+  demand: "Mean power of each quarter of an hour.",
+  peak: "Highest 15-minute mean power.",
+  base: "Lowest 15-minute mean: what always runs.",
+  load_factor: "Mean ÷ peak power. Higher means steadier use.",
+  duration: "How much of the time the power was at or above a level.",
+};
+
+const term = (name, key) => `<u class="term" data-tip="${escapeHtml(TERMS[key])}">${name}</u>`;
+
+const TOUCH_TIP_MS = 6000;
+
+// A drawing card whose elements with data-tip explain themselves under the mouse or on a tap.
+class EnergyCard extends DrawingCard {
+  get _style() {
+    return ENERGY_STYLE;
+  }
+
+  _paint(html) {
+    const first = !this.shadowRoot;
+    super._paint(html);
+    if (first) this._listen();
+    // The same element outlives the redraws, so an open tooltip stays.
+    this.shadowRoot.querySelector("ha-card")?.append(this._tip);
+  }
+
+  _listen() {
+    const tip = (this._tip = document.createElement("div"));
+    tip.className = "tip";
+    const hide = () => {
+      tip.style.display = "none";
+    };
+    const show = (event) => {
+      clearTimeout(this._tipTimer);
+      const target = event.target.closest?.("[data-tip]");
+      if (!target) return hide();
+      tip.textContent = target.dataset.tip;
+      tip.style.display = "block";
+      tip.style.left = "0";
+      const box = tip.parentNode.getBoundingClientRect();
+      const x = event.clientX - box.left;
+      const y = event.clientY - box.top;
+      const above = y - tip.offsetHeight - 12;
+      tip.style.left = `${Math.max(4, Math.min(x + 12, box.width - tip.offsetWidth - 4))}px`;
+      tip.style.top = `${above >= 4 ? above : y + 20}px`;
+      // A finger leaves at once: the tooltip then closes by itself, or on the next tap.
+      if (event.pointerType === "touch") this._tipTimer = setTimeout(hide, TOUCH_TIP_MS);
+    };
+    this.shadowRoot.addEventListener("pointermove", show);
+    this.shadowRoot.addEventListener("pointerdown", show);
+    // A redraw under a resting mouse also reports a leave: only a pointer outside the card closes the tooltip.
+    this.addEventListener("pointerleave", (event) => {
+      const box = this.getBoundingClientRect();
+      const inside = event.clientX > box.left && event.clientX < box.right && event.clientY > box.top && event.clientY < box.bottom;
+      if (event.pointerType !== "touch" && !inside) hide();
+    });
+  }
+}
+
 const modelOf = (hass, entityId) => {
   const device = hass.devices?.[hass.entities?.[entityId]?.device_id];
   return device ? device.name_by_user ?? device.name ?? "" : "";
 };
 
+const CHECK_TERMS = { voltage: "deviation" };
 const CHECK_WORDS = { ok: "OK", warn: "Near limit", alarm: "Over limit", unknown: "–" };
 
 // Tan phi of each hour and over whole periods, from hourly means of active power (kW) and of reactive power (kvar) or,
@@ -2025,11 +2111,7 @@ const TREND_MS = 60 * 60000;
 const DAY = 24 * 3600000;
 
 // The live page of a power analyser: totals, trend of the last hour, phasors, phase table and supply checks.
-export class AppliancesPowerMonitorCard extends DrawingCard {
-  get _style() {
-    return ENERGY_STYLE;
-  }
-
+export class AppliancesPowerMonitorCard extends EnergyCard {
   getCardSize() {
     return 12;
   }
@@ -2055,7 +2137,8 @@ export class AppliancesPowerMonitorCard extends DrawingCard {
     const currentScale = fuse ?? [6, 10, 16, 25, 40, 63, 80, 125, 250, 630].find((step) => step >= Math.max(0, ...currents)) ?? Math.max(...currents);
 
     const alarms = checks.filter((check) => check.state === "alarm").length;
-    const warnings = checks.filter((check) => check.state === "warn").length;
+    // Tan phi is a hint on its own row and not about the supply.
+    const warnings = checks.filter((check) => check.state === "warn" && check.id !== "tan_phi").length;
     const overall = !online ? "unknown" : alarms ? "alarm" : warnings ? "warn" : "ok";
     const status = !online ? "No data from the meter"
       : alarms ? `${alarms} over limit` : warnings ? `${warnings} near limit` : "Supply within limits";
@@ -2065,16 +2148,16 @@ export class AppliancesPowerMonitorCard extends DrawingCard {
       `<div${ref(key)}><span>${name}</span><b>${approx(key)}${value}${unit ? ` <small>${unit}</small>` : ""}</b></div>`;
     const totals = `
       <div class="panel">
-        <h3>Active power</h3>
+        <h3>${term("Active power", "active")}</h3>
         <div class="hero"${ref("power")}>${fmt(Math.abs(total.p), 2)}<small>kW</small></div>
         <div class="direction">${!online ? "No data" : exporting ? "Exporting to the grid" : "Importing from the grid"}</div>
         <div class="stats">
-          ${stat("apparent_power", "Apparent S", fmt(total.s, 2), "kVA")}
-          ${stat("reactive_power", "Reactive Q", fmt(total.q, 2), "kvar")}
-          ${stat("power_factor", "Power factor", fmt(total.pf, 2), "")}
-          ${stat("frequency", "Frequency", fmt(readings.frequency, 2), "Hz")}
-          ${entities.current_n ? stat("current_n", "Neutral I", fmt(readings.neutral, 1), "A") : ""}
-          ${readings.lineVoltages.length ? stat("line_voltage", "Mean U L-L", fmt(readings.lineVoltages.reduce((a, b) => a + b, 0) / 3, 0), "V") : ""}
+          ${stat("apparent_power", term("Apparent S", "apparent"), fmt(total.s, 2), "kVA")}
+          ${stat("reactive_power", term("Reactive Q", "reactive"), fmt(total.q, 2), "kvar")}
+          ${stat("power_factor", term("Power factor", "power_factor"), fmt(total.pf, 2), "")}
+          ${stat("frequency", term("Frequency", "frequency"), fmt(readings.frequency, 2), "Hz")}
+          ${entities.current_n ? stat("current_n", term("Neutral I", "neutral"), fmt(readings.neutral, 1), "A") : ""}
+          ${readings.lineVoltages.length ? stat("line_voltage", term("Mean U L-L", "line_voltage"), fmt(readings.lineVoltages.reduce((a, b) => a + b, 0) / 3, 0), "V") : ""}
         </div>
       </div>`;
 
@@ -2096,7 +2179,7 @@ export class AppliancesPowerMonitorCard extends DrawingCard {
     const table = phases.length
       ? `<div class="panel wide">
         <h3>Phase measurements <span>U bar ±10 % of ${nominal} V · I bar 0–${fmt(currentScale)} A</span></h3>
-        <table><thead><tr><th>Phase</th><th>U (V)</th><th>I (A)</th><th>P (kW)</th><th>S (kVA)</th><th>Q (kvar)</th><th>PF</th></tr></thead>
+        <table><thead><tr><th>Phase</th><th>${term("U", "voltage")} (V)</th><th>${term("I", "current")} (A)</th><th>${term("P", "active")} (kW)</th><th>${term("S", "apparent")} (kVA)</th><th>${term("Q", "reactive")} (kvar)</th><th>${term("PF", "power_factor")}</th></tr></thead>
         <tbody>${phases.map(row).join("")}
           ${entities.current_n ? `<tr><td><i class="key" style="background:var(--muted)"></i>N</td><td></td><td${ref("current_n")}>${fmt(readings.neutral, 2)}${currentBar(readings.neutral, "var(--muted)")}</td><td></td><td></td><td></td><td></td></tr>` : ""}
           <tr class="total"><td>Total</td><td></td><td></td><td${ref("power")}>${fmt(total.p, 2)}</td><td${ref("apparent_power")}>${fmt(total.s, 2)}</td><td${ref("reactive_power")}>${fmt(total.q, 2)}</td><td${ref("power_factor")}>${fmt(total.pf, 2)}</td></tr>
@@ -2107,10 +2190,10 @@ export class AppliancesPowerMonitorCard extends DrawingCard {
 
     const checksPanel = `<div class="panel">
         <h3>Supply quality <span>present values</span></h3>
-        ${checks.map((check) => `<div class="check"><i class="lamp ${check.state}"></i><span>${escapeHtml(check.name)}</span>
+        ${checks.map((check) => `<div class="check"><i class="lamp ${check.state}"></i><span>${term(escapeHtml(check.name), CHECK_TERMS[check.id] ?? check.id)}</span>
             <b>${check.id === "unbalance" ? approx("line_voltage") : ""}${check.id === "voltage" && check.value > 0 ? "+" : ""}${fmt(check.value, check.digits)}${finite(check.value) && check.unit ? ` ${check.unit}` : ""}</b>
-            <small>Limit ${escapeHtml(check.limit)}${check.detail ? ` · ${escapeHtml(check.detail)}` : ""}</small>
-            <small class="state">${CHECK_WORDS[check.state]}</small></div>`).join("")}
+            <small>${check.id === "tan_phi" ? "Guide value" : "Limit"} ${escapeHtml(check.limit)}${check.detail ? ` · ${escapeHtml(check.detail)}` : ""}</small>
+            <small class="state">${check.id === "tan_phi" && check.state === "warn" ? "High" : CHECK_WORDS[check.state]}</small></div>`).join("")}
       </div>`;
 
     return `
@@ -2183,14 +2266,14 @@ export class AppliancesPowerMonitorCard extends DrawingCard {
     const now = phaseBalance(phases.map((phase) => phase.i));
     const day = phaseBalance(phases.map(({ phase }) => this._means?.[phase] ?? NaN));
     const row = (name, balance) => `<div class="balance">
-        <div><span>${name}</span><span>${balance ? `unbalance <b>${fmt(balance.unbalance)} %</b>` : "no data"}</span></div>
+        <div><span>${name}</span><span>${balance ? `${term("unbalance", "current_unbalance")} <b>${fmt(balance.unbalance)} %</b>` : "no data"}</span></div>
         ${balance ? `<div class="shares">${balance.shares.map((share, n) => `<i style="flex:${share.toFixed(2)};background:var(--l${n + 1})"></i>`).join("")}</div>
         <div>${balance.shares.map((share, n) => `<span><i class="key" style="background:var(--l${n + 1})"></i>L${n + 1} <b>${fmt(share)} %</b></span>`).join("")}</div>` : ""}</div>`;
     const basis = day ?? now;
     const hint = basis
       ? `<div class="note">${day ? "Over 24 hours" : "Now"} L${basis.worst + 1} carries ${fmt(Math.abs(basis.deviation), 1)} A ${basis.deviation < 0 ? "less" : "more"} than the mean of ${fmt(basis.mean, 1)} A per phase.</div>`
       : "";
-    return `<div class="panel ${cls}"><h3>Phase load balance <span>share of current, marks at ⅓</span></h3>
+    return `<div class="panel ${cls}"><h3>${term("Phase load balance", "balance")} <span>share of current, marks at ⅓</span></h3>
         ${row("Now", now)}${row("Mean of 24 h", day)}${hint}</div>`;
   }
 
@@ -2219,7 +2302,7 @@ export class AppliancesPowerMonitorCard extends DrawingCard {
         </div>`;
     });
     const basis = fuse ? "phases against the main fuse" : meters.length > 1 ? "phases against a third of the contract" : "";
-    return `<div class="panel gauges-panel"><h3>Load meters <span>${basis}</span></h3><div class="gauges">${gauges.join("")}</div></div>`;
+    return `<div class="panel gauges-panel"><h3>${term("Load meters", "load")} <span>${basis}</span></h3><div class="gauges">${gauges.join("")}</div></div>`;
   }
 
   // Mean current of each phase over the last 24 hours.
@@ -2326,7 +2409,7 @@ export class AppliancesPowerMonitorCard extends DrawingCard {
         <text x="298" y="${102 + n * 40}" class="small">${!finite(phi) || !signed ? "" : Math.abs(phi) > 90 ? "export" : phi < 0 ? "capacitive" : "inductive"}</text>`;
     });
     return `<div class="panel fixed">
-        <h3>Phasor diagram <span>thin U · thick I</span></h3>
+        <h3>${term("Phasor diagram", "phasors")} <span>thin U · thick I</span></h3>
         <svg viewBox="0 0 380 256" role="img" aria-label="Phasor diagram of voltages and currents">
           <circle class="axis" cx="${centre[0]}" cy="${centre[1]}" r="88"/><circle class="axis" cx="${centre[0]}" cy="${centre[1]}" r="44"/>
           <path class="axis" d="M50,128 H250 M150,28 V228"/>
@@ -2453,11 +2536,7 @@ export function loadAnalysis({ hourImport = [], hourExport = [], hourPower = [],
 const HEAT_COLORS = ["#1a9850", "#66bd63", "#a6d96a", "#fee08b", "#fdae61", "#f46d43", "#d73027"];
 
 // Energy management figures from the recorder's statistics, refreshed every 5 minutes.
-export class AppliancesLoadAnalysisCard extends DrawingCard {
-  get _style() {
-    return ENERGY_STYLE;
-  }
-
+export class AppliancesLoadAnalysisCard extends EnergyCard {
   getCardSize() {
     return 14;
   }
@@ -2549,30 +2628,6 @@ export class AppliancesLoadAnalysisCard extends DrawingCard {
     this._paint(this._html(this._entities()));
   }
 
-  _paint(html) {
-    const first = !this.shadowRoot;
-    super._paint(html);
-    if (!first) return;
-    const hide = () => {
-      const tip = this.shadowRoot.querySelector(".tip");
-      if (tip) tip.style.display = "none";
-    };
-    const show = (event) => {
-      const target = event.target.closest?.("[data-tip]");
-      const tip = this.shadowRoot.querySelector(".tip");
-      if (!target || !tip) return hide();
-      tip.textContent = target.dataset.tip;
-      tip.style.display = "block";
-      const box = tip.parentNode.getBoundingClientRect();
-      const x = event.clientX - box.left;
-      tip.style.left = `${Math.max(4, Math.min(x + 12, box.width - tip.offsetWidth - 4))}px`;
-      tip.style.top = `${Math.max(4, event.clientY - box.top - 36)}px`;
-    };
-    this.shadowRoot.addEventListener("pointermove", show);
-    this.shadowRoot.addEventListener("pointerdown", show);
-    this.shadowRoot.addEventListener("pointerleave", hide);
-  }
-
   _html(entities) {
     const dark = this._hass.themes?.darkMode;
     const shell = (content) => `<ha-card class="${dark ? "dark" : ""}">
@@ -2601,12 +2656,12 @@ export class AppliancesLoadAnalysisCard extends DrawingCard {
       kpi("Energy today", fmt(data.today, 1), "kWh", change(data.todayChange, "yesterday"), entities.energy_import),
       kpi("Energy this month", fmt(data.month, data.month < 100 ? 1 : 0), "kWh", change(data.monthChange, "last month"), entities.energy_import),
       data.exportMonth > 0 && kpi("Exported this month", fmt(data.exportMonth, 1), "kWh", "to the grid", entities.energy_export),
-      kpi("Peak demand, 24 h", fmt(data.peak?.kw, 2), "kW",
+      kpi(term("Peak demand, 24 h", "peak"), fmt(data.peak?.kw, 2), "kW",
         data.peak ? `15 min from ${localTime(data.peak.start, zone).clock}${contracted ? `, ${fmt((100 * data.peak.kw) / contracted)} % of contract` : ""}` : "–", entities.power),
       kpi("Highest power this month", fmt(data.monthPeak?.max, 2), "kW",
         data.monthPeak ? `${moment(data.monthPeak.start)}–${localTime(data.monthPeak.end, zone).clock}` : "–", entities.power),
-      kpi("Base load, 24 h", fmt(data.base, 2), "kW", data.base >= 0 ? `${fmt(data.base * 24, 1)} kWh a day` : "lowest 15 min", entities.power),
-      kpi("Load factor, 24 h", fmt(data.loadFactor), "%", "mean over peak demand", entities.power),
+      kpi(term("Base load, 24 h", "base"), fmt(data.base, 2), "kW", data.base >= 0 ? `${fmt(data.base * 24, 1)} kWh a day` : "lowest 15 min", entities.power),
+      kpi(term("Load factor, 24 h", "load_factor"), fmt(data.loadFactor), "%", "mean over peak demand", entities.power),
     ].filter(Boolean);
 
     // Panel width inside the card and panel padding; the two lower panels share a row from 1000 px on.
@@ -2620,7 +2675,7 @@ export class AppliancesLoadAnalysisCard extends DrawingCard {
           ${data.heat.length ? this._heatmap(data.heat, half, fmt, dayName) : ""}
           ${data.duration.length > 3 ? this._duration(data.duration, half, fmt, contracted) : ""}
           ${this._tanPhi(tanHistory(this._data.rows, this._data.at), wide, zone, fmt, dayName)}
-        </div><div class="tip"></div>`);
+        </div>`);
   }
 
   _demand({ quarters, peak }, width, zone, fmt, contracted) {
@@ -2646,7 +2701,7 @@ export class AppliancesLoadAnalysisCard extends DrawingCard {
     });
     const px = peak && x(peak.start) + slot / 2;
     return `<div class="panel wide">
-        <h3>15-minute demand <span>last 24 h, mean power in kW</span></h3>
+        <h3>${term("15-minute demand", "demand")} <span>last 24 h, mean power in kW</span></h3>
         ${low < 0 ? '<div class="legend"><span><i class="key" style="background:var(--l1)"></i>Import</span><span><i class="key" style="background:var(--l2)"></i>Export</span></div>' : ""}
         <svg viewBox="0 0 ${width} 212" role="img" aria-label="Mean power of each quarter of an hour in the last 24 hours">
           ${yAxis(low, high, y, left, right, fmt)}
@@ -2682,11 +2737,11 @@ export class AppliancesLoadAnalysisCard extends DrawingCard {
       const at = localTime(t, zone);
       if (at.minute < 60) days.push(`<path class="axis" d="M${x(t).toFixed(1)},${bottom} v5"/><text class="small" x="${(x(t) + 4).toFixed(1)}" y="${bottom + 16}">${escapeHtml(x(t) < right - 44 ? dayName(at.date, width < 500 ? { weekday: "short" } : { weekday: "short", day: "numeric" }) : "")}</text>`);
     }
-    const limit = (value) => `<path class="limit" d="M${left},${y(value).toFixed(1)} H${right}"/>`;
+    const limit = (value) => `<path class="limit guide" d="M${left},${y(value).toFixed(1)} H${right}"/>`;
     const figure = (name, value) => `<div><span>${name}</span><b>${signed || !finite(value) ? "" : "≈ "}${fmt(value, 2)}</b></div>`;
     return `<div class="panel wide">
-        <h3><i class="plain">tan φ history</i><span>last 7 days by hour, limit ${low < 0 ? "±" : ""}${fmt(TAN_PHI_LIMIT, 1)}</span></h3>
-        <div class="legend"><span><i class="key" style="background:var(--l1)"></i>Within the limit</span><span><i class="key" style="background:var(--bad)"></i>Over the limit</span>${signed ? "<span>above 0 inductive, below 0 capacitive</span>" : ""}</div>
+        <h3><i class="plain">${term("tan φ history", "tan_phi")}</i><span>last 7 days by hour, guide value ${low < 0 ? "±" : ""}${fmt(TAN_PHI_LIMIT, 1)}</span></h3>
+        <div class="legend"><span><i class="key" style="background:var(--l1)"></i>Up to ${fmt(TAN_PHI_LIMIT, 1)}</span><span><i class="key" style="background:var(--warn)"></i>Over ${fmt(TAN_PHI_LIMIT, 1)}</span>${signed ? "<span>above 0 inductive, below 0 capacitive</span>" : ""}</div>
         <svg viewBox="0 0 ${width} 192" role="img" aria-label="Tan phi of each hour in the last 7 days">
           ${yAxis(low, high, y, left, right, fmt)}
           ${bars.join("")}${limit(TAN_PHI_LIMIT)}${low < 0 ? limit(-TAN_PHI_LIMIT) : ""}${days.join("")}
@@ -2733,7 +2788,7 @@ export class AppliancesLoadAnalysisCard extends DrawingCard {
     });
     const days = Math.max(1, Math.round(demand.length / 96));
     return `<div class="panel">
-        <h3>Load duration curve <span>last ${days} ${days === 1 ? "day" : "days"}, kW over share of time</span></h3>
+        <h3>${term("Load duration curve", "duration")} <span>last ${days} ${days === 1 ? "day" : "days"}, kW over share of time</span></h3>
         <svg viewBox="0 0 ${width} 274" role="img" aria-label="Quarter-hour demand sorted from highest to lowest">
           ${yAxis(low, high, y, left, right, fmt)}
           <path class="area" d="M${x(0)},${y(0).toFixed(1)} L${points.join(" L")} L${x(1)},${y(0).toFixed(1)} Z"/>

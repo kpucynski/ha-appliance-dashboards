@@ -79,10 +79,11 @@ Each page starts with a drawing of the appliance:
   for the total against the contracted power and for each phase against the main fuse or, without one, a third of the
   contracted power; the phase load balance: the share of each phase in the current, now and as the mean of 24 hours, and the
   unbalance (the largest deviation from the mean of the phases); a table of the phases; and the supply quality: the worst phase voltage (±10 % of 230 V),
-  frequency (±1 %) and voltage unbalance (2 %) against the limits of EN 50160, tan φ against the usual 0.4, and, when
+  frequency (±1 %) and voltage unbalance (2 %) against the limits of EN 50160, tan φ against the usual 0.4 (above it the
+  lamp only turns amber, because homes are rarely billed for it), and, when
   [set](#electrical-energy-hager), the main fuse and the contracted power. A lamp turns amber from 90 % of a limit (80 % for
   the two loads) and red above it. These are present values: EN 50160 itself judges 10-minute means over a week (10-second means over a year for the
-  frequency), and tan φ is billed over a longer period, so a red lamp is a hint and not a finding.
+  frequency), so a red lamp is a hint and not a finding.
 
   The meter's apparent and reactive power sensors are disabled by default. Without them the card calculates both (marked ≈)
   and cannot tell inductive from capacitive load; enable "Reactive power", "Apparent power" and their L1-L3 sensors on the
@@ -96,7 +97,7 @@ Each page starts with a drawing of the appliance:
   power of the month, base load (the lowest 15-minute mean) and load factor (mean over peak demand) of the last 24 hours;
   the 15-minute demand of 24 hours, a heat map (green, yellow, red) of the energy in each hour of 14 days, and the load duration curve of
   7 days: how much of the time the demand was at or above a power. The tan φ history shows tan φ (reactive over active
-  power) of each hour of 7 days against the limit of 0.4, without hours under 0.5 kW, and over 24 hours, 7 and 30 days as all
+  power) of each hour of 7 days against the guide value of 0.4, without hours under 0.5 kW, and over 24 hours, 7 and 30 days as all
   reactive over all active energy. It uses the reactive power sensor once that has statistics; until then the power
   factor, which does not tell inductive from capacitive. The demand is the mean power on clock quarters, calculated from
   Home Assistant's 5-minute statistics, so it can differ slightly from the grid operator's meter.
@@ -180,6 +181,8 @@ The hydraulic drawing uses the Aquami **outdoor unit apparent power** (voltage x
 30-day chart. There is no separate active-power register on the heat pump.
 
 ### Electrical energy (Hager)
+
+The underlined terms explain themselves in a few words under the mouse or on a tap.
 
 The page appears on its own when the Hager integration is set up. Two limits are not in the meter; set your own in the
 dashboard configuration (the numbers here are examples, there is no default) to add their
