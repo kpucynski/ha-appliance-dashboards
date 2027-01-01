@@ -1706,6 +1706,12 @@ export function powerCardEntities(h) {
   });
 }
 
+// Registers of which the load analysis draws the daily use; all of them are disabled by default.
+const DAILY_KEYS = [
+  ...["import", "export"].flatMap((direction) => PHASES.map((phase) => `energy_${direction}_${phase}`)),
+  "reactive_energy_import", "reactive_energy_export",
+];
+
 export const loadCardEntities = (h) =>
   defined({
     power: h?.["sensor.power"],
@@ -1713,6 +1719,7 @@ export const loadCardEntities = (h) =>
     energy_export: h?.["sensor.energy_export"],
     reactive_power: h?.["sensor.reactive_power"],
     power_factor: h?.["sensor.power_factor"],
+    ...Object.fromEntries(DAILY_KEYS.map((key) => [key, h?.[`sensor.${key}`]])),
   });
 
 // The numbers of the energy cards' options: main_fuse (A), contracted_power (kW) and nominal_voltage (V).
@@ -1818,10 +1825,10 @@ export function loadMeters({ phases, total }, { main_fuse: fuse, contracted_powe
   };
   const phaseLimit = fuse ?? contracted / phases.length;
   return [
-    contracted && meter("power", "Total", total.p, contracted, "kW", 2),
     ...(phases.length > 1 || fuse ? phases : []).map(({ phase, i, p }) =>
       finite(phaseLimit) &&
         (fuse ? meter(`current_${phase}`, phase.toUpperCase(), i, fuse, "A", 1) : meter(`power_${phase}`, phase.toUpperCase(), p, phaseLimit, "kW", 2))),
+    contracted && meter("power", "Total", total.p, contracted, "kW", 2),
   ].filter(Boolean);
 }
 
@@ -1980,7 +1987,7 @@ const ENERGY_STYLE = `
   .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
   .term { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
   .tip { position: absolute; z-index: 10; pointer-events: none; padding: 5px 9px; border-radius: 4px; font-size: 12px; line-height: 1.4;
-    width: max-content; max-width: min(260px, calc(100% - 24px)); box-sizing: border-box;
+    white-space: pre-line; width: max-content; max-width: min(260px, calc(100% - 24px)); box-sizing: border-box;
     background: var(--primary-text-color); color: var(--card-background-color, #fff); display: none; }
   .full, .gauges-panel { grid-column: 1 / -1; }
   @container (min-width: 620px) {
@@ -2052,6 +2059,10 @@ const TERMS = {
   contracted: "The power agreed with the grid operator.",
   tan_low: "Little reactive power for the load.",
   tan_high: "Much reactive power for the load. Only a hint.",
+  phase_energy: "Energy each phase used per day. Even phases have equal parts.",
+  reactive_energy: "Reactive energy counted per day. Hardly ever billed in homes.",
+  reactive_in: "Mostly from coils, such as motors and pumps.",
+  reactive_out: "Mostly from capacitors, such as power supplies and LED lamps.",
   tan_period: "All reactive energy over all active energy of the period.",
 };
 
@@ -2616,6 +2627,24 @@ export function loadAnalysis({ hourImport = [], hourExport = [], hourPower = [],
   };
 }
 
+// What registers counted on each of the last days, from hourly statistics by register; days before the first record
+// are left out. Hours with a meter reset do not count.
+export function dailyEnergy(registers, now, zone) {
+  const days = new Map();
+  for (const [key, rows] of Object.entries(registers)) {
+    for (const { start, change } of rows ?? []) {
+      if (!(change >= 0)) continue;
+      const { date } = localTime(start, zone);
+      if (!days.has(date)) days.set(date, {});
+      days.get(date)[key] = (days.get(date)[key] ?? 0) + change;
+    }
+  }
+  const dates = [];
+  for (let date = localTime(now, zone).date, n = 0; n < HEATMAP_DAYS; n += 1, date = previousDate(date)) dates.unshift(date);
+  const first = dates.findIndex((date) => days.has(date));
+  return first < 0 ? [] : dates.slice(first).map((date) => ({ date, values: days.get(date) ?? {} }));
+}
+
 // Low to high load: green, yellow, red.
 const HEAT_COLORS = ["#1a9850", "#66bd63", "#a6d96a", "#fee08b", "#fdae61", "#f46d43", "#d73027"];
 
@@ -2656,7 +2685,9 @@ export class AppliancesLoadAnalysisCard extends EnergyCard {
   }
 
   async _load() {
-    const { power, energy_import: energyImport, energy_export: energyExport, reactive_power: reactive, power_factor: factor } = this._entities();
+    const entities = this._entities();
+    const { power, energy_import: energyImport, energy_export: energyExport, reactive_power: reactive, power_factor: factor } = entities;
+    const daily = DAILY_KEYS.filter((key) => entities[key]);
     const now = Date.now();
     const energy = [energyImport, energyExport].filter(Boolean);
     const query = async (days, ids, period, types) =>
@@ -2667,12 +2698,13 @@ export class AppliancesLoadAnalysisCard extends EnergyCard {
             statistic_ids: ids, period, types, units: { energy: "kWh", power: "kW" },
           })
         : {};
-    const [hourEnergy, hourPower, finePower, fineEnergy, hourOther] = await Promise.all([
+    const [hourEnergy, hourPower, finePower, fineEnergy, hourOther, hourDaily] = await Promise.all([
       query(MONTH_HISTORY_DAYS, energy, "hour", ["change", "sum"]),
       query(31, [power].filter(Boolean), "hour", ["max", "mean"]),
       query(DURATION_DAYS, [power].filter(Boolean), "5minute", ["mean"]),
       query(0.125, energy, "5minute", ["sum"]),
       query(31, [reactive, factor].filter(Boolean), "hour", ["mean"]),
+      query(HEATMAP_DAYS, daily.map((key) => entities[key]), "hour", ["change"]),
     ]);
     // Older Home Assistant versions do not convert reactive power, so it comes in the unit of the sensor.
     const scale = kiloFactor(this._hass.states[reactive]);
@@ -2681,6 +2713,7 @@ export class AppliancesLoadAnalysisCard extends EnergyCard {
       finePower: finePower[power], fineImport: fineEnergy[energyImport], fineExport: fineEnergy[energyExport],
       hourReactive: hourOther[reactive]?.map((row) => ({ ...row, mean: row.mean === null ? NaN : row.mean * scale })),
       hourFactor: hourOther[factor],
+      daily: Object.fromEntries(daily.map((key) => [key, hourDaily[entities[key]]])),
     };
   }
 
@@ -2758,6 +2791,7 @@ export class AppliancesLoadAnalysisCard extends EnergyCard {
           ${data.quarters.length ? this._demand(data, wide, zone, fmt, contracted) : ""}
           ${data.heat.length ? this._heatmap(data.heat, half, fmt, dayName) : ""}
           ${data.duration.length > 3 ? this._duration(data.duration, half, fmt, contracted) : ""}
+          ${this._daily(wide, half, zone, fmt, dayName)}
           ${this._tanPhi(tanHistory(this._data.rows, this._data.at), wide, zone, fmt, dayName)}
         </div>`);
   }
@@ -2793,6 +2827,67 @@ export class AppliancesLoadAnalysisCard extends EnergyCard {
           ${contracted ? `<path class="limit" d="M${left},${y(contracted).toFixed(1)} H${right}"/><text class="small halo" x="${right}" y="${(y(contracted) - 8).toFixed(1)}" text-anchor="end"><tspan class="term" data-tip="${TERMS.contracted}">Contracted ${fmt(contracted, 1)} kW</tspan></text>` : ""}
           ${peak?.kw > 0 ? `<text class="halo" x="${px.toFixed(1)}" y="${(y(peak.kw) - 5).toFixed(1)}" text-anchor="${px > right - 60 ? "end" : px < left + 60 ? "start" : "middle"}">Peak ${fmt(peak.kw, 2)}</text>` : ""}
         </svg>
+      </div>`;
+  }
+
+  // Daily energy by phase and daily reactive energy, for the registers that are enabled and have counted something.
+  _daily(wide, half, zone, fmt, dayName) {
+    const days = dailyEnergy(this._data.rows.daily ?? {}, this._data.at, zone);
+    const used = (series) => series.filter(({ key }) => days.some(({ values }) => values[key] > 0));
+    const phases = used(["import", "export"].flatMap((direction) => PHASES.map((phase) => ({
+      key: `energy_${direction}_${phase}`, name: `${phase.toUpperCase()}${direction === "export" ? " export" : ""}`, color: phase, down: direction === "export",
+    }))));
+    const reactive = used([
+      { key: "reactive_energy_import", name: "Imported", color: "l1", about: "reactive_in" },
+      { key: "reactive_energy_export", name: "Exported", color: "l2", about: "reactive_out", down: true },
+    ]);
+    const panels = [
+      phases.length && [term("Energy by phase", "phase_energy"), "kWh", phases],
+      reactive.length && [term("Reactive energy", "reactive_energy"), "kvarh", reactive],
+    ].filter(Boolean);
+    return panels.map(([title, unit, series]) =>
+      this._dayBars(title, unit, series, days, panels.length > 1 ? half : wide, panels.length > 1 ? "" : "wide", fmt, dayName)).join("");
+  }
+
+  _dayBars(title, unit, series, days, width, cls, fmt, dayName) {
+    const [left, right, top, bottom] = [34, width, 12, 170];
+    const total = (values, down) => series.filter((item) => Boolean(item.down) === down).reduce((sum, { key }) => sum + (values[key] ?? 0), 0);
+    const high = Math.max(0.1, ...days.map(({ values }) => total(values, false))) * 1.08;
+    const low = -Math.max(0, ...days.map(({ values }) => total(values, true))) * 1.08;
+    const y = (value) => bottom - ((bottom - top) * (value - low)) / (high - low);
+    const slot = (right - left) / days.length;
+    const bar = Math.min(28, slot * 0.7);
+    const everyDays = Math.ceil(44 / slot);
+    const bars = days.map(({ date, values }, n) => {
+      const x = left + n * slot + (slot - bar) / 2;
+      const ends = { up: 0, down: 0 };
+      const parts = series.map(({ key, color, down }) => {
+        const value = values[key] ?? 0;
+        const side = down ? "down" : "up";
+        const from = ends[side];
+        ends[side] += down ? -value : value;
+        const height = Math.abs(y(ends[side]) - y(from));
+        // A thin gap between the parts.
+        return height < 0.5 ? "" : `<rect x="${x.toFixed(1)}" y="${Math.min(y(from), y(ends[side])).toFixed(1)}" width="${bar.toFixed(1)}" height="${Math.max(0.5, height - 1).toFixed(1)}" fill="var(--${color})"/>`;
+      });
+      const tip = [dayName(date, { weekday: "short", day: "numeric", month: "short" }), ...series.map(({ key, name }) => `${name}  ${fmt(values[key] ?? 0, 1)} ${unit}`)].join("\n");
+      return `${parts.join("")}
+        ${(days.length - 1 - n) % everyDays === 0 ? `<text class="small" x="${(x + bar / 2).toFixed(1)}" y="${bottom + 16}" text-anchor="middle">${escapeHtml(dayName(date, { weekday: "short", day: "numeric" }))}</text>` : ""}
+        <rect class="hit" x="${(left + n * slot).toFixed(1)}" y="${top}" width="${slot.toFixed(1)}" height="${bottom - top}" data-tip="${escapeHtml(tip)}"/>`;
+    });
+    const sums = series.map(({ key }) => days.reduce((sum, { values }) => sum + (values[key] ?? 0), 0));
+    const figures = series.map(({ name, color, about, down }, n) => {
+      const all = series.reduce((sum, item, k) => sum + (Boolean(item.down) === Boolean(down) ? sums[k] : 0), 0);
+      const share = about ? "" : ` · ${fmt((100 * sums[n]) / all)} %`;
+      return `<div><span><i class="key" style="background:var(--${color})"></i>${about ? term(name, about) : name}</span><b>${fmt(sums[n], sums[n] < 100 ? 1 : 0)} <small>${unit}${share}</small></b></div>`;
+    });
+    return `<div class="panel ${cls}">
+        <h3>${title} <span>${unit} per day, last ${days.length} ${days.length === 1 ? "day" : "days"}</span></h3>
+        <svg viewBox="0 0 ${width} 192" role="img" aria-label="${unit} of each day">
+          ${yAxis(low, high, y, left, right, fmt)}
+          ${bars.join("")}
+        </svg>
+        <div class="stats">${figures.join("")}</div>
       </div>`;
   }
 

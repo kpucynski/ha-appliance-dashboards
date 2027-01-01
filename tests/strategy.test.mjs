@@ -17,6 +17,7 @@ import {
   loadAnalysis,
   loadMeters,
   meterReadings,
+  dailyEnergy,
   phaseBalance,
   phaseShifts,
   POWER_CARD,
@@ -784,13 +785,13 @@ test("load meters follow the limits that are set", async () => {
   const show = (options) => loadMeters(readings, options).map((meter) => [meter.key, meter.limit, meter.unit, meter.state]);
   assert.deepEqual(show({}), []);
   assert.deepEqual(show({ contracted_power: 6 }), [
-    ["power", 6, "kW", "ok"], ["power_l1", 2, "kW", "ok"], ["power_l2", 2, "kW", "warn"], ["power_l3", 2, "kW", "ok"],
+    ["power_l1", 2, "kW", "ok"], ["power_l2", 2, "kW", "warn"], ["power_l3", 2, "kW", "ok"], ["power", 6, "kW", "ok"],
   ]);
   assert.deepEqual(show({ contracted_power: 2.9, main_fuse: 10 }), [
-    ["power", 2.9, "kW", "alarm"], ["current_l1", 10, "A", "ok"], ["current_l2", 10, "A", "ok"], ["current_l3", 10, "A", "ok"],
+    ["current_l1", 10, "A", "ok"], ["current_l2", 10, "A", "ok"], ["current_l3", 10, "A", "ok"], ["power", 2.9, "kW", "alarm"],
   ]);
   // Exported power does not load the connection.
-  assert.equal(loadMeters({ ...readings, total: { p: -5 } }, { contracted_power: 6 })[0].ratio, 0);
+  assert.equal(loadMeters({ ...readings, total: { p: -5 } }, { contracted_power: 6 }).at(-1).ratio, 0);
   const html = await monitorHtml(fixture(), { contracted_power: 6 });
   assert.equal(html.match(/class="gauge"/g).length, 4);
   assert.ok(html.includes("L2</u> · 85 % of 2.0 kW") && !/undefined|NaN|Infinity/.test(html));
@@ -900,7 +901,10 @@ test("the load analysis renders statistics, no statistics and errors", () => {
   card._hass = { ...fixture(), locale: { language: "en" } };
   card._config = { contracted_power: 14 };
   const entities = card._entities();
-  assert.deepEqual(Object.keys(entities), ["power", "energy_import", "energy_export", "reactive_power", "power_factor"]);
+  assert.deepEqual(Object.keys(entities), [
+    "power", "energy_import", "energy_export", "reactive_power", "power_factor", "energy_import_l1", "energy_import_l2", "energy_import_l3",
+    "energy_export_l1", "energy_export_l2", "energy_export_l3", "reactive_energy_import", "reactive_energy_export",
+  ]);
   assert.ok(card._html(entities).includes("Loading"));
   const at = Date.parse("2026-10-15T08:30:00Z");
   card._data = { rows: loadRows(at), at };
@@ -1016,4 +1020,32 @@ test("the shift between the phases comes from the voltages between them", async 
   assert.ok(!/undefined|NaN|Infinity/.test(without + html));
   const odd = show([0, 0, 0]);
   assert.ok(odd.includes("do not fit together") && !/undefined|NaN|Infinity/.test(odd));
+});
+
+test("the phase and reactive energy registers are drawn per day once they are enabled", async () => {
+  const now = Date.parse("2026-10-15T08:30:00Z");
+  const hour = Math.floor(now / HOUR) * HOUR;
+  const rows = (hours, change) => Array.from({ length: hours }, (_, n) => ({ start: hour - (hours - n) * HOUR, change }));
+  const daily = {
+    energy_import_l1: rows(50, 1), energy_import_l2: rows(50, 2), energy_import_l3: [...rows(50, 1), { start: hour, change: -500 }],
+    energy_export_l1: rows(50, 0), reactive_energy_export: rows(50, 0.5),
+  };
+  // 08:00 UTC is 10:00 in Warsaw: 10 hours of today, 24 and then the 16 last hours of the first day.
+  const days = dailyEnergy(daily, now, "Europe/Warsaw");
+  assert.deepEqual(days.map((day) => [day.date, day.values.energy_import_l2, day.values.energy_import_l3]),
+    [["2026-10-13", 32, 16], ["2026-10-14", 48, 24], ["2026-10-15", 20, 10]]);
+  assert.deepEqual(dailyEnergy({}, now, "Europe/Warsaw"), []);
+
+  const card = new AppliancesLoadAnalysisCard();
+  card._hass = { ...fixture(), locale: { language: "en" } };
+  card._config = {};
+  card._data = { rows: loadRows(now), at: now };
+  assert.ok(!card._html(card._entities()).includes("Energy by phase"));
+  card._data = { rows: { ...loadRows(now), daily }, at: now };
+  const html = card._html(card._entities());
+  assert.ok(html.includes("Energy by phase") && html.includes("Reactive energy") && html.includes("kWh · 50 %"));
+  // Registers that never counted stay out.
+  assert.ok(!html.includes("L1 export") && !html.includes(">Imported<") && !/undefined|NaN|Infinity/.test(html));
+  const tips = [...html.matchAll(/class="term" data-tip="([^"]*)"/g)].map((match) => match[1]);
+  for (const tip of tips) assert.ok(tip.length > 10 && tip.length <= 90, tip);
 });
