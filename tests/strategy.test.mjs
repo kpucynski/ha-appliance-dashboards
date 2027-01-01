@@ -747,7 +747,7 @@ test("supply checks grade the worst phase against the limits", async () => {
   const bad = supplyChecks(await readingsOf(hass), { main_fuse: 25, contracted_power: 3.2 });
   assert.equal(state(bad, "voltage"), "alarm");
   assert.equal(state(bad, "frequency"), "warn");
-  assert.equal(state(bad, "tan_phi"), "alarm");
+  assert.equal(state(bad, "tan_phi"), "warn");
   assert.equal(state(bad, "fuse"), "alarm");
   assert.equal(state(bad, "contract"), "warn");
   assert.equal(state(supplyChecks(await readingsOf(hass)), "fuse"), undefined);
@@ -792,7 +792,7 @@ test("load meters follow the limits that are set", async () => {
   assert.equal(loadMeters({ ...readings, total: { p: -5 } }, { contracted_power: 6 })[0].ratio, 0);
   const html = await monitorHtml(fixture(), { contracted_power: 6 });
   assert.equal(html.match(/class="gauge"/g).length, 4);
-  assert.ok(html.includes("L2 · 85 % of 2.0 kW") && !/undefined|NaN|Infinity/.test(html));
+  assert.ok(html.includes("L2</u> · 85 % of 2.0 kW") && !/undefined|NaN|Infinity/.test(html));
   assert.ok(!(await monitorHtml(fixture())).includes("Load meters"));
 });
 
@@ -820,11 +820,11 @@ test("the live power trend joins history and live values", async () => {
   assert.deepEqual(request.entity_ids, [power]);
   assert.deepEqual(card._trend.map((sample) => sample.value), [1000, NaN, 2000, 3000]);
   // The time offline splits the line and does not count: 30 min at 1 kW and 15 min at 2 kW.
-  assert.equal(html.match(/<polyline/g).length, 2);
-  for (const expected of ["Lowest</span><b>1.00", "Mean</span><b>1.33", "Highest</span><b>3.00"]) assert.ok(html.includes(expected), expected);
+  assert.equal(html.match(/<polyline class="duration"/g).length, 2);
+  for (const expected of ["Lowest</u></span><b>1.00", "Mean</u></span><b>1.33", "Highest</u></span><b>3.00"]) assert.ok(html.includes(expected), expected);
   assert.ok(!/undefined|NaN|Infinity/.test(html));
   // Means of 2, 3 and 4 A over the day.
-  assert.ok(html.includes("unbalance <b>33 %") && html.includes("Over 24 hours L1 carries 1.0 A less than the mean of 3.0 A"));
+  assert.ok(html.includes("unbalance</u> <b>33 %") && html.includes("Over 24 hours L1 carries 1.0 A less than the mean of 3.0 A"));
 });
 
 test("phase balance is the share of each current and the largest deviation", async () => {
@@ -949,9 +949,41 @@ test("the tan phi panel draws both signs, and says when the sign is unknown", ()
   };
   assert.ok(!html({}).includes("tan φ history"));
   const signed = html({ hourReactive: rows.hourPower.map((row, n) => ({ ...row, mean: n % 2 ? 0.5 : -0.3 })) });
-  assert.ok(signed.includes("limit ±0.4") && signed.includes("bar over") && signed.includes("below 0 capacitive"));
-  assert.equal(signed.match(/class="limit"/g).length, 2);
+  assert.ok(signed.includes("guide value ±0.4") && signed.includes("bar over") && signed.includes("below 0 capacitive"));
+  assert.equal(signed.match(/class="limit guide"/g).length, 2);
   const unsigned = html({ hourFactor: rows.hourPower.map((row) => ({ ...row, mean: 0.95 })) });
   assert.ok(unsigned.includes("≈ 0.33") && unsigned.includes("Calculated from the power factor"));
   for (const page of [signed, unsigned]) assert.ok(!/undefined|NaN|Infinity/.test(page));
+});
+
+test("a high tan phi only warns on its own row", async () => {
+  const hass = fixture();
+  hass.states[`${METER}reactive_power`].state = "9000";
+  const html = await monitorHtml(hass);
+  assert.ok(html.includes("Supply within limits") && html.includes("Guide value") && html.includes(">High<"));
+  hass.states[`${METER}reactive_power`].state = "1150";
+  assert.equal(supplyChecks(await readingsOf(hass)).find((check) => check.id === "tan_phi").state, "ok");
+});
+
+test("every technical term has a short explanation", async () => {
+  const card = new AppliancesLoadAnalysisCard();
+  card._hass = { ...fixture(), locale: { language: "en" } };
+  card._config = {};
+  const at = Date.parse("2026-10-15T08:30:00Z");
+  card._data = { rows: loadRows(at), at };
+  const html = (await monitorHtml(fixture(), { main_fuse: 25, contracted_power: 14 })) + card._html(card._entities());
+  const tips = [...html.matchAll(/class="term" data-tip="([^"]*)"/g)].map((match) => match[1]);
+  assert.ok(tips.length >= 55, String(tips.length));
+  for (const tip of tips) assert.ok(tip.length > 10 && tip.length <= 90 && tip !== "undefined", tip);
+});
+
+test("the phasor panel shows the phase voltages over each other, 120 degrees apart", async () => {
+  const hass = fixture();
+  const html = await monitorHtml(hass);
+  assert.equal(html.match(/class="wave"/g).length, 3);
+  assert.equal(html.match(/>120°</g).length, 2);
+  hass.states[`${METER}voltage_l2`].state = "unavailable";
+  const partial = await monitorHtml(hass);
+  assert.equal(partial.match(/class="wave"/g).length, 2);
+  assert.ok(!/undefined|NaN|Infinity/.test(partial));
 });
