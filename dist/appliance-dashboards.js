@@ -1954,6 +1954,7 @@ const ENERGY_STYLE = `
   .bar.over { fill: var(--warn); }
   .limit.guide { stroke: var(--warn); }
   .bar.import { fill: var(--l1); } .bar.export { fill: var(--l2); }
+  .wave { fill: none; stroke-width: 2; stroke-linejoin: round; }
   .duration { fill: none; stroke: var(--l1); stroke-width: 2; stroke-linejoin: round; }
   .area { fill: var(--l1); opacity: 0.12; }
   .hit { fill: transparent; }
@@ -1964,7 +1965,7 @@ const ENERGY_STYLE = `
   .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
   .term { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
   .tip { position: absolute; z-index: 10; pointer-events: none; padding: 5px 9px; border-radius: 4px; font-size: 12px; line-height: 1.4;
-    width: max-content; max-width: min(260px, calc(100% - 24px)); box-sizing: border-box;
+    white-space: pre-line; width: max-content; max-width: min(260px, calc(100% - 24px)); box-sizing: border-box;
     background: var(--primary-text-color); color: var(--card-background-color, #fff); display: none; }
   .full, .gauges-panel { grid-column: 1 / -1; }
   @container (min-width: 620px) {
@@ -2007,9 +2008,43 @@ const TERMS = {
   base: "Lowest 15-minute mean: what always runs.",
   load_factor: "Mean ÷ peak power. Higher means steadier use.",
   duration: "How much of the time the power was at or above a level.",
+  import: "Power comes in from the grid.",
+  export: "Your own surplus power goes out to the grid.",
+  status: "Worst result of the supply quality checks below.",
+  tariff: "The meter counts energy in this tariff now.",
+  live: "Total active power, as the meter reported it.",
+  lowest: "Lowest power in the last 60 minutes.",
+  mean: "Average power over the last 60 minutes.",
+  highest: "Highest power in the last 60 minutes.",
+  angle: "Shift between voltage and current. 0° is ideal.",
+  inductive: "Current lags the voltage, as with motors.",
+  capacitive: "Current leads the voltage, as with many power supplies.",
+  waves: "Voltage and current of each phase, as ideal sine curves. Distortion is not shown.",
+  wave_u: "The three voltages peak a third of a period apart.",
+  wave_i: "Higher curves carry more current. A shift from the voltage is φ.",
+  load_total: "Total power against the contracted power.",
+  load_phase_fuse: "Current of this phase against the main fuse.",
+  load_phase_contract: "Power of this phase against a third of the contracted power.",
+  balance_now: "Share of each phase in the present current.",
+  balance_day: "Share of each phase in the mean current of 24 hours.",
+  table: "Present readings of each phase.",
+  phase: "One of the live wires of the supply.",
+  total: "All phases together.",
+  quality: "Present values against the usual limits for a public supply.",
+  energy_today: "Energy taken from the grid since midnight.",
+  energy_month: "Energy taken from the grid since the 1st.",
+  exported: "Energy sent to the grid since the 1st.",
+  month_peak: "Highest momentary power since the 1st.",
+  heat: "Energy used in each hour. Red hours use the most.",
+  contracted: "The power agreed with the grid operator.",
+  tan_low: "Little reactive power for the load.",
+  tan_high: "Much reactive power for the load. Only a hint.",
+  tan_period: "All reactive energy over all active energy of the period.",
 };
 
 const term = (name, key) => `<u class="term" data-tip="${escapeHtml(TERMS[key])}">${name}</u>`;
+
+const svgTerm = (name, key, place) => `<text ${place}><tspan class="term" data-tip="${escapeHtml(TERMS[key])}">${name}</tspan></text>`;
 
 const TOUCH_TIP_MS = 6000;
 
@@ -2017,6 +2052,25 @@ const TOUCH_TIP_MS = 6000;
 class EnergyCard extends DrawingCard {
   get _style() {
     return ENERGY_STYLE;
+  }
+
+  // The charts are drawn for the width of the card, so that their text keeps its size.
+  connectedCallback() {
+    super.connectedCallback();
+    if (typeof ResizeObserver === "undefined") return;
+    this._observer ??= new ResizeObserver(([entry]) => {
+      const width = Math.round(entry.contentRect.width);
+      if (!width || width === this._width) return;
+      this._width = width;
+      this._signature = null;
+      this._render();
+    });
+    this._observer.observe(this);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._observer?.disconnect();
   }
 
   _paint(html) {
@@ -2091,6 +2145,15 @@ export function tanHistory({ hourPower = [], hourReactive = [], hourFactor = [] 
   };
 }
 
+// The sine curves of the phases from their effective values: peaks of voltage and current and the angle (radians) by
+// which each lags the voltage of L1. The voltages are taken as 120 degrees apart, as in the phasor diagram.
+export function phaseWaves(phases) {
+  return phases.map(({ phase, u, i, p, q }, n) => {
+    const shift = (2 * Math.PI * n) / 3;
+    return { phase, u: { peak: u * Math.SQRT2, lag: shift }, i: { peak: Math.abs(i) * Math.SQRT2, lag: shift + Math.atan2(q, p) } };
+  });
+}
+
 // Round steps for about `count` ticks over a span.
 const tickStep = (span, count) => {
   const raw = span / count;
@@ -2150,7 +2213,7 @@ export class AppliancesPowerMonitorCard extends EnergyCard {
       <div class="panel">
         <h3>${term("Active power", "active")}</h3>
         <div class="hero"${ref("power")}>${fmt(Math.abs(total.p), 2)}<small>kW</small></div>
-        <div class="direction">${!online ? "No data" : exporting ? "Exporting to the grid" : "Importing from the grid"}</div>
+        <div class="direction">${!online ? "No data" : exporting ? term("Exporting to the grid", "export") : term("Importing from the grid", "import")}</div>
         <div class="stats">
           ${stat("apparent_power", term("Apparent S", "apparent"), fmt(total.s, 2), "kVA")}
           ${stat("reactive_power", term("Reactive Q", "reactive"), fmt(total.q, 2), "kvar")}
@@ -2178,18 +2241,18 @@ export class AppliancesPowerMonitorCard extends EnergyCard {
         <td${ref(`power_factor_${phase}`)}>${fmt(pf, 2)}</td></tr>`;
     const table = phases.length
       ? `<div class="panel wide">
-        <h3>Phase measurements <span>U bar ±10 % of ${nominal} V · I bar 0–${fmt(currentScale)} A</span></h3>
-        <table><thead><tr><th>Phase</th><th>${term("U", "voltage")} (V)</th><th>${term("I", "current")} (A)</th><th>${term("P", "active")} (kW)</th><th>${term("S", "apparent")} (kVA)</th><th>${term("Q", "reactive")} (kvar)</th><th>${term("PF", "power_factor")}</th></tr></thead>
+        <h3>${term("Phase measurements", "table")} <span>U bar ±10 % of ${nominal} V · I bar 0–${fmt(currentScale)} A</span></h3>
+        <table><thead><tr><th>${term("Phase", "phase")}</th><th>${term("U", "voltage")} (V)</th><th>${term("I", "current")} (A)</th><th>${term("P", "active")} (kW)</th><th>${term("S", "apparent")} (kVA)</th><th>${term("Q", "reactive")} (kvar)</th><th>${term("PF", "power_factor")}</th></tr></thead>
         <tbody>${phases.map(row).join("")}
-          ${entities.current_n ? `<tr><td><i class="key" style="background:var(--muted)"></i>N</td><td></td><td${ref("current_n")}>${fmt(readings.neutral, 2)}${currentBar(readings.neutral, "var(--muted)")}</td><td></td><td></td><td></td><td></td></tr>` : ""}
-          <tr class="total"><td>Total</td><td></td><td></td><td${ref("power")}>${fmt(total.p, 2)}</td><td${ref("apparent_power")}>${fmt(total.s, 2)}</td><td${ref("reactive_power")}>${fmt(total.q, 2)}</td><td${ref("power_factor")}>${fmt(total.pf, 2)}</td></tr>
+          ${entities.current_n ? `<tr><td><i class="key" style="background:var(--muted)"></i>${term("N", "neutral")}</td><td></td><td${ref("current_n")}>${fmt(readings.neutral, 2)}${currentBar(readings.neutral, "var(--muted)")}</td><td></td><td></td><td></td><td></td></tr>` : ""}
+          <tr class="total"><td>${term("Total", "total")}</td><td></td><td></td><td${ref("power")}>${fmt(total.p, 2)}</td><td${ref("apparent_power")}>${fmt(total.s, 2)}</td><td${ref("reactive_power")}>${fmt(total.q, 2)}</td><td${ref("power_factor")}>${fmt(total.pf, 2)}</td></tr>
         </tbody></table>
         ${calculated.has("reactive_power") || calculated.has("apparent_power") ? `<div class="note">S and Q are calculated from U, I and P. Enable the meter's apparent and reactive power sensors for measured values and to tell inductive from capacitive load.</div>` : ""}
       </div>`
       : "";
 
     const checksPanel = `<div class="panel">
-        <h3>Supply quality <span>present values</span></h3>
+        <h3>${term("Supply quality", "quality")} <span>present values</span></h3>
         ${checks.map((check) => `<div class="check"><i class="lamp ${check.state}"></i><span>${term(escapeHtml(check.name), CHECK_TERMS[check.id] ?? check.id)}</span>
             <b>${check.id === "unbalance" ? approx("line_voltage") : ""}${check.id === "voltage" && check.value > 0 ? "+" : ""}${fmt(check.value, check.digits)}${finite(check.value) && check.unit ? ` ${check.unit}` : ""}</b>
             <small>${check.id === "tan_phi" ? "Guide value" : "Limit"} ${escapeHtml(check.limit)}${check.detail ? ` · ${escapeHtml(check.detail)}` : ""}</small>
@@ -2201,13 +2264,14 @@ export class AppliancesPowerMonitorCard extends EnergyCard {
         <div class="header">
           <span class="title">${escapeHtml(this._config.title ?? "Power monitor")}</span>
           <span class="model">${escapeHtml(modelOf(this._hass, entities.power))}</span>
-          ${Number.isFinite(tariff) && tariff > 0 ? `<span class="chip"${ref("active_tariff")}>Tariff T${tariff}</span>` : ""}
-          <span class="chip"><i class="lamp ${overall}"></i>${status}</span>
+          ${Number.isFinite(tariff) && tariff > 0 ? `<span class="chip"${ref("active_tariff")}>${term(`Tariff T${tariff}`, "tariff")}</span>` : ""}
+          <span class="chip"><i class="lamp ${overall}"></i>${term(status, "status")}</span>
         </div>
         <div class="panels monitor">
           ${totals}
           ${this._strip(entities, states, fmt, ref)}
           ${phases.length === 3 ? this._phasors(phases, nominal) : ""}
+          ${phases.length === 3 ? this._waves(phases, readings.frequency, fmt) : ""}
           ${this._loadMeters(meters, options, fmt, ref)}
           ${phases.length === 3 ? this._balance(phases, meters.length ? "" : "full", fmt) : ""}
           ${table}
@@ -2265,8 +2329,8 @@ export class AppliancesPowerMonitorCard extends EnergyCard {
   _balance(phases, cls, fmt) {
     const now = phaseBalance(phases.map((phase) => phase.i));
     const day = phaseBalance(phases.map(({ phase }) => this._means?.[phase] ?? NaN));
-    const row = (name, balance) => `<div class="balance">
-        <div><span>${name}</span><span>${balance ? `${term("unbalance", "current_unbalance")} <b>${fmt(balance.unbalance)} %</b>` : "no data"}</span></div>
+    const row = (name, key, balance) => `<div class="balance">
+        <div><span>${term(name, key)}</span><span>${balance ? `${term("unbalance", "current_unbalance")} <b>${fmt(balance.unbalance)} %</b>` : "no data"}</span></div>
         ${balance ? `<div class="shares">${balance.shares.map((share, n) => `<i style="flex:${share.toFixed(2)};background:var(--l${n + 1})"></i>`).join("")}</div>
         <div>${balance.shares.map((share, n) => `<span><i class="key" style="background:var(--l${n + 1})"></i>L${n + 1} <b>${fmt(share)} %</b></span>`).join("")}</div>` : ""}</div>`;
     const basis = day ?? now;
@@ -2274,7 +2338,7 @@ export class AppliancesPowerMonitorCard extends EnergyCard {
       ? `<div class="note">${day ? "Over 24 hours" : "Now"} L${basis.worst + 1} carries ${fmt(Math.abs(basis.deviation), 1)} A ${basis.deviation < 0 ? "less" : "more"} than the mean of ${fmt(basis.mean, 1)} A per phase.</div>`
       : "";
     return `<div class="panel ${cls}"><h3>${term("Phase load balance", "balance")} <span>share of current, marks at ⅓</span></h3>
-        ${row("Now", now)}${row("Mean of 24 h", day)}${hint}</div>`;
+        ${row("Now", "balance_now", now)}${row("Mean of 24 h", "balance_day", day)}${hint}</div>`;
   }
 
   _loadMeters(meters, { main_fuse: fuse }, fmt, ref) {
@@ -2298,7 +2362,7 @@ export class AppliancesPowerMonitorCard extends EnergyCard {
             ${finite(ratio) ? `<path class="needle" d="M${at(ratio, radius - 6)} L${cx},${cy}"/>` : ""}<circle class="hub" cx="${cx}" cy="${cy}" r="5"/>
           </svg>
           <b>${fmt(value, digits)} <small>${unit}</small></b>
-          <span><i class="lamp ${state}"></i>${name} · ${fmt(ratio * 100)} % of ${fmt(limit, 1)} ${unit}</span>
+          <span><i class="lamp ${state}"></i>${term(name, key === "power" ? "load_total" : fuse ? "load_phase_fuse" : "load_phase_contract")} · ${fmt(ratio * 100)} % of ${fmt(limit, 1)} ${unit}</span>
         </div>`;
     });
     const basis = fuse ? "phases against the main fuse" : meters.length > 1 ? "phases against a third of the contract" : "";
@@ -2360,9 +2424,9 @@ export class AppliancesPowerMonitorCard extends EnergyCard {
           ${Number.isFinite(last.value) ? `<circle cx="${right}" cy="${y(last.value).toFixed(1)}" r="4" fill="var(--l1)"/>` : ""}
           ${[60, 45, 30, 15, 0].map((ago) => `<text class="small" x="${x(now - ago * 60000).toFixed(1)}" y="${bottom + 16}" text-anchor="${ago === 0 ? "end" : ago === 60 ? "start" : "middle"}">${ago ? `−${ago} min` : "now"}</text>`).join("")}`;
     }
-    const figure = (name, value) => `<div><span>${name}</span><b>${fmt(value, 2)} <small>kW</small></b></div>`;
+    const figure = (name, value) => `<div><span>${term(name, name.toLowerCase())}</span><b>${fmt(value, 2)} <small>kW</small></b></div>`;
     return `<div class="panel fixed"${ref("power")}>
-        <h3>Live power <span>last 60 min, kW</span></h3>
+        <h3>${term("Live power", "live")} <span>last 60 min, kW</span></h3>
         <svg viewBox="0 0 380 198" role="img" aria-label="Total active power in the last 60 minutes">${plot}</svg>
         <div class="stats">
           ${figure("Lowest", values.length ? Math.min(...values) : NaN)}
@@ -2404,9 +2468,10 @@ export class AppliancesPowerMonitorCard extends EnergyCard {
     });
     const angles = phases.map(({ phase, p, q }, n) => {
       const phi = (Math.atan2(q, p) * 180) / Math.PI;
+      const kind = Math.abs(phi) > 90 ? "export" : phi < 0 ? "capacitive" : "inductive";
       return `<rect x="282" y="${78 + n * 40}" width="10" height="10" rx="2" fill="var(--${phase})"/>
-        <text x="298" y="${87 + n * 40}">φ${n + 1}  ${finite(phi) ? `${signed ? "" : "±"}${Math.round(phi)}°` : "–"}</text>
-        <text x="298" y="${102 + n * 40}" class="small">${!finite(phi) || !signed ? "" : Math.abs(phi) > 90 ? "export" : phi < 0 ? "capacitive" : "inductive"}</text>`;
+        ${svgTerm(`φ${n + 1}  ${finite(phi) ? `${signed ? "" : "±"}${Math.round(phi)}°` : "–"}`, "angle", `x="298" y="${87 + n * 40}"`)}
+        ${finite(phi) && signed ? svgTerm(kind, kind, `x="298" y="${102 + n * 40}" class="small"`) : ""}`;
     });
     return `<div class="panel fixed">
         <h3>${term("Phasor diagram", "phasors")} <span>thin U · thick I</span></h3>
@@ -2415,6 +2480,47 @@ export class AppliancesPowerMonitorCard extends EnergyCard {
           <path class="axis" d="M50,128 H250 M150,28 V228"/>
           ${body.join("")}${angles.join("")}
         </svg>
+      </div>`;
+  }
+
+  // The voltages of the phases over each other and below them, on the same time axis, their currents.
+  _waves(phases, frequency, fmt) {
+    const waves = phaseWaves(phases);
+    const width = Math.max(260, (this._width ?? 1000) - 60);
+    const period = 1000 / (frequency > 0 ? frequency : 50);
+    const span = period * (width < 500 ? 1 : 2);
+    const [left, right, bottom] = [40, width - 2, 318];
+    const x = (ms) => left + ((right - left) * ms) / span;
+    const at = ({ peak, lag }, ms) => peak * Math.sin((2 * Math.PI * ms) / period - lag);
+    const plot = (kind, top, height, least) => {
+      const high = Math.max(least, ...waves.map((wave) => wave[kind].peak).filter(Number.isFinite)) * 1.12;
+      const y = (value) => top + (height * (high - value)) / (2 * high);
+      const steps = Math.ceil((right - left) / 5);
+      return `${yAxis(-high, high, y, left, right, fmt)}
+          ${waves.filter((wave) => finite(wave[kind].peak, wave[kind].lag)).map((wave) => `<polyline class="wave" stroke="var(--${wave.phase})" points="${
+            Array.from({ length: steps + 1 }, (_, n) => `${x((span * n) / steps).toFixed(1)},${y(at(wave[kind], (span * n) / steps)).toFixed(1)}`).join(" ")}"/>`).join("")}`;
+    };
+    const list = (kind, ms, digits) => waves.map((wave) => fmt(at(wave[kind], ms), digits)).join(" / ");
+    const columns = 20 * Math.round(span / period);
+    const slot = (right - left) / columns;
+    const hits = Array.from({ length: columns }, (_, n) => {
+      const ms = (span * (n + 0.5)) / columns;
+      return `<rect class="hit" x="${(left + n * slot).toFixed(1)}" y="22" width="${slot.toFixed(1)}" height="${bottom - 22}"
+          data-tip="${fmt(ms, 1)} ms, L1 / L2 / L3
+U ${list("u", ms, 0)} V
+I ${list("i", ms, 1)} A"/>`;
+    });
+    const marks = Array.from({ length: Math.round((4 * span) / period) + 1 }, (_, n) => (n * period) / 4);
+    return `<div class="panel full">
+        <h3>${term("Phase sine curves", "waves")} <span>drawn from U, I and φ, not recorded</span></h3>
+        <div class="legend">${phases.map(({ phase }) => `<span><i class="key" style="background:var(--${phase})"></i>${phase.toUpperCase()}</span>`).join("")}</div>
+        <svg viewBox="0 0 ${width} 338" role="img" aria-label="Sine curves of the phase voltages and currents">
+          ${svgTerm("Voltage, V", "wave_u", `class="small" x="0" y="12"`)}${plot("u", 22, 136, 1)}
+          ${svgTerm("Current, A", "wave_i", `class="small" x="0" y="178"`)}${plot("i", 188, 130, 0.1)}
+          ${marks.map((ms, n) => `<text class="small" x="${x(ms).toFixed(1)}" y="${bottom + 16}" text-anchor="${n === 0 ? "start" : n === marks.length - 1 ? "end" : "middle"}">${fmt(ms)}${n === marks.length - 1 ? " ms" : ""}</text>`).join("")}
+          ${hits.join("")}
+        </svg>
+        ${phases.every((phase) => phase.signed) ? "" : '<div class="note">Without the meter\'s reactive power sensors every current is drawn as lagging its voltage.</div>'}
       </div>`;
   }
 }
@@ -2548,22 +2654,14 @@ export class AppliancesLoadAnalysisCard extends EnergyCard {
   }
 
   connectedCallback() {
+    super.connectedCallback();
     this._refresh ??= setInterval(() => this._render(), 60000);
-    if (typeof ResizeObserver !== "undefined") {
-      this._observer ??= new ResizeObserver(([entry]) => {
-        const width = Math.round(entry.contentRect.width);
-        if (!width || width === this._width) return;
-        this._width = width;
-        this._render();
-      });
-      this._observer.observe(this);
-    }
   }
 
   disconnectedCallback() {
+    super.disconnectedCallback();
     clearInterval(this._refresh);
     this._refresh = null;
-    this._observer?.disconnect();
   }
 
   _entities() {
@@ -2653,12 +2751,12 @@ export class AppliancesLoadAnalysisCard extends EnergyCard {
     const kpi = (name, value, unit, detail, entity) => `<div class="kpi"${entity ? ` data-entity="${escapeHtml(entity)}"` : ""}>
         <span>${name}</span><b>${value}<small>${unit}</small></b><span>${escapeHtml(detail)}</span></div>`;
     const kpis = [
-      kpi("Energy today", fmt(data.today, 1), "kWh", change(data.todayChange, "yesterday"), entities.energy_import),
-      kpi("Energy this month", fmt(data.month, data.month < 100 ? 1 : 0), "kWh", change(data.monthChange, "last month"), entities.energy_import),
-      data.exportMonth > 0 && kpi("Exported this month", fmt(data.exportMonth, 1), "kWh", "to the grid", entities.energy_export),
+      kpi(term("Energy today", "energy_today"), fmt(data.today, 1), "kWh", change(data.todayChange, "yesterday"), entities.energy_import),
+      kpi(term("Energy this month", "energy_month"), fmt(data.month, data.month < 100 ? 1 : 0), "kWh", change(data.monthChange, "last month"), entities.energy_import),
+      data.exportMonth > 0 && kpi(term("Exported this month", "exported"), fmt(data.exportMonth, 1), "kWh", "to the grid", entities.energy_export),
       kpi(term("Peak demand, 24 h", "peak"), fmt(data.peak?.kw, 2), "kW",
         data.peak ? `15 min from ${localTime(data.peak.start, zone).clock}${contracted ? `, ${fmt((100 * data.peak.kw) / contracted)} % of contract` : ""}` : "–", entities.power),
-      kpi("Highest power this month", fmt(data.monthPeak?.max, 2), "kW",
+      kpi(term("Highest power this month", "month_peak"), fmt(data.monthPeak?.max, 2), "kW",
         data.monthPeak ? `${moment(data.monthPeak.start)}–${localTime(data.monthPeak.end, zone).clock}` : "–", entities.power),
       kpi(term("Base load, 24 h", "base"), fmt(data.base, 2), "kW", data.base >= 0 ? `${fmt(data.base * 24, 1)} kWh a day` : "lowest 15 min", entities.power),
       kpi(term("Load factor, 24 h", "load_factor"), fmt(data.loadFactor), "%", "mean over peak demand", entities.power),
@@ -2702,11 +2800,11 @@ export class AppliancesLoadAnalysisCard extends EnergyCard {
     const px = peak && x(peak.start) + slot / 2;
     return `<div class="panel wide">
         <h3>${term("15-minute demand", "demand")} <span>last 24 h, mean power in kW</span></h3>
-        ${low < 0 ? '<div class="legend"><span><i class="key" style="background:var(--l1)"></i>Import</span><span><i class="key" style="background:var(--l2)"></i>Export</span></div>' : ""}
+        ${low < 0 ? `<div class="legend"><span><i class="key" style="background:var(--l1)"></i>${term("Import", "import")}</span><span><i class="key" style="background:var(--l2)"></i>${term("Export", "export")}</span></div>` : ""}
         <svg viewBox="0 0 ${width} 212" role="img" aria-label="Mean power of each quarter of an hour in the last 24 hours">
           ${yAxis(low, high, y, left, right, fmt)}
           ${marks.join("")}
-          ${contracted ? `<path class="limit" d="M${left},${y(contracted).toFixed(1)} H${right}"/><text class="small halo" x="${right}" y="${(y(contracted) - 5).toFixed(1)}" text-anchor="end">Contracted ${fmt(contracted, 1)} kW</text>` : ""}
+          ${contracted ? `<path class="limit" d="M${left},${y(contracted).toFixed(1)} H${right}"/><text class="small halo" x="${right}" y="${(y(contracted) - 8).toFixed(1)}" text-anchor="end"><tspan class="term" data-tip="${TERMS.contracted}">Contracted ${fmt(contracted, 1)} kW</tspan></text>` : ""}
           ${peak?.kw > 0 ? `<text class="halo" x="${px.toFixed(1)}" y="${(y(peak.kw) - 5).toFixed(1)}" text-anchor="${px > right - 60 ? "end" : px < left + 60 ? "start" : "middle"}">Peak ${fmt(peak.kw, 2)}</text>` : ""}
         </svg>
       </div>`;
@@ -2738,10 +2836,10 @@ export class AppliancesLoadAnalysisCard extends EnergyCard {
       if (at.minute < 60) days.push(`<path class="axis" d="M${x(t).toFixed(1)},${bottom} v5"/><text class="small" x="${(x(t) + 4).toFixed(1)}" y="${bottom + 16}">${escapeHtml(x(t) < right - 44 ? dayName(at.date, width < 500 ? { weekday: "short" } : { weekday: "short", day: "numeric" }) : "")}</text>`);
     }
     const limit = (value) => `<path class="limit guide" d="M${left},${y(value).toFixed(1)} H${right}"/>`;
-    const figure = (name, value) => `<div><span>${name}</span><b>${signed || !finite(value) ? "" : "≈ "}${fmt(value, 2)}</b></div>`;
+    const figure = (name, value) => `<div><span>${term(name, "tan_period")}</span><b>${signed || !finite(value) ? "" : "≈ "}${fmt(value, 2)}</b></div>`;
     return `<div class="panel wide">
         <h3><i class="plain">${term("tan φ history", "tan_phi")}</i><span>last 7 days by hour, guide value ${low < 0 ? "±" : ""}${fmt(TAN_PHI_LIMIT, 1)}</span></h3>
-        <div class="legend"><span><i class="key" style="background:var(--l1)"></i>Up to ${fmt(TAN_PHI_LIMIT, 1)}</span><span><i class="key" style="background:var(--warn)"></i>Over ${fmt(TAN_PHI_LIMIT, 1)}</span>${signed ? "<span>above 0 inductive, below 0 capacitive</span>" : ""}</div>
+        <div class="legend"><span><i class="key" style="background:var(--l1)"></i>${term(`Up to ${fmt(TAN_PHI_LIMIT, 1)}`, "tan_low")}</span><span><i class="key" style="background:var(--warn)"></i>${term(`Over ${fmt(TAN_PHI_LIMIT, 1)}`, "tan_high")}</span>${signed ? "<span>above 0 inductive, below 0 capacitive</span>" : ""}</div>
         <svg viewBox="0 0 ${width} 192" role="img" aria-label="Tan phi of each hour in the last 7 days">
           ${yAxis(low, high, y, left, right, fmt)}
           ${bars.join("")}${limit(TAN_PHI_LIMIT)}${low < 0 ? limit(-TAN_PHI_LIMIT) : ""}${days.join("")}
@@ -2764,7 +2862,7 @@ export class AppliancesLoadAnalysisCard extends EnergyCard {
             fill="${color(value)}" data-tip="${escapeHtml(dayName(date, { weekday: "short", day: "numeric", month: "short" }))}, ${hour}–${hour + 1} h  ${fmt(value, 2)} kWh"/>`).join("")}
         <text class="small" x="${width}" y="${n * row + 13}" text-anchor="end">${fmt(total, 1)}</text>`);
     return `<div class="panel">
-        <h3>Load heat map <span>kWh per hour, day total on the right</span></h3>
+        <h3>${term("Load heat map", "heat")} <span>kWh per hour, day total on the right</span></h3>
         <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Energy of each hour over the last ${days.length} days">
           ${rows.join("")}
           ${[0, 6, 12, 18].map((hour) => `<text class="small" x="${(left + hour * cell).toFixed(1)}" y="${height - 4}">${hour}:00</text>`).join("")}
@@ -2793,7 +2891,7 @@ export class AppliancesLoadAnalysisCard extends EnergyCard {
           ${yAxis(low, high, y, left, right, fmt)}
           <path class="area" d="M${x(0)},${y(0).toFixed(1)} L${points.join(" L")} L${x(1)},${y(0).toFixed(1)} Z"/>
           <polyline class="duration" points="${points.join(" ")}"/>
-          ${contracted ? `<path class="limit" d="M${left},${y(contracted).toFixed(1)} H${right}"/><text class="small halo" x="${right}" y="${(y(contracted) - 5).toFixed(1)}" text-anchor="end">Contracted ${fmt(contracted, 1)} kW</text>` : ""}
+          ${contracted ? `<path class="limit" d="M${left},${y(contracted).toFixed(1)} H${right}"/><text class="small halo" x="${right}" y="${(y(contracted) - 8).toFixed(1)}" text-anchor="end"><tspan class="term" data-tip="${TERMS.contracted}">Contracted ${fmt(contracted, 1)} kW</tspan></text>` : ""}
           ${[0, 25, 50, 75, 100].map((share) => `<text class="small" x="${x(share / 100).toFixed(1)}" y="${bottom + 16}" text-anchor="${share === 0 ? "start" : share === 100 ? "end" : "middle"}">${share} %</text>`).join("")}
           ${hits.join("")}
         </svg>

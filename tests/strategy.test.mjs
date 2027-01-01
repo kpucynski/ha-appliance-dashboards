@@ -18,6 +18,7 @@ import {
   loadMeters,
   meterReadings,
   phaseBalance,
+  phaseWaves,
   POWER_CARD,
   quarterDemand,
   supplyChecks,
@@ -792,7 +793,7 @@ test("load meters follow the limits that are set", async () => {
   assert.equal(loadMeters({ ...readings, total: { p: -5 } }, { contracted_power: 6 })[0].ratio, 0);
   const html = await monitorHtml(fixture(), { contracted_power: 6 });
   assert.equal(html.match(/class="gauge"/g).length, 4);
-  assert.ok(html.includes("L2 · 85 % of 2.0 kW") && !/undefined|NaN|Infinity/.test(html));
+  assert.ok(html.includes("L2</u> · 85 % of 2.0 kW") && !/undefined|NaN|Infinity/.test(html));
   assert.ok(!(await monitorHtml(fixture())).includes("Load meters"));
 });
 
@@ -820,8 +821,8 @@ test("the live power trend joins history and live values", async () => {
   assert.deepEqual(request.entity_ids, [power]);
   assert.deepEqual(card._trend.map((sample) => sample.value), [1000, NaN, 2000, 3000]);
   // The time offline splits the line and does not count: 30 min at 1 kW and 15 min at 2 kW.
-  assert.equal(html.match(/<polyline/g).length, 2);
-  for (const expected of ["Lowest</span><b>1.00", "Mean</span><b>1.33", "Highest</span><b>3.00"]) assert.ok(html.includes(expected), expected);
+  assert.equal(html.match(/<polyline class="duration"/g).length, 2);
+  for (const expected of ["Lowest</u></span><b>1.00", "Mean</u></span><b>1.33", "Highest</u></span><b>3.00"]) assert.ok(html.includes(expected), expected);
   assert.ok(!/undefined|NaN|Infinity/.test(html));
   // Means of 2, 3 and 4 A over the day.
   assert.ok(html.includes("unbalance</u> <b>33 %") && html.includes("Over 24 hours L1 carries 1.0 A less than the mean of 3.0 A"));
@@ -973,6 +974,26 @@ test("every technical term has a short explanation", async () => {
   card._data = { rows: loadRows(at), at };
   const html = (await monitorHtml(fixture(), { main_fuse: 25, contracted_power: 14 })) + card._html(card._entities());
   const tips = [...html.matchAll(/class="term" data-tip="([^"]*)"/g)].map((match) => match[1]);
-  assert.ok(tips.length >= 25, String(tips.length));
+  assert.ok(tips.length >= 55, String(tips.length));
   for (const tip of tips) assert.ok(tip.length > 10 && tip.length <= 90 && tip !== "undefined", tip);
+});
+
+test("the sine curves show the phases 120 degrees apart and each current behind its voltage by phi", async () => {
+  const phase = (name, p, q) => ({ phase: name, u: 230, i: 10, p, q });
+  const [l1, l2, l3] = phaseWaves([phase("l1", 2, 2), phase("l2", 2, -2), phase("l3", -2, 0)]);
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} ${b}`);
+  near(l1.u.peak, 325.269119);
+  near(l1.i.peak, 14.142136);
+  near(l2.u.lag - l1.u.lag, (2 * Math.PI) / 3);
+  near(l1.i.lag - l1.u.lag, Math.PI / 4);
+  near(l2.i.lag - l2.u.lag, -Math.PI / 4);
+  near(l3.i.lag - l3.u.lag, Math.PI);
+
+  const hass = fixture();
+  const html = await monitorHtml(hass);
+  assert.equal(html.match(/class="wave"/g).length, 6);
+  hass.states[`${METER}voltage_l2`].state = "unavailable";
+  const partial = await monitorHtml(hass);
+  assert.equal(partial.match(/class="wave"/g).length, 5);
+  assert.ok(!/undefined|NaN|Infinity/.test(partial));
 });
