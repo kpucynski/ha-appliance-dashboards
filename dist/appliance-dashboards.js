@@ -1,7 +1,7 @@
 // Dashboard strategy "custom:appliances": a heat pump page (Rotenso Aquami, drawn by the Heat Pump Hydraulic
 // Card, with the heating curve drawn by appliances-heating-curve-card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card, and an
 // optional Particle+, drawn by appliances-particle-card), an air quality page from all air sensors of the home
-// (appliances-air-quality-card, appliances-air-analysis-card), and with a Hager energy meter an electrical energy page
+// (appliances-air-quality-card, appliances-sun-card, appliances-air-analysis-card), and with a Hager energy meter an electrical energy page
 // (appliances-power-monitor-card, appliances-load-analysis-card), built from the entities of their integrations.
 
 export const VERSION = "0.5.0";
@@ -765,17 +765,19 @@ export function purifierView(hass, options = {}) {
 }
 
 // Only with sensors of the air indoors; outdoor ones alone make no page.
-export function airView(hass, { airCard = {}, grenton = {} } = {}) {
+export function airView(hass, { airCard = {}, sunCard = {}, grenton = {} } = {}) {
   const { sensors: overrides, title, comfort } = airCard ?? {};
   const sensors = airSensors(hass, { overrides, grenton });
   if (!sensors.some((sensor) => sensor.place !== "outdoor")) return null;
   const wide = (type, options) => ({ type: "grid", column_span: 3, cards: [{ type: `custom:${type}`, ...options, ...(comfort && { comfort }), sensors, grid_options: FULL }] });
+  const { blinds, ...sunOptions } = sunCard ?? {};
   const others = Object.values(hass.states)
     .filter((state) => AIR_OTHER_CLASSES.includes(state.attributes?.device_class) && !hass.entities?.[state.entity_id]?.hidden && !(state.entity_id in (overrides ?? {})))
     .map((state) => state.entity_id)
     .sort();
   const page = view("Air Quality", "air-quality", "mdi:weather-windy", [], [
     wide(AIR_CARD, title && { title }),
+    sunCard !== null && { type: "grid", column_span: 3, cards: [{ type: `custom:${SUN_CARD}`, ...sunOptions, blinds: houseBlinds(hass, { overrides: blinds, rotation: sunOptions.house_rotation }), grid_options: FULL }] },
     wide(AIR_ANALYSIS_CARD),
     section("Other air sensors", "mdi:molecule", others.map((entity) => tile(entity)), { column_span: 3 }),
   ]);
@@ -880,7 +882,7 @@ export async function generateDashboard(config, hass) {
       heatPumpView(hass, { hydraulicCard, heatPumpCard: config.heat_pump_card, heatingCurveCard: config.heating_curve_card, grenton, grid, floorHeating, thermostats }),
       ventilationView(hass, { ventilationCard: config.ventilation_card, grenton }),
       purifierView(hass, { particleCard: config.particle_card }),
-      airView(hass, { airCard: config.air_card, grenton }),
+      airView(hass, { airCard: config.air_card, sunCard: config.sun_card, grenton }),
       energyView(hass, { energyCard: config.energy_card, priceCard: config.price_card }),
     ].filter(Boolean),
   };
@@ -2043,7 +2045,7 @@ const ENERGY_STYLE = `
   @container (min-width: 1000px) {
     .monitor { grid-template-columns: repeat(12, minmax(0, 1fr)); }
     .monitor > .panel { grid-column: span 4; } .monitor > .wide { grid-column: span 8; } .monitor > .full { grid-column: 1 / -1; }
-    .monitor > .gauges-panel { grid-column: span 8; }
+    .monitor > .gauges-panel { grid-column: span 8; } .monitor > .half { grid-column: span 6; }
     .analysis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .analysis .wide { grid-column: 1 / -1; }
   }
   @container (max-width: 480px) {
@@ -2152,6 +2154,12 @@ const TERMS = {
   air_half: "Half of all hours lie in this box. The mark in it is the median.",
   air_most: "From the lowest to the highest 5 % of the hours.",
   air_classes: "Share of the hours with each grade.",
+  sun_compass: "The outer ring is the horizon, the middle straight up. Dots mark every second hour.",
+  sun_today: "Calculated for the location of your home.",
+  azimuth: "Compass direction of the sun: 90° is east, 180° south.",
+  elevation: "Angle of the sun above the horizon.",
+  sun_hours: "When the sun can reach this wall. Trees and other houses are not considered.",
+  blind_side: "Set the side of these blinds in the dashboard configuration.",
   life_tariff: "Share of each tariff in all energy.",
   life_reactive: "All reactive energy, from coils and from capacitors.",
   life_tan: "All reactive over all active energy. Below 0 is mostly capacitive.",
@@ -3745,7 +3753,6 @@ const AIR_STYLE = `
   .classes > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .classes > b { font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
   .classes > div { display: flex; gap: 2px; height: 14px; } .classes i { min-width: 2px; border-radius: 2px; }
-  @container (min-width: 1000px) { .monitor > .half { grid-column: span 6; } }
 `;
 
 const kindTerm = (kind) => term(AIR_KINDS[kind].name, `air_${kind}`);
@@ -4307,6 +4314,294 @@ export class AppliancesAirAnalysisCard extends RecorderCard {
   }
 }
 
+// --- Sun and blinds --------------------------------------------------------------------------------------
+
+export const SUN_CARD = "appliances-sun-card";
+
+const SIDES = ["north", "east", "south", "west"];
+const SIDE_NAMES = { north: "North", east: "East", south: "South", west: "West" };
+const COMPASS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+const RAD = Math.PI / 180;
+const turn = (degrees) => ((degrees % 360) + 360) % 360;
+export const compassPoint = (azimuth) => COMPASS[Math.round(turn(azimuth) / 22.5) % 16];
+
+// Azimuth (clockwise from north) and elevation of the sun in degrees, good to about 0.1°, without refraction.
+export function sunPosition(t, latitude, longitude) {
+  const d = t / DAY - 10957.5;
+  const g = (357.529 + 0.98560028 * d) * RAD;
+  const ecliptic = (280.459 + 0.98564736 * d + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * RAD;
+  const tilt = (23.439 - 0.00000036 * d) * RAD;
+  const declination = Math.asin(Math.sin(tilt) * Math.sin(ecliptic));
+  const ascension = Math.atan2(Math.cos(tilt) * Math.sin(ecliptic), Math.cos(ecliptic));
+  const hour = (280.46062 + 360.98564737 * d + longitude) * RAD - ascension;
+  const lat = latitude * RAD;
+  const elevation = Math.asin(Math.sin(lat) * Math.sin(declination) + Math.cos(lat) * Math.cos(declination) * Math.cos(hour));
+  const azimuth = Math.atan2(-Math.sin(hour), Math.tan(declination) * Math.cos(lat) - Math.sin(lat) * Math.cos(hour));
+  return { azimuth: turn(azimuth / RAD), elevation: elevation / RAD };
+}
+
+// The sun stands on the horizon when its centre is this low: its radius and the refraction of the air.
+const HORIZON = -0.833;
+const SUN_STEP = 5 * 60000;
+
+// The side of a wall that faces an azimuth gets sun while the sun is up and less than 90° away from it.
+export const sunOnWall = ({ azimuth, elevation }, facing) => elevation > HORIZON && Math.cos((azimuth - facing) * RAD) > 0;
+
+// The sun from midnight to midnight: its path, sunrise, noon and sunset, and the hours in which each wall gets sun.
+export function sunDay(midnight, latitude, longitude, walls = {}) {
+  const path = Array.from({ length: DAY / SUN_STEP + 1 }, (_, n) => ({ t: midnight + n * SUN_STEP, ...sunPosition(midnight + n * SUN_STEP, latitude, longitude) }));
+  const crossing = (rising) => {
+    const n = path.findIndex(({ elevation }, k) => k > 0 && (rising ? path[k - 1].elevation < HORIZON && elevation >= HORIZON : path[k - 1].elevation >= HORIZON && elevation < HORIZON));
+    if (n < 0) return NaN;
+    const [a, b] = [path[n - 1], path[n]];
+    return a.t + (SUN_STEP * (HORIZON - a.elevation)) / (b.elevation - a.elevation);
+  };
+  const spans = Object.fromEntries(Object.entries(walls).map(([side, facing]) => {
+    const list = [];
+    path.forEach((sun) => {
+      if (!sunOnWall(sun, facing)) return;
+      if (list.length && sun.t - list.at(-1)[1] <= SUN_STEP) list.at(-1)[1] = sun.t;
+      else list.push([sun.t, sun.t]);
+    });
+    return [side, list.filter(([from, to]) => to > from)];
+  }));
+  return { path, sunrise: crossing(true), sunset: crossing(false), noon: path.reduce((a, b) => (b.elevation > a.elevation ? b : a)), spans };
+}
+
+const SIDE_WORDS = {
+  north: words("north(?:ern)?|polnoc|polnocn[aey]"), east: words("east(?:ern)?|wschod|wschodni[aey]?"),
+  south: words("south(?:ern)?|poludnie|poludniow[aey]"), west: words("west(?:ern)?|zachod|zachodni[aey]?"),
+};
+const NOT_BLIND = words("gate|garage|door|brama|bramy|garaz|garazowa|furtka|drzwi|damper|valve");
+const NOT_BLIND_CLASSES = ["garage", "gate", "door", "damper"];
+
+// The facing of each side of the house, whose north side is turned by some degrees clockwise.
+export const houseWalls = (rotation = 0) => Object.fromEntries(SIDES.map((side, n) => [side, turn(n * 90 + (Number(rotation) || 0))]));
+
+// The blinds as { entity, name, side }. overrides, by entity ID: a side, a compass direction in degrees,
+// { side, name, position, tilt } (the last two are entities for covers that do not report them), or null to leave one out.
+export function houseBlinds(hass, { overrides, rotation } = {}) {
+  const set = overrides ?? {};
+  const walls = houseWalls(rotation);
+  const nearest = (facing) => SIDES.reduce((a, b) => (Math.cos((facing - walls[b]) * RAD) > Math.cos((facing - walls[a]) * RAD) ? b : a));
+  const ids = new Set([...Object.keys(hass.states).filter((id) => id.startsWith("cover.")), ...Object.keys(set)]);
+  const blinds = [];
+  for (const id of ids) {
+    const attributes = hass.states[id]?.attributes ?? {};
+    const friendly = attributes.friendly_name ?? id;
+    const text = `${plain(friendly)}_${id.split(".")[1]}`;
+    if (id in set) {
+      if (set[id] === null) continue;
+    } else if (!hass.states[id] || hass.entities?.[id]?.hidden || NOT_BLIND_CLASSES.includes(attributes.device_class) || NOT_BLIND.test(text) || Array.isArray(attributes.entity_id)) {
+      // A group of covers would show its blinds twice.
+      continue;
+    }
+    const wanted = typeof set[id] === "object" ? set[id] : { side: set[id] };
+    const named = SIDES.filter((side) => SIDE_WORDS[side].test(text));
+    const direction = wanted.side ?? (named.length === 1 ? named[0] : undefined);
+    const side = SIDES.includes(direction) ? direction : Number.isFinite(direction) ? nearest(direction) : undefined;
+    blinds.push({ entity: id, name: wanted.name ?? friendly, ...(side && { side }), ...(wanted.position && { position: wanted.position }), ...(wanted.tilt && { tilt: wanted.tilt }) });
+  }
+  return blinds.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+
+const share = (value) => {
+  const number = value === null || value === undefined || value === "" ? NaN : Number(value);
+  return Number.isFinite(number) ? Math.max(0, Math.min(100, number)) : NaN;
+};
+
+// Position and tilt in %, as in Home Assistant: 0 is closed, 100 is open. angle is that of the slats from flat.
+export function blindReading(hass, { entity, position, tilt }, [closedAngle, openAngle] = [90, 0]) {
+  const state = hass.states[entity];
+  const known = state && !["unavailable", "unknown"].includes(state.state);
+  const other = (id) => share(hass.states[id]?.state);
+  const reported = position ? other(position) : known ? share(state.attributes?.current_position) : NaN;
+  const open = Number.isFinite(reported) ? reported : known ? { open: 100, closed: 0 }[state.state] ?? NaN : NaN;
+  const slats = tilt ? other(tilt) : known ? share(state.attributes?.current_tilt_position) : NaN;
+  return {
+    position: open, exact: Number.isFinite(reported), tilt: slats, angle: closedAngle + ((openAngle - closedAngle) * slats) / 100,
+    moving: ["opening", "closing"].includes(state?.state) ? state.state : "",
+  };
+}
+
+const SUN_STYLE = `
+  .compass svg { max-width: 460px; margin: 0 auto; } .compass svg.height { max-width: none; margin-top: 12px; }
+  .check b { text-align: right; }
+  .daylight { fill: var(--sun); opacity: 0.15; }
+  .sky { fill: var(--secondary-background-color); opacity: 0.5; }
+  .ring { fill: none; stroke: var(--line); stroke-width: 1; }
+  .point { font-weight: 600; font-size: 15px; } .point.north { fill: var(--bad); }
+  .house-body { fill: var(--card-background-color, #fff); stroke: var(--muted); stroke-width: 1; }
+  .roof { stroke: var(--line); stroke-width: 1; }
+  .wall { stroke: var(--muted); stroke-width: 5; stroke-linecap: round; } .wall.lit { stroke: var(--sun); }
+  .path { fill: none; stroke: var(--sun); stroke-width: 2; stroke-linejoin: round; }
+  .path-dot { fill: var(--sun); }
+  .ray { stroke: var(--sun); stroke-width: 2; stroke-dasharray: 4 4; }
+  .sun { fill: var(--sun); stroke: var(--card-background-color, #fff); stroke-width: 2; } .sun.down { fill: var(--muted); }
+  ha-card { --sun: #f2a600; }
+  .side-head { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+  .side-head b { color: var(--primary-text-color); font-weight: 500; }
+  .side-head .lamp.lit { background: var(--sun); }
+  .blinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px; }
+  .blind { font-size: 12px; min-width: 0; } .blind svg { max-width: 110px; }
+  .blind > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 4px; }
+  .blind b { font-weight: 500; } .blind small { display: block; color: var(--muted); }
+  .pane { fill: #9cc9e8; opacity: 0.45; } .pane.lit { fill: var(--sun); opacity: 0.35; }
+  .frame { fill: none; stroke: var(--muted); stroke-width: 2; } .cover { fill: var(--muted); opacity: 0.35; }
+  .slat { stroke: var(--primary-text-color); stroke-width: 2; stroke-linecap: round; opacity: 0.75; }
+  .profile { fill: none; stroke: var(--line); }
+  .monitor > .compass { grid-column: 1 / -1; }
+  @container (min-width: 1000px) { .monitor > .compass { grid-column: span 6; } }
+`;
+
+// The sun over the house on a compass, and the blinds of each side with the sun on it.
+export class AppliancesSunCard extends MeasuredCard {
+  get _style() {
+    return ENERGY_STYLE + SUN_STYLE;
+  }
+
+  getCardSize() {
+    return 10;
+  }
+
+  _blinds() {
+    return this._config.blinds ?? houseBlinds(this._hass, { rotation: this._config.house_rotation });
+  }
+
+  _render() {
+    if (!this._hass || !this._config) return;
+    const angles = this._config.tilt_angles;
+    const range = Array.isArray(angles) && angles.length === 2 && finite(...angles) ? angles : undefined;
+    const blinds = this._blinds().map((blind) => ({ ...blind, ...blindReading(this._hass, blind, range) }));
+    // The sun moves a quarter of a degree a minute.
+    const now = Math.floor(Date.now() / 60000) * 60000;
+    const signature = JSON.stringify([now, blinds, this._width, this._hass.themes?.darkMode, this._hass.locale, this._hass.config?.latitude, this._hass.config?.longitude]);
+    if (signature === this._signature) return;
+    this._signature = signature;
+    this._paint(this._html(blinds, now));
+  }
+
+  _html(blinds, now) {
+    const { latitude, longitude, time_zone: home } = this._hass.config ?? {};
+    const shell = (chip, content) => `<ha-card class="${this._hass.themes?.darkMode ? "dark" : ""}">
+        <div class="header"><span class="title">${escapeHtml(this._config.title ?? "Sun and blinds")}</span><span class="model"></span>${chip}</div>${content}</ha-card>`;
+    if (!finite(latitude, longitude)) return shell("", '<div class="note">Set the location of your home in Home Assistant to see the sun.</div>');
+    const fmt = numberFormat(this._hass);
+    // The sun belongs to the home, so its day and its times are those of the home, wherever the browser is.
+    const clock = (t) => (Number.isFinite(t) ? localTime(t, home).clock : "–");
+    const walls = houseWalls(this._config.house_rotation);
+    const sun = sunPosition(now, latitude, longitude);
+    const day = sunDay(now - localTime(now, home).minute * 60000, latitude, longitude, walls);
+    const up = sun.elevation > HORIZON;
+    const lit = Object.fromEntries(SIDES.map((side) => [side, sunOnWall(sun, walls[side])]));
+    const sunny = SIDES.filter((side) => lit[side]).map((side) => SIDE_NAMES[side].toLowerCase());
+    const entity = this._hass.states["sun.sun"] ? ' data-entity="sun.sun"' : "";
+    const length = (day.sunset - day.sunrise) / 60000;
+    const check = (name, value, detail = "", state = "") => `<div class="check"><i class="lamp" style="visibility:hidden"></i><span>${name}</span><b>${value}</b><small>${detail}</small><small class="state">${state}</small></div>`;
+    const inner = (this._width ?? 1000) - 34;
+    const half = inner >= 620 && inner < 1000 ? inner - 26 : inner >= 1000 ? (inner - 12) / 2 - 26 : Math.max(260, inner - 26);
+    const loose = blinds.filter((blind) => !blind.side);
+    return shell(`<span class="chip"${entity}><i class="lamp" style="background:${up ? "var(--sun)" : "var(--muted)"}"></i>${up ? `Sun on the ${sunny.join(" and ")} ${sunny.length > 1 ? "sides" : "side"}` : "Sun is down"}</span>`, `
+        <div class="panels monitor">
+          <div class="panel compass"><h3>${term("Sun and house", "sun_compass")} <span>north is up</span></h3>${this._compass(sun, day, walls, lit, up, clock, fmt)}</div>
+          <div class="panel compass"><h3>${term("Sun today", "sun_today")} <span>${clock(now)}</span></h3>
+            ${check(term("Direction", "azimuth"), `${fmt(sun.azimuth)}° ${compassPoint(sun.azimuth)}`)}
+            ${check(term("Height", "elevation"), `${fmt(sun.elevation, 1)}°`, up ? "above the horizon" : "below the horizon", `highest today ${fmt(day.noon.elevation, 1)}°`)}
+            ${check("Sunrise", clock(day.sunrise))}${check("Highest", clock(day.noon.t))}${check("Sunset", clock(day.sunset))}
+            ${Number.isFinite(length) && length > 0 ? check("Day length", `${Math.floor(length / 60)} h ${Math.round(length % 60)} min`) : ""}
+            ${this._height(sun, day, now, up, half, clock, fmt)}
+          </div>
+          ${SIDES.map((side) => this._side(side, walls[side], lit[side], sun, day.spans[side], blinds.filter((blind) => blind.side === side), clock, fmt)).join("")}
+          ${loose.length ? `<div class="panel full"><h3>${term("Blinds without a side", "blind_side")}</h3><div class="blinds">${loose.map((blind) => this._blind(blind, false, fmt)).join("")}</div></div>` : ""}
+        </div>`);
+  }
+
+  // The height of the sun over the day.
+  _height(sun, day, now, up, width, clock, fmt) {
+    const [left, right, top, bottom] = [34, width, 10, 130];
+    const high = Math.max(10, day.noon.elevation * 1.15);
+    const x = (t) => left + ((right - left) * (t - day.path[0].t)) / DAY;
+    const y = (height) => bottom - ((bottom - top) * Math.max(0, Math.min(high, height))) / high;
+    const curve = day.path.map((step) => `${x(step.t).toFixed(1)},${y(step.elevation).toFixed(1)}`).join(" L");
+    const hits = day.path.filter((_, n) => n % 6 === 0 && n < day.path.length - 1).map((step) =>
+      `<rect class="hit" x="${x(step.t).toFixed(1)}" y="${top}" width="${((right - left) / 48).toFixed(1)}" height="${bottom - top}" data-tip="${clock(step.t)}\n${fmt(step.elevation, 1)}°, ${fmt(step.azimuth)}° ${compassPoint(step.azimuth)}"/>`);
+    return `<svg class="height" viewBox="0 0 ${width.toFixed(0)} 150" role="img" aria-label="Height of the sun today in degrees">
+        ${yAxis(0, high, y, left, right, fmt)}<path class="daylight" d="M${left},${bottom} L${curve} Z"/><path class="path" d="M${curve}"/>
+        ${[0, 6, 12, 18].map((hour) => `<text class="small" x="${x(day.path[0].t + hour * HOUR).toFixed(1)}" y="${bottom + 16}" text-anchor="middle">${hour}:00</text>`).join("")}
+        <path class="now" d="M${x(now).toFixed(1)},${top} V${bottom}"/>${up ? `<circle class="sun" cx="${x(now).toFixed(1)}" cy="${y(sun.elevation).toFixed(1)}" r="6"/>` : ""}${hits.join("")}</svg>`;
+  }
+
+  // Sky seen from above: the horizon is the outer ring, straight up is the middle.
+  _compass(sun, day, walls, lit, up, clock, fmt) {
+    const [c, radius] = [200, 150];
+    const at = (azimuth, r) => [c + r * Math.sin(azimuth * RAD), c - r * Math.cos(azimuth * RAD)];
+    const text = (values) => values.map((value) => value.toFixed(1)).join(",");
+    const sky = ({ azimuth, elevation }) => at(azimuth, (radius * (90 - Math.max(0, elevation))) / 90);
+    const ticks = Array.from({ length: 36 }, (_, n) => `<path class="tick" d="M${text(at(n * 10, radius))} L${text(at(n * 10, radius + (n % 3 ? 4 : 8)))}"/>`).join("");
+    const points = COMPASS.filter((_, n) => n % 2 === 0).map((name, n) => {
+      const [x, y] = at(n * 45, radius + 25);
+      return `<text class="${n % 2 ? "small" : `point${n ? "" : " north"}`}" x="${x.toFixed(1)}" y="${(y + 5).toFixed(1)}" text-anchor="middle">${name}</text>`;
+    }).join("");
+    const shown = day.path.filter(({ elevation }) => elevation > HORIZON);
+    // A day that ends after midnight, in the far north, is drawn in parts.
+    const runs = shown.reduce((list, step) => {
+      if (!list.length || step.t - list.at(-1).at(-1).t > SUN_STEP) list.push([]);
+      list.at(-1).push(step);
+      return list;
+    }, []);
+    const hours = shown.filter(({ t }) => (t - day.path[0].t) % (2 * HOUR) === 0).map((step) => {
+      const [x, y] = sky(step);
+      return `<circle class="path-dot" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.5" data-tip="${clock(step.t)}\n${fmt(step.azimuth)}° ${compassPoint(step.azimuth)}, ${fmt(step.elevation)}° high"/>`;
+    }).join("");
+    const half = 30;
+    const corners = { north: [-half, -half, half, -half], east: [half, -half, half, half], south: [half, half, -half, half], west: [-half, half, -half, -half] };
+    const house = `<g transform="translate(${c} ${c}) rotate(${walls.north.toFixed(1)})"><rect class="house-body" x="${-half}" y="${-half}" width="${2 * half}" height="${2 * half}"/>
+        <path class="roof" d="M${-half},${-half} L${half},${half} M${half},${-half} L${-half},${half}"/>
+        ${SIDES.map((side) => `<path class="wall${lit[side] ? " lit" : ""}" d="M${corners[side].slice(0, 2)} L${corners[side].slice(2)}" data-tip="${SIDE_NAMES[side]} side, faces ${fmt(walls[side])}°\n${lit[side] ? "In the sun" : "In the shade"}"/>`).join("")}</g>`;
+    const [x, y] = up ? sky(sun) : at(sun.azimuth, radius);
+    const distance = Math.hypot(x - c, y - c);
+    const ray = up && distance > 70 ? `<path class="ray" d="M${text([x, y])} L${text([c + ((x - c) * 50) / distance, c + ((y - c) * 50) / distance])}"/>` : "";
+    return `<svg viewBox="0 0 400 400" role="img" aria-label="Sun at ${fmt(sun.azimuth)} degrees, ${fmt(sun.elevation)} degrees high, over the house on a compass">
+        <circle class="sky" cx="${c}" cy="${c}" r="${radius}"/>${[0, 30, 60].map((height) => `<circle class="ring" cx="${c}" cy="${c}" r="${(radius * (90 - height)) / 90}"/>`).join("")}
+        ${[30, 60].map((height) => `<text class="small" x="${c + 3}" y="${(c - (radius * (90 - height)) / 90 - 3).toFixed(1)}">${height}°</text>`).join("")}
+        ${ticks}${points}${runs.filter((run) => run.length > 1).map((run) => `<path class="path" d="M${run.map((step) => text(sky(step))).join(" L")}"/>`).join("")}${ray}${house}${hours}
+        <circle class="sun${up ? "" : " down"}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="11" data-tip="Sun ${fmt(sun.azimuth)}° ${compassPoint(sun.azimuth)}\n${fmt(Math.abs(sun.elevation), 1)}° ${up ? "above" : "below"} the horizon"/>
+      </svg>`;
+  }
+
+  _side(side, facing, lit, sun, spans, blinds, clock, fmt) {
+    const hours = spans.length ? `sun today ${spans.map(([from, to]) => `${clock(from)}–${clock(to)}`).join(", ")}` : "no sun today";
+    const off = Math.abs(((sun.azimuth - facing + 540) % 360) - 180);
+    return `<div class="panel half"><h3>${SIDE_NAMES[side]} <span>faces ${fmt(facing)}° ${compassPoint(facing)}</span></h3>
+        <div class="side-head"><i class="lamp${lit ? " lit" : ""}"></i><b>${lit ? "In the sun" : sun.elevation > HORIZON ? "In the shade" : "Sun is down"}</b><span>${lit ? `${fmt(off)}° from straight on, ` : ""}${term(hours, "sun_hours")}</span></div>
+        ${blinds.length ? `<div class="blinds">${blinds.map((blind) => this._blind(blind, lit, fmt)).join("")}</div>` : '<div class="note">No blinds on this side.</div>'}</div>`;
+  }
+
+  // The window from inside with the blind over it, and beside it the slats seen from the side.
+  _blind({ entity, name, position, exact, tilt, angle, moving }, lit, fmt) {
+    const [width, height] = [70, 76];
+    const covered = Number.isFinite(position) ? ((100 - position) / 100) * height : 0;
+    const hasTilt = Number.isFinite(tilt);
+    // Slats look as high from the front as they are tilted.
+    const slats = [];
+    for (let y = 7; y <= covered - 1; y += 7) {
+      const tall = hasTilt ? Math.max(1.2, 6 * Math.abs(Math.sin(angle * RAD))) : 5;
+      slats.push(`<rect class="cover" style="opacity:0.7" x="3" y="${(y - tall / 2 - 1).toFixed(1)}" width="${width - 4}" height="${tall.toFixed(1)}"/>`);
+    }
+    const [dx, dy] = [7 * Math.cos(angle * RAD), 7 * Math.sin(angle * RAD)];
+    const profile = hasTilt
+      ? `<rect class="profile" x="80" y="1" width="22" height="${height}" rx="2"/>${[14, 31, 48, 65].map((y) => `<path class="slat" d="M${(91 - dx).toFixed(1)},${(y + dy).toFixed(1)} L${(91 + dx).toFixed(1)},${(y - dy).toFixed(1)}"/>`).join("")}`
+      : "";
+    const state = !Number.isFinite(position) ? "–" : exact ? `${fmt(position)} % open` : position ? "Open" : "Closed";
+    const tip = [name, state, hasTilt && `Slats ${fmt(angle)}° from flat, tilt ${fmt(tilt)} %`, moving && `Now ${moving}`].filter(Boolean).join("\n");
+    return `<div class="blind" data-entity="${escapeHtml(entity)}" data-tip="${escapeHtml(tip)}">
+        <svg viewBox="0 0 104 ${height + 2}" aria-hidden="true"><rect class="pane${lit ? " lit" : ""}" x="1" y="1" width="${width}" height="${height}"/>
+          ${covered > 0 ? `<rect class="cover" x="1" y="1" width="${width}" height="${covered.toFixed(1)}"/>` : ""}${slats.join("")}
+          <rect class="frame" x="1" y="1" width="${width}" height="${height}" rx="2"/>${profile}</svg>
+        <span>${escapeHtml(name)}</span><b>${state}</b>${hasTilt ? `<small>slats ${fmt(angle)}°</small>` : ""}${moving ? `<small>${moving}</small>` : ""}</div>`;
+  }
+}
+
 const BUFFER_TARGET_LABEL = "sensor.appliances_buffer_target_label";
 
 // The Hydraulic Card writes the state of `buffer_mode` below the buffer tank, where the hot water tank has its target.
@@ -4456,6 +4751,15 @@ if (typeof customElements !== "undefined") {
       type: AIR_ANALYSIS_CARD,
       name: "Air analysis (whole home)",
       description: "Trends, histogram, heat maps and ranges of the air in all rooms from the recorded history.",
+    });
+  }
+  if (!customElements.get(SUN_CARD)) {
+    customElements.define(SUN_CARD, AppliancesSunCard);
+    window.customCards = window.customCards ?? [];
+    window.customCards.push({
+      type: SUN_CARD,
+      name: "Sun and blinds",
+      description: "The sun over the house on a compass, and the position and slat angle of the blinds on each side.",
     });
   }
   if (!customElements.get(POWER_CARD)) {

@@ -81,6 +81,12 @@ Each page starts with a drawing of the appliance:
 
 ![Air quality card](docs/air-quality-card.png)
 
+- **Sun and blinds** (below it): `custom:appliances-sun-card`. A compass with the house in its middle, the path of the sun today and the sun
+  where it stands now; its direction and height, sunrise, highest point and sunset; and for each side of the house whether the sun is on it, at
+  which hours it can be, and its blinds with their position and slat angle. Trees, hills and other houses are not considered.
+
+![Sun and blinds card](docs/sun-card.png)
+
 - **Air analysis** (below it): `custom:appliances-air-analysis-card`, from the recorder, refreshed every 5 minutes. Pick a quantity and a
   room: 24 hours with the span and mean of the rooms, a histogram of 7 days, a heat map of 14 days by hour, all rooms by hour, and for 7 days
   the range of each room and its time in each class. Thermostats and sensors without statistics are read from the state
@@ -155,7 +161,7 @@ Each page starts with a drawing of the appliance:
   warning tiles appear only while active.
 - **Air Purification**: Particle+ state, mode, fan, PM in and out, set point, filter wear and pressure drops, 24-hour
   PM history. Error and warning tiles appear only while active.
-- **Air Quality**: the air quality and air analysis cards, and tiles for other air sensors (such as carbon monoxide, radon, ozone).
+- **Air Quality**: the air quality, sun and blinds, and air analysis cards, and tiles for other air sensors (such as carbon monoxide, radon, ozone).
 - **Electrical Energy**: the power monitor and the load analysis, 24-hour history of power, current and voltage per phase, frequency
   and power factor, daily energy for 30 days, and the meter's registers (import, export, reactive, per phase and the
   tariffs in use, as far as their sensors are enabled).
@@ -208,6 +214,7 @@ Options:
 | `particle_card` | | The same for the air purifier card (`title`, `pm`, `entities`) |
 | `grenton` | | Grenton entity overrides by key (`co2`, `voc`, `water_pressure`, `water_valve`, `dhw_circulation_pump`, `floor_heating`, `thermostats`); `null` leaves one out |
 | `air_card` | | Options for the Air Quality page: `sensors`, `comfort`, `title` ([below](#air-quality)) |
+| `sun_card` | | Options for the sun and blinds card: `house_rotation`, `blinds`, `tilt_angles`, `title` ([below](#sun-and-blinds)); `null` hides it |
 | `energy_card` | | Options for the Electrical Energy page: `contracted_power`, `main_fuse`, `nominal_voltage`, `title`, `entities` ([below](#electrical-energy-hager)) |
 | `price_card` | | Options for the energy price card: `title`, `entities` ([below](#energy-prices-pstryk)) |
 | `grid_meter` | (off) | Optional whole-house meter: `true` or overrides for Hager `energy_import` / `energy_export`; adds tiles and a chart series, not the hydraulic drawing |
@@ -247,6 +254,28 @@ strategy:
 The default temperature range spans the heating and cooling seasons of category II of EN 16798-1. Up to 2 °C or 10 % outside the range is Fair, up
 to 4 °C or 20 % Poor; these steps are the card's own. CO₂, VOC and dust use the limits of the ventilation and air purifier drawings. VOC in
 µg/m³ is converted to ppb with the same factor as those guide levels (1 mg/m³ = 220 ppb).
+
+### Sun and blinds
+
+The sun is calculated from the home location in Home Assistant. Every `cover` except garage doors, gates, doors and groups counts as a blind.
+Home Assistant does not know on which side of the house a blind is: names with north, east, south or west (or the Polish words) are sorted
+in, the others are listed under "Blinds without a side" until you set theirs:
+
+```yaml
+strategy:
+  type: custom:appliances
+  sun_card:
+    house_rotation: 15 # degrees the north side is turned clockwise from north (-45 to 45)
+    blinds:
+      cover.living_room_left: south # or north, east, west
+      cover.studio: 250 # or the compass direction it faces: the nearest side is taken
+      cover.kitchen: { side: east, name: Kitchen, tilt: sensor.kitchen_slats } # tilt and position: entities with 0-100 %
+      cover.pergola: null # leaves it out
+    tilt_angles: [90, 0] # slat angle from flat at 0 % (closed) and 100 % (open) tilt; these are the defaults
+```
+
+Home Assistant reports the tilt in percent, not in degrees, so the angle is calculated with `tilt_angles`. Set them to what your blinds do, for
+example `[90, -45]`.
 
 ### Electrical energy (Hager)
 

@@ -51,6 +51,15 @@ import {
   airValue,
   AppliancesAirAnalysisCard,
   AppliancesAirQualityCard,
+  AppliancesSunCard,
+  blindReading,
+  compassPoint,
+  houseBlinds,
+  houseWalls,
+  SUN_CARD,
+  sunDay,
+  sunOnWall,
+  sunPosition,
   cornerHumidity,
   dewPoint,
   histogram,
@@ -1295,9 +1304,9 @@ const airDemo = () => airHome([
 test("the air page stands before the energy page and needs an indoor sensor", async () => {
   const views = async (hass, config = {}) => (await generateDashboard(config, hass)).views;
   const page = (await views(airDemo(), { air_card: { comfort: { temperature: [19, 24] }, sensors: { "sensor.kit_t": null } } })).find((view) => view.path === "air-quality");
-  assert.deepEqual(page.sections.slice(0, 2).map((section) => section.cards[0].type), [`custom:${AIR_CARD}`, `custom:${AIR_ANALYSIS_CARD}`]);
+  assert.deepEqual(page.sections.slice(0, 2).map((section) => section.cards[0].type), [`custom:${AIR_CARD}`, `custom:${SUN_CARD}`]);
   assert.deepEqual(page.sections[0].cards[0].comfort, { temperature: [19, 24] });
-  assert.ok(!entityIds(page).has("sensor.kit_t") && entityIds(page.sections[2]).has("sensor.co"));
+  assert.ok(!entityIds(page).has("sensor.kit_t") && entityIds(page.sections[3]).has("sensor.co"));
   const outdoorOnly = airHome([["sensor.outdoor_temperature", "zha", "c", "temperature", "°C", 1]]);
   assert.ok(!(await views(outdoorOnly)).some((view) => view.path === "air-quality"));
 });
@@ -1357,4 +1366,91 @@ test("the air analysis reads statistics, and the history of sensors without them
   assert.ok(Date.parse(again.start_time) >= now - 1000);
   card._data = { rows: [], at: now };
   assert.ok(card._html().includes("No history yet"));
+});
+
+// --- Sun and blinds ---
+
+test("the sun stands where almanacs say", () => {
+  // Equinox noon at the equator and Greenwich; midsummer and midwinter heights at 52° N.
+  const top = (date, latitude, longitude) => sunDay(Date.parse(`${date}T00:00:00Z`), latitude, longitude);
+  assert.ok(Math.abs(top("2026-03-20", 0, 0).noon.elevation - 90) < 1);
+  const summer = top("2026-06-21", 52, 0);
+  assert.ok(Math.abs(summer.noon.elevation - 61.4) < 0.2 && Math.abs(summer.noon.azimuth - 180) < 2);
+  assert.ok(Math.abs((summer.sunset - summer.sunrise) / HOUR - 16.75) < 0.1, String((summer.sunset - summer.sunrise) / HOUR));
+  assert.ok(Math.abs(top("2026-12-21", 52, 0).noon.elevation - 14.6) < 0.2);
+  const morning = sunPosition(Date.parse("2026-03-20T06:07:00Z"), 52, 0);
+  assert.ok(Math.abs(morning.azimuth - 90) < 1.5 && Math.abs(morning.elevation) < 1);
+  assert.ok(Number.isNaN(top("2026-06-21", 75, 0).sunset));
+});
+
+test("walls get sun from their side of the sky, with the house turned", () => {
+  const walls = houseWalls(-10);
+  assert.deepEqual(walls, { north: 350, east: 80, south: 170, west: 260 });
+  assert.ok(sunOnWall({ azimuth: 100, elevation: 20 }, walls.east) && !sunOnWall({ azimuth: 100, elevation: 20 }, walls.west));
+  assert.ok(!sunOnWall({ azimuth: 100, elevation: -2 }, walls.east));
+  const { spans } = sunDay(Date.parse("2026-12-21T00:00:00Z"), 52, 0, houseWalls());
+  assert.equal(spans.north.length, 0);
+  assert.equal(spans.south.length, 1);
+  assert.deepEqual([0, 359, 180, 226].map(compassPoint), ["N", "N", "S", "SW"]);
+});
+
+const blindHome = () => {
+  const hass = airDemo();
+  Object.assign(hass.config, { latitude: 52, longitude: 0, time_zone: "UTC" });
+  const add = (id, state, attributes) => {
+    hass.states[id] = { entity_id: id, state, attributes };
+    hass.entities[id] = { entity_id: id, platform: "mqtt" };
+  };
+  add("cover.south_1", "open", { friendly_name: "South window", current_position: 40, current_tilt_position: 50 });
+  add("cover.sypialnia", "closed", { friendly_name: "Roleta Wschód" });
+  add("cover.odd", "unavailable", { friendly_name: "Odd <one>" });
+  add("cover.gate", "closed", { device_class: "gate", friendly_name: "North gate" });
+  add("cover.garage", "closed", { friendly_name: "Brama garażowa" });
+  add("cover.all", "open", { friendly_name: "All", entity_id: ["cover.odd"] });
+  add("sensor.slats", "25", {});
+  return hass;
+};
+
+test("blinds are sorted by side from their names and the configuration", () => {
+  const hass = blindHome();
+  const sides = (options) => Object.fromEntries(houseBlinds(hass, options).map(({ entity, side }) => [entity, side]));
+  assert.deepEqual(sides(), { "cover.south_1": "south", "cover.sypialnia": "east", "cover.odd": undefined });
+  assert.deepEqual(sides({ rotation: 40, overrides: { "cover.odd": 300, "cover.south_1": null, "cover.sypialnia": 0, "cover.all": { side: "west" } } }),
+    { "cover.odd": "west", "cover.sypialnia": "north", "cover.all": "west" });
+});
+
+test("blind position and slat angle", () => {
+  const hass = blindHome();
+  const south = blindReading(hass, { entity: "cover.south_1" });
+  assert.deepEqual([south.position, south.tilt, south.angle], [40, 50, 45]);
+  assert.equal(blindReading(hass, { entity: "cover.south_1", tilt: "sensor.slats" }, [90, -45]).angle, 56.25);
+  const closed = blindReading(hass, { entity: "cover.sypialnia" });
+  assert.ok(closed.position === 0 && !closed.exact && Number.isNaN(closed.tilt));
+  assert.ok(Number.isNaN(blindReading(hass, { entity: "cover.odd" }).position) && Number.isNaN(blindReading(hass, { entity: "cover.none" }).position));
+});
+
+test("the sun card shows the compass, the sides and the blinds, by day and night", () => {
+  const hass = blindHome();
+  const card = new AppliancesSunCard();
+  card._hass = hass;
+  card._config = {};
+  const html = (time) => card._html(houseBlinds(hass).map((blind) => ({ ...blind, ...blindReading(hass, blind) })), Date.parse(time));
+  const day = html("2026-06-21T09:00:00Z");
+  for (const expected of ["Sun on the east and south sides", "40 % open", "slats 45°", "Closed", "Blinds without a side", "Odd &#60;one&#62;", "No blinds on this side", ">SW<"]) assert.ok(day.includes(expected), expected);
+  const night = html("2026-12-21T23:00:00Z");
+  assert.ok(night.includes("Sun is down") && night.includes("no sun today") && !night.includes('class="ray"'));
+  hass.config.latitude = 75;
+  for (const text of [day, night, html("2026-06-21T23:30:00Z"), html("2026-12-21T12:00:00Z")]) assert.ok(!/undefined|NaN|Infinity/.test(text));
+  const tips = [...day.matchAll(/class="term" data-tip="([^"]*)"/g)].map((match) => match[1]);
+  for (const tip of tips) assert.ok(tip.length > 10 && tip.length <= 90, tip);
+  hass.config = {};
+  assert.ok(html("2026-06-21T09:00:00Z").includes("Set the location"));
+});
+
+test("the sun card can be configured and hidden", async () => {
+  const sunCard = async (config) => (await generateDashboard(config, blindHome())).views.find((view) => view.path === "air-quality").sections.flatMap((section) => section.cards).find((card) => card.type === `custom:${SUN_CARD}`);
+  const card = await sunCard({ sun_card: { house_rotation: 15, blinds: { "cover.odd": "west" } } });
+  assert.equal(card.house_rotation, 15);
+  assert.equal(card.blinds.find((blind) => blind.entity === "cover.odd").side, "west");
+  assert.equal(await sunCard({ sun_card: null }), undefined);
 });
