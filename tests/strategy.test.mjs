@@ -18,6 +18,7 @@ import {
   loadMeters,
   meterReadings,
   phaseBalance,
+  phaseShifts,
   POWER_CARD,
   quarterDemand,
   supplyChecks,
@@ -977,13 +978,42 @@ test("every technical term has a short explanation", async () => {
   for (const tip of tips) assert.ok(tip.length > 10 && tip.length <= 90 && tip !== "undefined", tip);
 });
 
-test("the phasor panel shows the phase voltages over each other, 120 degrees apart", async () => {
+test("the shift between the phases comes from the voltages between them", async () => {
+  const phases = [230, 235, 225].map((u) => ({ u }));
+  const line = (a, b, degrees) => Math.sqrt(a * a + b * b - 2 * a * b * Math.cos((degrees * Math.PI) / 180));
+  const lines = [line(230, 235, 118), line(235, 225, 121), line(225, 230, 121)];
+  const near = (actual, expected, within) => actual.forEach((value, n) => assert.ok(Math.abs(value - expected[n]) < within, `${actual}`));
+  near(phaseShifts(phases, lines), [118, 121, 121], 1e-6);
+  // Readings come in steps of 0.01 V.
+  const rounded = phaseShifts(phases, lines.map((value) => Number(value.toFixed(2))));
+  near(rounded, [118, 121, 121], 0.02);
+  assert.ok(Math.abs(rounded.reduce((a, b) => a + b) - 360) < 1e-6);
+  assert.equal(phaseShifts(phases, [0, 0, 0]), null);
+  assert.equal(phaseShifts(phases, [400, NaN, 400]), null);
+
+  // Without the phase-to-phase sensors there is a hint and no made-up shift.
   const hass = fixture();
-  const html = await monitorHtml(hass);
+  const names = ["voltage_l1_l2", "voltage_l2_l3", "voltage_l3_l1"];
+  const config = drawingCard(await energyPage(hass, {}));
+  const card = new AppliancesPowerMonitorCard();
+  card._hass = hass;
+  card._config = config;
+  const show = (volts) => {
+    const entities = { ...config.entities };
+    const states = Object.fromEntries(Object.entries(entities).map(([key, id]) => [key, hass.states[id]]));
+    names.forEach((name, n) => {
+      delete entities[name];
+      if (volts) [entities[name], states[name]] = [`sensor.${name}`, { entity_id: `sensor.${name}`, state: String(volts[n]), attributes: {} }];
+    });
+    [230, 235, 225].forEach((u, n) => { states[`voltage_l${n + 1}`] = { ...states[`voltage_l${n + 1}`], state: String(u) }; });
+    return card._html(entities, states);
+  };
+  const without = show();
+  assert.ok(without.includes("enable the meter's sensors") && !without.includes('class="wave"'));
+  const html = show(lines);
   assert.equal(html.match(/class="wave"/g).length, 3);
-  assert.equal(html.match(/>120°</g).length, 2);
-  hass.states[`${METER}voltage_l2`].state = "unavailable";
-  const partial = await monitorHtml(hass);
-  assert.equal(partial.match(/class="wave"/g).length, 2);
-  assert.ok(!/undefined|NaN|Infinity/.test(partial));
+  for (const expected of [">118.0°<", ">121.0°<", ">−2.0°<", ">+1.0°<"]) assert.ok(html.includes(expected), expected);
+  assert.ok(!/undefined|NaN|Infinity/.test(without + html));
+  const odd = show([0, 0, 0]);
+  assert.ok(odd.includes("do not fit together") && !/undefined|NaN|Infinity/.test(odd));
 });

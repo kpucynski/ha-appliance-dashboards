@@ -3,7 +3,7 @@
 // optional Particle+, drawn by appliances-particle-card), and with a Hager energy meter an electrical energy page
 // (appliances-power-monitor-card, appliances-load-analysis-card), built from the entities of their integrations.
 
-export const VERSION = "0.3.2";
+export const VERSION = "0.3.3";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -1790,6 +1790,19 @@ export function voltageUnbalance(lineVoltages) {
   return 100 * Math.sqrt(Math.max(0, (1 - root) / (1 + root)));
 }
 
+// The real angles between the phase voltages (L1-L2, L2-L3, L3-L1) in degrees, by the law of cosines from each pair of
+// phase voltages and the measured voltage between them. The three must make a full turn; what the rounding of the
+// readings leaves over is shared out. Null when they do not fit, as on a single-phase supply.
+export function phaseShifts(phases, lineVoltages) {
+  if (phases.length !== 3 || lineVoltages.length !== 3) return null;
+  const shifts = lineVoltages.map((line, n) => {
+    const [a, b] = [phases[n].u, phases[(n + 1) % 3].u];
+    return (Math.acos((a * a + b * b - line * line) / (2 * a * b)) * 180) / Math.PI;
+  });
+  const rest = 360 - shifts.reduce((total, shift) => total + shift, 0);
+  return Math.abs(rest) <= 3 ? shifts.map((shift) => shift + rest / 3) : null;
+}
+
 // Loads turn amber at 80 % of their limit and red above it; the load meters reach to 120 %.
 const LOAD_WARN = 0.8;
 const LOAD_SCALE = 1.2;
@@ -2021,7 +2034,7 @@ const TERMS = {
   angle: "Shift between voltage and current. 0° is ideal.",
   inductive: "Current lags the voltage, as with motors.",
   capacitive: "Current leads the voltage, as with many power supplies.",
-  waves: "Ideal curves for orientation: the phases follow each other a third of a period apart.",
+  waves: "Calculated from the voltages between the phases. Even phases are 120° apart.",
   load_total: "Total power against the contracted power.",
   load_phase_fuse: "Current of this phase against the main fuse.",
   load_phase_contract: "Power of this phase against a third of the contracted power.",
@@ -2242,7 +2255,7 @@ export class AppliancesPowerMonitorCard extends EnergyCard {
         <div class="panels monitor">
           ${totals}
           ${this._strip(entities, states, fmt, ref)}
-          ${phases.length === 3 ? this._phasors(phases, nominal) : ""}
+          ${phases.length === 3 ? this._phasors(phases, nominal, calculated.has("line_voltage") ? undefined : phaseShifts(phases, readings.lineVoltages), fmt) : ""}
           ${this._loadMeters(meters, options, fmt, ref)}
           ${phases.length === 3 ? this._balance(phases, meters.length ? "" : "full", fmt) : ""}
           ${table}
@@ -2407,9 +2420,10 @@ export class AppliancesPowerMonitorCard extends EnergyCard {
       </div>`;
   }
 
-  // Phase voltages drawn 120 degrees apart (the meter has no angles between phases); each current turned from its
+  // Phase voltages at their measured angles, without the phase-to-phase voltages 120 degrees apart; each current turned from its
   // voltage by phi = atan2(Q, P), behind it when inductive.
-  _phasors(phases, nominal) {
+  _phasors(phases, nominal, shifts, fmt) {
+    const turned = shifts ? [0, shifts[0], shifts[0] + shifts[1]] : [0, 120, 240];
     const centre = [150, 128];
     const longest = Math.max(...phases.map((phase) => phase.i).filter(Number.isFinite), 0.001);
     const at = (length, degrees) => {
@@ -2430,7 +2444,7 @@ export class AppliancesPowerMonitorCard extends EnergyCard {
     };
     const signed = phases.every((phase) => phase.signed);
     const body = phases.map(({ phase, u, i, p, q }, n) => {
-      const angle = 90 - 120 * n;
+      const angle = 90 - turned[n];
       const phi = (Math.atan2(q, p) * 180) / Math.PI;
       const [lx, ly] = at(104, angle);
       return `${arrow((88 * Math.min(u, nominal * 1.15)) / nominal, angle, `var(--${phase})`, 1.5)}
@@ -2451,29 +2465,40 @@ export class AppliancesPowerMonitorCard extends EnergyCard {
           <path class="axis" d="M50,128 H250 M150,28 V228"/>
           ${body.join("")}${angles.join("")}
         </svg>
-        ${this._waves(phases, nominal)}
+        ${this._waves(phases, nominal, shifts, fmt)}
       </div>`;
   }
 
-  // One period of the three phase voltages over each other, for orientation: ideal curves from the measured voltages,
-  // 120 degrees apart like the phasors above them.
-  _waves(phases, nominal) {
-    const [left, right, top, middle, height] = [10, 370, 46, 88, 36];
-    const x = (degrees) => left + ((right - left) * degrees) / 360;
-    const waves = phases.map(({ phase, u }, n) => ({ phase, n, peak: 90 + 120 * n, size: (height * Math.min(u, nominal * 1.15)) / nominal }))
-      .filter((wave) => finite(wave.size));
-    const curves = waves.map(({ phase, n, peak, size }) => `<polyline class="wave" stroke="var(--${phase})" points="${
-      Array.from({ length: 73 }, (_, step) => `${x(step * 5).toFixed(1)},${(middle - size * Math.cos(((step * 5 - peak) * Math.PI) / 180)).toFixed(1)}`).join(" ")}"/>
-        <path class="guide-line" d="M${x(peak)},${top - 12} V${middle}"/>
-        <text x="${x(peak)}" y="${top - 16}" text-anchor="middle">U${n + 1}</text>`);
-    const shifts = [150, 270].map((degrees) => `<path class="shift" d="M${x(degrees - 48)},${top - 20} H${x(degrees - 18)} M${x(degrees + 18)},${top - 20} H${x(degrees + 48)}
-          m-5,-3 l5,3 l-5,3 M${x(degrees - 48) + 5},${top - 23} l-5,3 l5,3"/>
-        <text class="small" x="${x(degrees)}" y="${top - 16}" text-anchor="middle">120°</text>`);
-    return `<svg viewBox="0 0 380 144" role="img" aria-label="Sine curves of the phase voltages, 120 degrees apart">
-          ${svgTerm("Phase voltages, one period", "waves", 'class="small" x="0" y="10"')}
+  // The three phase voltages over each other, as ideal curves with the measured shift between their peaks.
+  _waves(phases, nominal, shifts, fmt) {
+    if (!shifts) {
+      return `<div class="note">${shifts === null
+        ? "No phase shift to show: the phase and phase-to-phase voltages do not fit together."
+        : "To see the real shift between the phases, enable the meter's sensors Voltage L1-L2, L2-L3 and L3-L1."}</div>`;
+    }
+    const [left, right, top, middle, height] = [4, 376, 46, 88, 36];
+    const x = (degrees) => left + ((right - left) * (degrees - 60)) / 420;
+    const peaks = [90, 90 + shifts[0], 90 + shifts[0] + shifts[1], 450];
+    const curves = phases.map(({ phase, u }, n) => {
+      const size = (height * Math.min(u, nominal * 1.15)) / nominal;
+      return `<polyline class="wave" stroke="var(--${phase})" points="${
+        Array.from({ length: 85 }, (_, step) => 60 + step * 5)
+          .map((degrees) => `${x(degrees).toFixed(1)},${(middle - size * Math.cos(((degrees - peaks[n]) * Math.PI) / 180)).toFixed(1)}`).join(" ")}"/>`;
+    });
+    const marks = peaks.map((peak, n) => `<path class="guide-line" d="M${x(peak).toFixed(1)},${top - 12} V${middle}"/>
+        <text x="${x(peak).toFixed(1)}" y="${top - 16}" text-anchor="middle">U${(n % 3) + 1}</text>`);
+    const gaps = shifts.map((shift, n) => {
+      const [from, to] = [x(peaks[n]) + 12, x(peaks[n + 1]) - 12];
+      const centre = ((from + to) / 2).toFixed(1);
+      const offset = Number((shift - 120).toFixed(1));
+      return `<path class="shift" d="M${from.toFixed(1)},${top - 20} h17 m-12,-3 l-5,3 l5,3 M${to.toFixed(1)},${top - 20} h-17 m12,-3 l5,3 l-5,3"/>
+        <text x="${centre}" y="${top - 16}" text-anchor="middle">${fmt(shift, 1)}°</text>
+        <text class="small" x="${centre}" y="142" text-anchor="middle">${offset > 0 ? "+" : offset < 0 ? "−" : "±"}${fmt(Math.abs(offset), 1)}°</text>`;
+    });
+    return `<svg viewBox="0 0 380 146" role="img" aria-label="Phase voltages over each other, ${shifts.map((shift) => fmt(shift, 1)).join(", ")} degrees apart">
+          ${svgTerm("Measured phase shift, below it the deviation from 120°", "waves", 'class="small" x="0" y="10"')}
           <path class="axis" d="M${left},${middle} H${right}"/>
-          ${curves.join("")}${shifts.join("")}
-          ${[0, 90, 180, 270, 360].map((degrees) => `<text class="small" x="${x(degrees)}" y="142" text-anchor="${degrees === 0 ? "start" : degrees === 360 ? "end" : "middle"}">${degrees}°</text>`).join("")}
+          ${curves.join("")}${marks.join("")}${gaps.join("")}
         </svg>`;
   }
 }

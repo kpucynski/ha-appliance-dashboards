@@ -74,8 +74,8 @@ Each page starts with a drawing of the appliance:
 
 - **Power monitor** (on the Electrical Energy page, when a Hager meter is found): `custom:appliances-power-monitor-card`, the live
   page of a power analyser. Total active, apparent and reactive power, power factor, frequency and neutral current; the live
-  power of the last 60 minutes with its lowest, mean and highest value; the phasor diagram, with a small one of the three
-  phase voltages over each other;
+  power of the last 60 minutes with its lowest, mean and highest value; the phasor diagram, with the phase voltages
+  over each other and the real shift between them;
   with the limits [set](#electrical-energy-hager), load meters with a green, amber (from 80 %) and red (above 100 %) scale
   for the total against the contracted power and for each phase against the main fuse or, without one, a third of the
   contracted power; the phase load balance: the share of each phase in the current, now and as the mean of 24 hours, and the
@@ -88,9 +88,12 @@ Each page starts with a drawing of the appliance:
 
   The meter's apparent and reactive power sensors are disabled by default. Without them the card calculates both (marked ≈)
   and cannot tell inductive from capacitive load; enable "Reactive power", "Apparent power" and their L1-L3 sensors on the
-  meter's device page for the measured values. The phasors take the phase voltages as 120° apart, because
-  the meter does not report the angles between them.
-  The sine curves below them are for orientation only: the meter does not record the waveform.
+  meter's device page for the measured values.
+
+  The real shift between the phases is calculated from the phase voltages and the voltages between the phases. The sensors for the
+  latter ("Voltage L1-L2", "Voltage L2-L3" and "Voltage L3-L1") are disabled by default as well; without them the phasors are
+  drawn 120° apart and no shift is shown. The readings cannot tell the direction of rotation, and the curves are ideal
+  ones, because the meter does not record the waveform.
 
 ![Power monitor card](docs/power-monitor-card.png)
 
