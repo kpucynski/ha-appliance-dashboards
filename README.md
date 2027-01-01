@@ -74,8 +74,8 @@ Each page starts with a drawing of the appliance:
 
 - **Power monitor** (on the Electrical Energy page, when a Hager meter is found): `custom:appliances-power-monitor-card`, the live
   page of a power analyser. Total active, apparent and reactive power, power factor, frequency and neutral current; the live
-  power of the last 60 minutes with its lowest, mean and highest value; the phasor diagram, with a small one of the three
-  phase voltages over each other;
+  power of the last 60 minutes with its lowest, mean and highest value; the phasor diagram, with the phase voltages
+  over each other and the real shift between them;
   with the limits [set](#electrical-energy-hager), load meters with a green, amber (from 80 %) and red (above 100 %) scale
   for the total against the contracted power and for each phase against the main fuse or, without one, a third of the
   contracted power; the phase load balance: the share of each phase in the current, now and as the mean of 24 hours, and the
@@ -88,11 +88,23 @@ Each page starts with a drawing of the appliance:
 
   The meter's apparent and reactive power sensors are disabled by default. Without them the card calculates both (marked ≈)
   and cannot tell inductive from capacitive load; enable "Reactive power", "Apparent power" and their L1-L3 sensors on the
-  meter's device page for the measured values. The phasors take the phase voltages as 120° apart, because
-  the meter does not report the angles between them.
-  The sine curves below them are for orientation only: the meter does not record the waveform.
+  meter's device page for the measured values.
+
+  The real shift between the phases is calculated from the phase voltages and the voltages between the phases. The sensors for the
+  latter ("Voltage L1-L2", "Voltage L2-L3" and "Voltage L3-L1") are disabled by default as well; without them the phasors are
+  drawn 120° apart and no shift is shown. The readings cannot tell the direction of rotation, and the curves are ideal
+  ones, because the meter does not record the waveform.
 
 ![Power monitor card](docs/power-monitor-card.png)
+
+- **Energy price** (between them, when a [Pstryk integration](#energy-prices-pstryk) is found): `custom:appliances-energy-price-card`. The price
+  of this and the next hour and whether it is in the cheapest, middle or dearest third of the day, the cheapest and dearest three hours
+  ahead, and what the present power costs per hour; the hourly prices of today and, once known, tomorrow; the cost of each hour
+  of today from the Hager meter's energy, with the mean price paid against the plain mean of the same hours; and the
+  cost, energy and mean price that the supplier reports for the day, month and year. Fixed monthly fees are only in the
+  figures of an integration that adds them.
+
+![Energy price card](docs/energy-price-card.png)
 
 - **Load analysis** (below it): `custom:appliances-load-analysis-card`, from the recorder's statistics, refreshed every 5 minutes.
   Energy today and this month against the same point of yesterday and last month, the peak 15-minute demand, the highest
@@ -103,6 +115,11 @@ Each page starts with a drawing of the appliance:
   reactive over all active energy. It uses the reactive power sensor once that has statistics; until then the power
   factor, which does not tell inductive from capacitive. The demand is the mean power on clock quarters, calculated from
   Home Assistant's 5-minute statistics, so it can differ slightly from the grid operator's meter.
+
+  More appears once its sensors, disabled by default, are enabled on the meter's device page: the energy of each of the last 14 days by phase
+  ("Energy import L1" to "L3") and by tariff (T1 to T8, only the used ones), the reactive energy of each day, all with the
+  exports of a home that feeds in below zero; and the meter's totals since installation with the share of each phase and tariff
+  and tan φ over all this time. The daily charts start on the day the sensors were enabled, the totals are complete at once.
 
 ![Load analysis card](docs/load-analysis-card.png)
 
@@ -174,6 +191,7 @@ Options:
 | `particle_card` | | The same for the air purifier card (`title`, `pm`, `entities`) |
 | `grenton` | | Grenton entity overrides by key (`co2`, `voc`, `water_pressure`, `water_valve`, `dhw_circulation_pump`, `floor_heating`, `thermostats`); `null` leaves one out |
 | `energy_card` | | Options for the Electrical Energy page: `contracted_power`, `main_fuse`, `nominal_voltage`, `title`, `entities` ([below](#electrical-energy-hager)) |
+| `price_card` | | Options for the energy price card: `title`, `entities` ([below](#energy-prices-pstryk)) |
 | `grid_meter` | (off) | Optional whole-house meter: `true` or overrides for Hager `energy_import` / `energy_export`; adds tiles and a chart series, not the hydraulic drawing |
 
 ### Heat pump electrical (Aquami)
@@ -200,6 +218,26 @@ strategy:
 
 `nominal_voltage` (230) changes the reference of the voltage check. `entities` replaces single entities, `null` leaves one out, for
 example `active_tariff: null` with a single tariff.
+
+### Energy prices (Pstryk)
+
+The Electrical Energy page adds a price card on its own when one of the Pstryk integrations for Home Assistant is set up:
+[balgerion/ha_Pstryk](https://github.com/balgerion/ha_Pstryk) or its fork [kriskomp/ha_Pstryk](https://github.com/kriskomp/ha_Pstryk),
+[Pstryk AiO](https://github.com/xmemphis-xyz/Pstryk-all-in-one), [pstryk-ha-next](https://github.com/Miosp/pstryk-ha-next) or
+[pstryk-home-assistant](https://github.com/Bankilo/pstryk-home-assistant). They have no common keys, so the entities are found by the
+end of their IDs. If yours are renamed, or the prices come from elsewhere, set them:
+
+```yaml
+strategy:
+  type: custom:appliances
+  price_card:
+    entities:
+      buy: sensor.my_price # attributes: prices, prices_today or today_prices, a list of {start, price}
+      sell: null # leaves one out
+```
+
+The keys are `buy`, `sell`, `buy_list` and `sell_list` (the JSON sensors, with the prices of tomorrow), and `cost_`, `energy_`, `revenue_` and
+`balance_` with `day`, `month` or `year`, `bill` and `bill_forecast`.
 
 ### Optional house grid meter (Hager)
 
