@@ -3,7 +3,7 @@
 // optional Particle+, drawn by appliances-particle-card), and with a Hager energy meter an electrical energy page
 // (appliances-power-monitor-card, appliances-load-analysis-card), built from the entities of their integrations.
 
-export const VERSION = "0.3.0";
+export const VERSION = "0.3.1";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -1809,6 +1809,20 @@ export function loadMeters({ phases, total }, { main_fuse: fuse, contracted_powe
   ].filter(Boolean);
 }
 
+// How evenly three phase currents load the supply: the share of each and the unbalance, which is the largest
+// deviation from their mean in percent of the mean.
+export function phaseBalance(currents) {
+  const mean = currents.reduce((total, i) => total + i, 0) / currents.length;
+  if (currents.length !== 3 || !(mean > 0)) return null;
+  const deviations = currents.map((i) => i - mean);
+  const worst = deviations.reduce((best, value, n) => (Math.abs(value) > Math.abs(deviations[best]) + 1e-9 ? n : best), 0);
+  return {
+    mean, worst, deviation: deviations[worst],
+    shares: currents.map((i) => (100 * i) / (3 * mean)),
+    unbalance: (100 * Math.abs(deviations[worst])) / mean,
+  };
+}
+
 // Below this active power tan phi says more about standby electronics than about the installation.
 const TAN_PHI_MIN_KW = 0.5;
 
@@ -1911,6 +1925,14 @@ const ENERGY_STYLE = `
   .gauge b { display: block; font-size: 22px; font-weight: 500; line-height: 1.4; }
   .gauge b small { font-size: 13px; font-weight: 400; color: var(--muted); }
   .gauge span { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .balance { margin-bottom: 14px; font-size: 12px; color: var(--muted); }
+  .balance > div { display: flex; justify-content: space-between; gap: 8px; }
+  .balance b { font-weight: 500; font-size: 14px; color: var(--primary-text-color); }
+  .balance .shares { position: relative; height: 16px; gap: 2px; margin: 6px 0; }
+  .shares i { border-radius: 2px; min-width: 2px; }
+  .shares::before, .shares::after { content: ""; position: absolute; top: -3px; bottom: -3px; left: 33.33%; width: 2px;
+    background: var(--primary-text-color); }
+  .shares::after { left: 66.67%; }
   .zone { fill: none; stroke-width: 14; }
   .tick { stroke: var(--muted); stroke-width: 1; }
   .needle { stroke: var(--primary-text-color); stroke-width: 3; stroke-linecap: round; }
@@ -1932,7 +1954,7 @@ const ENERGY_STYLE = `
   .legend { display: flex; gap: 14px; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
   .tip { position: absolute; z-index: 10; pointer-events: none; padding: 5px 9px; border-radius: 4px; font-size: 12px; white-space: nowrap;
     background: var(--primary-text-color); color: var(--card-background-color, #fff); display: none; }
-  .full { grid-column: 1 / -1; }
+  .full, .gauges-panel { grid-column: 1 / -1; }
   @container (min-width: 620px) {
     .monitor { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .monitor .wide { grid-column: 1 / -1; }
@@ -1940,6 +1962,7 @@ const ENERGY_STYLE = `
   @container (min-width: 1000px) {
     .monitor { grid-template-columns: repeat(12, minmax(0, 1fr)); }
     .monitor > .panel { grid-column: span 4; } .monitor > .wide { grid-column: span 8; } .monitor > .full { grid-column: 1 / -1; }
+    .monitor > .gauges-panel { grid-column: span 8; }
     .analysis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .analysis .wide { grid-column: 1 / -1; }
   }
   @container (max-width: 480px) {
@@ -1971,6 +1994,7 @@ function yAxis(low, high, y, left, right, fmt) {
 
 const REFRESH_MS = 5 * 60000;
 const TREND_MS = 60 * 60000;
+const DAY = 24 * 3600000;
 
 // The live page of a power analyser: totals, trend of the last hour, phasors, phase table and supply checks.
 export class AppliancesPowerMonitorCard extends DrawingCard {
@@ -1994,6 +2018,7 @@ export class AppliancesPowerMonitorCard extends DrawingCard {
     const { phases, total, calculated } = readings;
     const options = supplyOptions(this._config);
     const checks = supplyChecks(readings, options);
+    const meters = loadMeters(readings, options);
     const online = finite(total.p);
     const exporting = total.p < 0;
     const approx = (key) => (calculated.has(key) ? "≈ " : "");
@@ -2072,7 +2097,8 @@ export class AppliancesPowerMonitorCard extends DrawingCard {
           ${totals}
           ${this._strip(entities, states, fmt, ref)}
           ${phases.length === 3 ? this._phasors(phases, nominal) : ""}
-          ${this._loadMeters(loadMeters(readings, options), options, fmt, ref)}
+          ${this._loadMeters(meters, options, fmt, ref)}
+          ${phases.length === 3 ? this._balance(phases, meters.length ? "" : "full", fmt) : ""}
           ${table}
           ${checksPanel}
         </div>
@@ -2081,6 +2107,7 @@ export class AppliancesPowerMonitorCard extends DrawingCard {
 
   setConfig(config) {
     this._trend = null;
+    this._means = null;
     this._trendAt = 0;
     super.setConfig(config);
   }
@@ -2103,6 +2130,7 @@ export class AppliancesPowerMonitorCard extends DrawingCard {
     if (now - (this._trendAt ?? 0) < REFRESH_MS || !this._hass.callWS) return;
     this._trendAt = now;
     const config = this._config;
+    this._loadMeans(config, now);
     this._hass
       .callWS({
         type: "history/history_during_period", start_time: new Date(now - TREND_MS).toISOString(),
@@ -2120,6 +2148,22 @@ export class AppliancesPowerMonitorCard extends DrawingCard {
         // Without history the trend fills up from the live values.
         (error) => console.warn("appliance-dashboards: power history not loaded", error),
       );
+  }
+
+  // Shares of the phase currents now and as the mean of the last 24 hours, against an even third each.
+  _balance(phases, cls, fmt) {
+    const now = phaseBalance(phases.map((phase) => phase.i));
+    const day = phaseBalance(phases.map(({ phase }) => this._means?.[phase] ?? NaN));
+    const row = (name, balance) => `<div class="balance">
+        <div><span>${name}</span><span>${balance ? `unbalance <b>${fmt(balance.unbalance)} %</b>` : "no data"}</span></div>
+        ${balance ? `<div class="shares">${balance.shares.map((share, n) => `<i style="flex:${share.toFixed(2)};background:var(--l${n + 1})"></i>`).join("")}</div>
+        <div>${balance.shares.map((share, n) => `<span><i class="key" style="background:var(--l${n + 1})"></i>L${n + 1} <b>${fmt(share)} %</b></span>`).join("")}</div>` : ""}</div>`;
+    const basis = day ?? now;
+    const hint = basis
+      ? `<div class="note">${day ? "Over 24 hours" : "Now"} L${basis.worst + 1} carries ${fmt(Math.abs(basis.deviation), 1)} A ${basis.deviation < 0 ? "less" : "more"} than the mean of ${fmt(basis.mean, 1)} A per phase.</div>`
+      : "";
+    return `<div class="panel ${cls}"><h3>Phase load balance <span>share of current, marks at ⅓</span></h3>
+        ${row("Now", now)}${row("Mean of 24 h", day)}${hint}</div>`;
   }
 
   _loadMeters(meters, { main_fuse: fuse }, fmt, ref) {
@@ -2146,8 +2190,30 @@ export class AppliancesPowerMonitorCard extends DrawingCard {
           <span><i class="lamp ${state}"></i>${name} · ${fmt(ratio * 100)} % of ${fmt(limit, 1)} ${unit}</span>
         </div>`;
     });
-    const basis = fuse ? "phases against the main fuse" : meters.length > 1 ? "phases against an equal share of the contracted power" : "";
-    return `<div class="panel full"><h3>Load meters <span>${basis}</span></h3><div class="gauges">${gauges.join("")}</div></div>`;
+    const basis = fuse ? "phases against the main fuse" : meters.length > 1 ? "phases against a third of the contract" : "";
+    return `<div class="panel gauges-panel"><h3>Load meters <span>${basis}</span></h3><div class="gauges">${gauges.join("")}</div></div>`;
+  }
+
+  // Mean current of each phase over the last 24 hours.
+  async _loadMeans(config, now) {
+    const entities = this._entities();
+    const ids = Object.fromEntries(PHASES.map((phase) => [phase, entities[`current_${phase}`]]));
+    if (!Object.values(ids).every(Boolean)) return;
+    try {
+      const rows = await this._hass.callWS({
+        type: "recorder/statistics_during_period", start_time: new Date(now - DAY).toISOString(),
+        statistic_ids: Object.values(ids), period: "5minute", types: ["mean"], units: { electric_current: "A" },
+      });
+      if (config !== this._config) return;
+      this._means = Object.fromEntries(PHASES.map((phase) => {
+        const means = (rows[ids[phase]] ?? []).map((row) => row.mean).filter(Number.isFinite);
+        return [phase, means.reduce((total, value) => total + value, 0) / means.length];
+      }));
+      this._signature = null;
+      super._render();
+    } catch (error) {
+      console.warn("appliance-dashboards: phase statistics not loaded", error);
+    }
   }
 
   // Strip chart of the total power; every value holds until the next one.
@@ -2243,7 +2309,6 @@ export class AppliancesPowerMonitorCard extends DrawingCard {
 }
 
 const QUARTER = 15 * 60000;
-const DAY = 24 * 3600000;
 const MONTH_HISTORY_DAYS = 62;
 const HEATMAP_DAYS = 14;
 const DURATION_DAYS = 7;
@@ -2356,8 +2421,8 @@ export function loadAnalysis({ hourImport = [], hourExport = [], hourPower = [],
   };
 }
 
-const HEAT_LIGHT = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"];
-const HEAT_DARK = [...HEAT_LIGHT].reverse();
+// Low to high load: green, yellow, red.
+const HEAT_COLORS = ["#1a9850", "#66bd63", "#a6d96a", "#fee08b", "#fdae61", "#f46d43", "#d73027"];
 
 // Energy management figures from the recorder's statistics, refreshed every 5 minutes.
 export class AppliancesLoadAnalysisCard extends DrawingCard {
@@ -2519,7 +2584,7 @@ export class AppliancesLoadAnalysisCard extends DrawingCard {
         <div class="kpis">${kpis.join("")}</div>
         <div class="panels analysis">
           ${data.quarters.length ? this._demand(data, wide, zone, fmt, contracted) : ""}
-          ${data.heat.length ? this._heatmap(data.heat, half, fmt, dayName, dark) : ""}
+          ${data.heat.length ? this._heatmap(data.heat, half, fmt, dayName) : ""}
           ${data.duration.length > 3 ? this._duration(data.duration, half, fmt, contracted) : ""}
         </div><div class="tip"></div>`);
   }
@@ -2558,8 +2623,8 @@ export class AppliancesLoadAnalysisCard extends DrawingCard {
       </div>`;
   }
 
-  _heatmap(days, width, fmt, dayName, dark) {
-    const steps = dark ? HEAT_DARK : HEAT_LIGHT;
+  _heatmap(days, width, fmt, dayName) {
+    const steps = HEAT_COLORS;
     const [left, right, row] = [56, width - 46, 18];
     const cell = (right - left) / 24;
     const most = Math.max(0.1, ...days.flatMap((day) => day.hours.filter((value) => value !== null)));

@@ -17,6 +17,7 @@ import {
   loadAnalysis,
   loadMeters,
   meterReadings,
+  phaseBalance,
   POWER_CARD,
   quarterDemand,
   supplyChecks,
@@ -801,6 +802,9 @@ test("the live power trend joins history and live values", async () => {
   const power = `${METER}power`;
   let request;
   hass.callWS = async (message) => {
+    if (message.type === "recorder/statistics_during_period") {
+      return Object.fromEntries(message.statistic_ids.map((id, n) => [id, [{ mean: n + 1 }, { mean: n + 3 }]]));
+    }
     request = message;
     return { [power]: [
       { s: "1000", lu: now / 1000 - 3600 }, { s: "unavailable", lu: now / 1000 - 1800 }, { s: "2000", lu: now / 1000 - 900 },
@@ -818,13 +822,26 @@ test("the live power trend joins history and live values", async () => {
   assert.equal(html.match(/<polyline/g).length, 2);
   for (const expected of ["Lowest</span><b>1.00", "Mean</span><b>1.33", "Highest</span><b>3.00"]) assert.ok(html.includes(expected), expected);
   assert.ok(!/undefined|NaN|Infinity/.test(html));
+  // Means of 2, 3 and 4 A over the day.
+  assert.ok(html.includes("unbalance <b>33 %") && html.includes("Over 24 hours L1 carries 1.0 A less than the mean of 3.0 A"));
+});
+
+test("phase balance is the share of each current and the largest deviation", async () => {
+  const balance = phaseBalance([2, 5, 2]);
+  assert.deepEqual([balance.mean, balance.worst, balance.deviation], [3, 1, 2]);
+  assert.ok(Math.abs(balance.unbalance - 200 / 3) < 1e-9);
+  assert.ok(Math.abs(balance.shares.reduce((a, b) => a + b) - 100) < 1e-9);
+  assert.equal(phaseBalance([4, 4, 4]).unbalance, 0);
+  for (const none of [[0, 0, 0], [1, NaN, 1], [5]]) assert.equal(phaseBalance(none), null);
+  const html = await monitorHtml(fixture());
+  assert.ok(html.includes("Phase load balance") && html.includes("Now L2 carries"));
 });
 
 test("a single-phase meter gets no phasors and no unbalance", async () => {
   const hass = fixture();
   for (const id of Object.keys(hass.entities)) if (id.startsWith(METER) && /l[23]/.test(id)) delete hass.entities[id];
   const html = await monitorHtml(hass);
-  assert.ok(!html.includes("Phasor") && !html.includes("unbalance") && !/undefined|NaN|Infinity/.test(html));
+  assert.ok(!html.includes("Phasor") && !html.includes("balance <") && !html.includes("unbalance") && !/undefined|NaN|Infinity/.test(html));
 });
 
 const HOUR = 3600000;

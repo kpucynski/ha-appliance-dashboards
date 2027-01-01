@@ -77,7 +77,8 @@ Each page starts with a drawing of the appliance:
   power of the last 60 minutes with its lowest, mean and highest value; the phasor diagram;
   with the limits [set](#electrical-energy-hager), load meters with a green, amber (from 80 %) and red (above 100 %) scale
   for the total against the contracted power and for each phase against the main fuse or, without one, a third of the
-  contracted power; a table of the phases; and the supply quality: the worst phase voltage (±10 % of 230 V),
+  contracted power; the phase load balance: the share of each phase in the current, now and as the mean of 24 hours, and the
+  unbalance (the largest deviation from the mean of the phases); a table of the phases; and the supply quality: the worst phase voltage (±10 % of 230 V),
   frequency (±1 %) and voltage unbalance (2 %) against the limits of EN 50160, tan φ against the usual 0.4, and, when
   [set](#electrical-energy-hager), the main fuse and the contracted power. A lamp turns amber from 90 % of a limit (80 % for
   the two loads) and red above it. These are present values: EN 50160 itself judges 10-minute means over a week (10-second means over a year for the
@@ -93,7 +94,7 @@ Each page starts with a drawing of the appliance:
 - **Load analysis** (below it): `custom:appliances-load-analysis-card`, from the recorder's statistics, refreshed every 5 minutes.
   Energy today and this month against the same point of yesterday and last month, the peak 15-minute demand, the highest
   power of the month, base load (the lowest 15-minute mean) and load factor (mean over peak demand) of the last 24 hours;
-  the 15-minute demand of 24 hours, a heat map of the energy in each hour of 14 days, and the load duration curve of
+  the 15-minute demand of 24 hours, a heat map (green, yellow, red) of the energy in each hour of 14 days, and the load duration curve of
   7 days: how much of the time the demand was at or above a power. The demand is the mean power on clock quarters, calculated from
   Home Assistant's 5-minute statistics, so it can differ slightly from the grid operator's meter.
 
