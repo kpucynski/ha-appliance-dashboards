@@ -1787,17 +1787,38 @@ export function voltageUnbalance(lineVoltages) {
   return 100 * Math.sqrt(Math.max(0, (1 - root) / (1 + root)));
 }
 
+// Loads turn amber at 80 % of their limit and red above it; the load meters reach to 120 %.
+const LOAD_WARN = 0.8;
+const LOAD_SCALE = 1.2;
+
+const grade = (ratio, warnAt) => (!Number.isFinite(ratio) ? "unknown" : ratio > 1 ? "alarm" : ratio >= warnAt ? "warn" : "ok");
+
+// The load meters that the set limits allow: the total against the contracted power, and each phase against the main
+// fuse or, without one, against a third of the contracted power. Exported power is no load.
+export function loadMeters({ phases, total }, { main_fuse: fuse, contracted_power: contracted } = {}) {
+  const meter = (key, name, value, limit, unit, digits) => {
+    const load = Math.max(0, value);
+    return { key, name, value: load, limit, unit, digits, ratio: load / limit, state: grade(load / limit, LOAD_WARN) };
+  };
+  const phaseLimit = fuse ?? contracted / phases.length;
+  return [
+    contracted && meter("power", "Total", total.p, contracted, "kW", 2),
+    ...(phases.length > 1 || fuse ? phases : []).map(({ phase, i, p }) =>
+      finite(phaseLimit) &&
+        (fuse ? meter(`current_${phase}`, phase.toUpperCase(), i, fuse, "A", 1) : meter(`power_${phase}`, phase.toUpperCase(), p, phaseLimit, "kW", 2))),
+  ].filter(Boolean);
+}
+
 // Below this active power tan phi says more about standby electronics than about the installation.
 const TAN_PHI_MIN_KW = 0.5;
 
 // The present readings against the limits of EN 50160 (voltage, frequency, unbalance), the usual tan phi limit of
-// 0.4 and, when set, the main fuse and the contracted power. "warn" starts at 90 % of a limit.
+// 0.4 and, when set, the main fuse and the contracted power. "warn" starts at 90 % of a limit, for loads at 80 %.
 export function supplyChecks(readings, { nominal_voltage: nominal = 230, main_fuse: fuse, contracted_power: contracted } = {}) {
-  const grade = (ratio) => (!Number.isFinite(ratio) ? "unknown" : ratio > 1 ? "alarm" : ratio >= 0.9 ? "warn" : "ok");
   const worst = (items, of) =>
     items.filter((item) => finite(of(item))).sort((a, b) => Math.abs(of(b)) - Math.abs(of(a)))[0];
-  const check = (id, name, value, digits, unit, limit, ratio, detail = "") =>
-    ({ id, name, value, digits, unit, limit, ratio, detail, state: grade(ratio) });
+  const check = (id, name, value, digits, unit, limit, ratio, detail = "", warnAt = 0.9) =>
+    ({ id, name, value, digits, unit, limit, ratio, detail, state: grade(ratio, warnAt) });
   const { phases, total, frequency } = readings;
   const voltage = worst(phases, (phase) => phase.u - nominal);
   const deviation = voltage ? (100 * (voltage.u - nominal)) / nominal : NaN;
@@ -1812,9 +1833,9 @@ export function supplyChecks(readings, { nominal_voltage: nominal = 230, main_fu
     phases.length === 3 && check("unbalance", "Voltage unbalance", unbalance, 2, "%", "≤ 2 %", unbalance / 2),
     check("tan_phi", "tan φ", loaded ? tan : NaN, 2, "", "≤ 0.4", loaded ? Math.abs(tan) / 0.4 : NaN,
       !finite(total.p) ? "" : !loaded ? "low load" : total.signed ? (total.q < 0 ? "capacitive" : "inductive") : ""),
-    fuse && check("fuse", "Main fuse load", (100 * current?.i) / fuse, 0, "%", `${fuse} A`, current?.i / fuse, current?.phase.toUpperCase()),
+    fuse && check("fuse", "Main fuse load", (100 * current?.i) / fuse, 0, "%", `${fuse} A`, current?.i / fuse, current?.phase.toUpperCase(), LOAD_WARN),
     contracted && check("contract", "Contracted power", (100 * total.p) / contracted, 0, "%", `${contracted} kW`,
-      Math.max(0, total.p) / contracted),
+      Math.max(0, total.p) / contracted, "", LOAD_WARN),
   ].filter(Boolean);
 }
 
@@ -1884,6 +1905,16 @@ const ENERGY_STYLE = `
   text.small { fill: var(--muted); font-size: 11px; }
   .halo { paint-order: stroke; stroke: var(--card-background-color, #fff); stroke-width: 4; stroke-linejoin: round; }
   .axis { stroke: var(--line); stroke-width: 1; fill: none; }
+  .gauges { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
+  .gauge { text-align: center; }
+  .gauge svg { max-width: 260px; margin: 0 auto; }
+  .gauge b { display: block; font-size: 22px; font-weight: 500; line-height: 1.4; }
+  .gauge b small { font-size: 13px; font-weight: 400; color: var(--muted); }
+  .gauge span { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .zone { fill: none; stroke-width: 14; }
+  .tick { stroke: var(--muted); stroke-width: 1; }
+  .needle { stroke: var(--primary-text-color); stroke-width: 3; stroke-linecap: round; }
+  .hub { fill: var(--primary-text-color); }
   .note { margin-top: 10px; font-size: 0.85em; color: var(--muted); }
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 12px; }
   .kpi { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; }
@@ -1901,13 +1932,14 @@ const ENERGY_STYLE = `
   .legend { display: flex; gap: 14px; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
   .tip { position: absolute; z-index: 10; pointer-events: none; padding: 5px 9px; border-radius: 4px; font-size: 12px; white-space: nowrap;
     background: var(--primary-text-color); color: var(--card-background-color, #fff); display: none; }
+  .full { grid-column: 1 / -1; }
   @container (min-width: 620px) {
     .monitor { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .monitor .wide { grid-column: 1 / -1; }
   }
   @container (min-width: 1000px) {
     .monitor { grid-template-columns: repeat(12, minmax(0, 1fr)); }
-    .monitor > .panel { grid-column: span 4; } .monitor > .wide { grid-column: span 8; }
+    .monitor > .panel { grid-column: span 4; } .monitor > .wide { grid-column: span 8; } .monitor > .full { grid-column: 1 / -1; }
     .analysis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .analysis .wide { grid-column: 1 / -1; }
   }
   @container (max-width: 480px) {
@@ -1978,14 +2010,11 @@ export class AppliancesPowerMonitorCard extends DrawingCard {
 
     const stat = (key, name, value, unit) =>
       `<div${ref(key)}><span>${name}</span><b>${approx(key)}${value}${unit ? ` <small>${unit}</small>` : ""}</b></div>`;
-    const load = total.p / contracted;
     const totals = `
       <div class="panel">
         <h3>Active power</h3>
         <div class="hero"${ref("power")}>${fmt(Math.abs(total.p), 2)}<small>kW</small></div>
         <div class="direction">${!online ? "No data" : exporting ? "Exporting to the grid" : "Importing from the grid"}</div>
-        ${finite(load) ? `<div class="meter"><i style="left:0;width:${Math.min(100, Math.max(0, load * 100))}%;background:var(--${load > 1 ? "bad" : load >= 0.9 ? "warn" : "l1"})"></i></div>
-          <div class="note" style="margin-top:4px">${fmt(load * 100)} % of ${fmt(contracted, 1)} kW contracted</div>` : ""}
         <div class="stats">
           ${stat("apparent_power", "Apparent S", fmt(total.s, 2), "kVA")}
           ${stat("reactive_power", "Reactive Q", fmt(total.q, 2), "kvar")}
@@ -2043,6 +2072,7 @@ export class AppliancesPowerMonitorCard extends DrawingCard {
           ${totals}
           ${this._strip(entities, states, fmt, ref)}
           ${phases.length === 3 ? this._phasors(phases, nominal) : ""}
+          ${this._loadMeters(loadMeters(readings, options), options, fmt, ref)}
           ${table}
           ${checksPanel}
         </div>
@@ -2090,6 +2120,34 @@ export class AppliancesPowerMonitorCard extends DrawingCard {
         // Without history the trend fills up from the live values.
         (error) => console.warn("appliance-dashboards: power history not loaded", error),
       );
+  }
+
+  _loadMeters(meters, { main_fuse: fuse }, fmt, ref) {
+    if (!meters.length) return "";
+    const [cx, cy, radius] = [100, 96, 74];
+    const at = (ratio, length) => {
+      const angle = Math.PI * (1 - Math.min(LOAD_SCALE, ratio) / LOAD_SCALE);
+      return [cx + length * Math.cos(angle), cy - length * Math.sin(angle)].map((v) => v.toFixed(1)).join();
+    };
+    const zone = (from, to, color) => `<path class="zone" stroke="var(--${color})" d="M${at(from, radius)} A${radius},${radius} 0 0 1 ${at(to, radius)}"/>`;
+    const face = `${zone(0, LOAD_WARN - 0.012, "good")}${zone(LOAD_WARN, 0.988, "warn")}${zone(1, LOAD_SCALE, "bad")}
+        ${[0, 0.2, 0.4, 0.6, 0.8, 1, 1.2].map((tick) => `<path class="tick" d="M${at(tick, radius - 11)} L${at(tick, radius - 16)}"/>`).join("")}`;
+    const gauges = meters.map(({ key, name, value, limit, unit, digits, ratio, state }) => {
+      const mark = (share) => {
+        const [x, y] = at(share, radius + 10).split(",").map(Number);
+        return `<text class="small" x="${x}" y="${y + 3}" text-anchor="${x < cx - 5 ? "end" : x > cx + 5 ? "start" : "middle"}">${fmt(limit * share, Number.isInteger(limit * share) ? 0 : 1)}</text>`;
+      };
+      return `<div class="gauge"${ref(key)}>
+          <svg viewBox="0 0 200 104" role="img" aria-label="Load ${name}: ${fmt(ratio * 100)} % of ${fmt(limit, 1)} ${unit}">
+            ${face}${mark(0.4)}${mark(0.8)}${mark(1)}
+            ${finite(ratio) ? `<path class="needle" d="M${at(ratio, radius - 6)} L${cx},${cy}"/>` : ""}<circle class="hub" cx="${cx}" cy="${cy}" r="5"/>
+          </svg>
+          <b>${fmt(value, digits)} <small>${unit}</small></b>
+          <span><i class="lamp ${state}"></i>${name} · ${fmt(ratio * 100)} % of ${fmt(limit, 1)} ${unit}</span>
+        </div>`;
+    });
+    const basis = fuse ? "phases against the main fuse" : meters.length > 1 ? "phases against an equal share of the contracted power" : "";
+    return `<div class="panel full"><h3>Load meters <span>${basis}</span></h3><div class="gauges">${gauges.join("")}</div></div>`;
   }
 
   // Strip chart of the total power; every value holds until the next one.

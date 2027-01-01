@@ -15,6 +15,7 @@ import {
   heatingCurveWater,
   LOAD_CARD,
   loadAnalysis,
+  loadMeters,
   meterReadings,
   POWER_CARD,
   quarterDemand,
@@ -773,6 +774,24 @@ test("the power monitor renders measured, calculated, exported and missing value
   const missing = await monitorHtml(offline);
   assert.ok(missing.includes("No data from the meter"));
   for (const page of [calculated, exported, missing]) assert.ok(!/undefined|NaN|Infinity/.test(page));
+});
+
+test("load meters follow the limits that are set", async () => {
+  const readings = await readingsOf(fixture());
+  const show = (options) => loadMeters(readings, options).map((meter) => [meter.key, meter.limit, meter.unit, meter.state]);
+  assert.deepEqual(show({}), []);
+  assert.deepEqual(show({ contracted_power: 6 }), [
+    ["power", 6, "kW", "ok"], ["power_l1", 2, "kW", "ok"], ["power_l2", 2, "kW", "warn"], ["power_l3", 2, "kW", "ok"],
+  ]);
+  assert.deepEqual(show({ contracted_power: 2.9, main_fuse: 10 }), [
+    ["power", 2.9, "kW", "alarm"], ["current_l1", 10, "A", "ok"], ["current_l2", 10, "A", "ok"], ["current_l3", 10, "A", "ok"],
+  ]);
+  // Exported power does not load the connection.
+  assert.equal(loadMeters({ ...readings, total: { p: -5 } }, { contracted_power: 6 })[0].ratio, 0);
+  const html = await monitorHtml(fixture(), { contracted_power: 6 });
+  assert.equal(html.match(/class="gauge"/g).length, 4);
+  assert.ok(html.includes("L2 · 85 % of 2.0 kW") && !/undefined|NaN|Infinity/.test(html));
+  assert.ok(!(await monitorHtml(fixture())).includes("Load meters"));
 });
 
 test("the live power trend joins history and live values", async () => {

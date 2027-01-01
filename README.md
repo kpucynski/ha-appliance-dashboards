@@ -74,10 +74,13 @@ Each page starts with a drawing of the appliance:
 
 - **Power monitor** (on the Electrical Energy page, when a Hager meter is found): `custom:appliances-power-monitor-card`, the live
   page of a power analyser. Total active, apparent and reactive power, power factor, frequency and neutral current; the live
-  power of the last 60 minutes with its lowest, mean and highest value; the phasor diagram; a table of the phases; and the supply quality: the worst phase voltage (±10 % of 230 V),
+  power of the last 60 minutes with its lowest, mean and highest value; the phasor diagram;
+  with the limits [set](#electrical-energy-hager), load meters with a green, amber (from 80 %) and red (above 100 %) scale
+  for the total against the contracted power and for each phase against the main fuse or, without one, a third of the
+  contracted power; a table of the phases; and the supply quality: the worst phase voltage (±10 % of 230 V),
   frequency (±1 %) and voltage unbalance (2 %) against the limits of EN 50160, tan φ against the usual 0.4, and, when
-  [set](#electrical-energy-hager), the main fuse and the contracted power. A lamp turns amber from 90 % of a limit and red
-  above it. These are present values: EN 50160 itself judges 10-minute means over a week (10-second means over a year for the
+  [set](#electrical-energy-hager), the main fuse and the contracted power. A lamp turns amber from 90 % of a limit (80 % for
+  the two loads) and red above it. These are present values: EN 50160 itself judges 10-minute means over a week (10-second means over a year for the
   frequency), and tan φ is billed over a longer period, so a red lamp is a hint and not a finding.
 
   The meter's apparent and reactive power sensors are disabled by default. Without them the card calculates both (marked ≈)
@@ -176,7 +179,7 @@ The hydraulic drawing uses the Aquami **outdoor unit apparent power** (voltage x
 
 The page appears on its own when the Hager integration is set up. Two limits are not in the meter; set your own in the
 dashboard configuration (the numbers here are examples, there is no default) to add their
-checks, the load bar and the limit line in the charts:
+checks, the load meters and the limit line in the charts:
 
 ```yaml
 strategy:
