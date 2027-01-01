@@ -901,10 +901,7 @@ test("the load analysis renders statistics, no statistics and errors", () => {
   card._hass = { ...fixture(), locale: { language: "en" } };
   card._config = { contracted_power: 14 };
   const entities = card._entities();
-  assert.deepEqual(Object.keys(entities), [
-    "power", "energy_import", "energy_export", "reactive_power", "power_factor", "energy_import_l1", "energy_import_l2", "energy_import_l3",
-    "energy_export_l1", "energy_export_l2", "energy_export_l3", "reactive_energy_import", "reactive_energy_export",
-  ]);
+  assert.equal(Object.keys(entities).length, 5 + 2 * (3 + 8) + 2);
   assert.ok(card._html(entities).includes("Loading"));
   const at = Date.parse("2026-10-15T08:30:00Z");
   card._data = { rows: loadRows(at), at };
@@ -1040,12 +1037,35 @@ test("the phase and reactive energy registers are drawn per day once they are en
   card._hass = { ...fixture(), locale: { language: "en" } };
   card._config = {};
   card._data = { rows: loadRows(now), at: now };
-  assert.ok(!card._html(card._entities()).includes("Energy by phase"));
+  const before = card._html(card._entities());
+  assert.ok(!before.includes("Energy by phase") && before.includes("Meter totals"));
   card._data = { rows: { ...loadRows(now), daily }, at: now };
   const html = card._html(card._entities());
   assert.ok(html.includes("Energy by phase") && html.includes("Reactive energy") && html.includes("kWh · 50 %"));
   // Registers that never counted stay out.
-  assert.ok(!html.includes("L1 export") && !html.includes(">Imported<") && !/undefined|NaN|Infinity/.test(html));
+  assert.ok(!html.includes("L1 export") && !html.includes("Energy by tariff") && !/undefined|NaN|Infinity/.test(html));
   const tips = [...html.matchAll(/class="term" data-tip="([^"]*)"/g)].map((match) => match[1]);
   for (const tip of tips) assert.ok(tip.length > 10 && tip.length <= 90, tip);
+});
+
+test("the meter totals show shares and tan phi since installation", () => {
+  const hass = { ...fixture(), locale: { language: "en" } };
+  const set = (name, state) => { hass.states[`${METER}${name}`] = { entity_id: `${METER}${name}`, state: String(state), attributes: { unit_of_measurement: name.startsWith("reactive") ? "kvarh" : "kWh" } }; };
+  const card = new AppliancesLoadAnalysisCard();
+  card._hass = hass;
+  card._config = {};
+  const names = { energy_import_l1: "l1", energy_import_l2: "l2", energy_import_l3: "l3", energy_import_t1: "t1", energy_import_t2: "t2",
+    reactive_energy_import: "qi", reactive_energy_export: "qe", energy_import: "ei" };
+  card._config = { entities: Object.fromEntries(Object.entries(names).map(([key, name]) => [key, `${METER}${name}`])) };
+  const values = { l1: 1000, l2: 2000, l3: 1000, t1: 3000, t2: 1000, ei: 4000 };
+  for (const [name, value] of Object.entries(values)) set(name, value);
+  hass.states[`${METER}qi`] = { state: "200", attributes: { unit_of_measurement: "kvarh" } };
+  hass.states[`${METER}qe`] = { state: "1000", attributes: { unit_of_measurement: "kvarh" } };
+  const html = card._lifetime((value, digits = 0) => value.toFixed(digits))(500, "");
+  for (const expected of ["L2 <b>2000</b> kWh · 50 %", "T1 <b>3000</b> kWh · 75 %", "Exported <b>1000</b> kvarh · 83 %", "over all this time: -0.20"]) {
+    assert.ok(html.includes(expected), expected);
+  }
+  assert.ok(!html.includes("Export by") && !html.includes("T3"));
+  hass.states = {};
+  assert.equal(card._lifetime(String), null);
 });

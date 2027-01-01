@@ -107,9 +107,10 @@ Each page starts with a drawing of the appliance:
   factor, which does not tell inductive from capacitive. The demand is the mean power on clock quarters, calculated from
   Home Assistant's 5-minute statistics, so it can differ slightly from the grid operator's meter.
 
-  Two more charts appear once their sensors, disabled by default, are enabled on the meter's device page and have recorded
-  something: the energy of each day by phase ("Energy import L1" to "L3", and the exports for a home that feeds in) and the reactive energy of each day
-  ("Reactive energy import" and "export"). They cover up to 14 days, from the day the sensors were enabled.
+  More appears once its sensors, disabled by default, are enabled on the meter's device page: the energy of each of the last 14 days by phase
+  ("Energy import L1" to "L3") and by tariff (T1 to T8, only the used ones), the reactive energy of each day, all with the
+  exports of a home that feeds in below zero; and the meter's totals since installation with the share of each phase and tariff
+  and tan φ over all this time. The daily charts start on the day the sensors were enabled, the totals are complete at once.
 
 ![Load analysis card](docs/load-analysis-card.png)
 

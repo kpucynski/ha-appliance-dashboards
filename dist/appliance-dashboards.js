@@ -789,11 +789,14 @@ export function energyView(hass, { energyCard = {} } = {}) {
       section("Trends, 24 h", "mdi:chart-line", [
         history("Power per phase", phases("power")),
         history("Current", [...phases("current"), [h["sensor.current_n"], "N"]]),
+        history("Reactive power per phase", phases("reactive_power")),
+        history("Apparent power per phase", phases("apparent_power")),
       ]),
       section("Supply, 24 h", "mdi:sine-wave", [
         history("Voltage", phases("voltage")),
         history("Frequency", [[h["sensor.frequency"], "Frequency"]]),
-        history("Power factor", [[h["sensor.power_factor"], "Power factor"]]),
+        history("Power factor", [[h["sensor.power_factor"], "Total"], ...phases("power_factor")]),
+        history("Voltage between phases", [[h["sensor.voltage_l1_l2"], "L1-L2"], [h["sensor.voltage_l2_l3"], "L2-L3"], [h["sensor.voltage_l3_l1"], "L3-L1"]]),
       ]),
       section("Meter registers", "mdi:counter", [
         register("energy_import", "Import"),
@@ -801,6 +804,9 @@ export function energyView(hass, { energyCard = {} } = {}) {
         register("reactive_energy_import", "Reactive import"),
         register("reactive_energy_export", "Reactive export"),
         ...["l1", "l2", "l3"].map((phase) => register(`energy_import_${phase}`, `Import ${phase.toUpperCase()}`)),
+        ...["l1", "l2", "l3"]
+          .filter((phase) => Number.parseFloat(hass.states[h[`sensor.energy_export_${phase}`]]?.state) > 0)
+          .map((phase) => register(`energy_export_${phase}`, `Export ${phase.toUpperCase()}`)),
         register("active_tariff", "Active tariff"),
         ...tariffs("import", "Import"),
         ...tariffs("export", "Export"),
@@ -1707,8 +1713,9 @@ export function powerCardEntities(h) {
 }
 
 // Registers of which the load analysis draws the daily use; all of them are disabled by default.
+const TARIFFS = ["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8"];
 const DAILY_KEYS = [
-  ...["import", "export"].flatMap((direction) => PHASES.map((phase) => `energy_${direction}_${phase}`)),
+  ...["import", "export"].flatMap((direction) => [...PHASES, ...TARIFFS].map((part) => `energy_${direction}_${part}`)),
   "reactive_energy_import", "reactive_energy_export",
 ];
 
@@ -1903,6 +1910,8 @@ const ENERGY_STYLE = `
     --l1: #257de0; --l2: #f47230; --l3: #00b894; --good: #16a34a; --warn: #f59e0b; --bad: #dc2626;
     --line: var(--divider-color, #ddd); --muted: var(--secondary-text-color); }
   ha-card.dark { --l1: #338ced; --l2: #e76624; --l3: #00a888; }
+  ha-card { --t1: #6a4ce2; --t2: #f2a600; --t3: #ee7fac; --t4: #008a17; --t5: #257de0; --t6: #f47230; --t7: #00b894; --t8: #ec4647; }
+  ha-card.dark { --t1: #9887ef; --t2: #d28e05; --t3: #e24d8b; --t4: #0aac23; --t5: #338ced; --t6: #e76624; --t7: #00a888; --t8: #eb6263; }
   .header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; }
   .title { font-size: 1.15em; font-weight: 500; }
   .model { color: var(--muted); font-size: 0.9em; margin-right: auto; }
@@ -1961,6 +1970,8 @@ const ENERGY_STYLE = `
   .shares::before, .shares::after { content: ""; position: absolute; top: -3px; bottom: -3px; left: 33.33%; width: 2px;
     background: var(--primary-text-color); }
   .shares::after { left: 66.67%; }
+  .shares.plain::before, .shares.plain::after { display: none; }
+  .balance > .parts { flex-wrap: wrap; justify-content: flex-start; gap: 4px 20px; }
   .zone { fill: none; stroke-width: 14; }
   .tick { stroke: var(--muted); stroke-width: 1; }
   .needle { stroke: var(--primary-text-color); stroke-width: 3; stroke-linecap: round; }
@@ -2060,6 +2071,12 @@ const TERMS = {
   tan_low: "Little reactive power for the load.",
   tan_high: "Much reactive power for the load. Only a hint.",
   phase_energy: "Energy each phase used per day. Even phases have equal parts.",
+  tariff_energy: "Energy counted in each tariff per day.",
+  lifetime: "What the meter has counted since it was installed.",
+  life_phase: "Lasting difference between the phases. Marks show even thirds.",
+  life_tariff: "Share of each tariff in all energy.",
+  life_reactive: "All reactive energy, from coils and from capacitors.",
+  life_tan: "All reactive over all active energy. Below 0 is mostly capacitive.",
   reactive_energy: "Reactive energy counted per day. Hardly ever billed in homes.",
   reactive_in: "Mostly from coils, such as motors and pumps.",
   reactive_out: "Mostly from capacitors, such as power supplies and LED lamps.",
@@ -2687,7 +2704,8 @@ export class AppliancesLoadAnalysisCard extends EnergyCard {
   async _load() {
     const entities = this._entities();
     const { power, energy_import: energyImport, energy_export: energyExport, reactive_power: reactive, power_factor: factor } = entities;
-    const daily = DAILY_KEYS.filter((key) => entities[key]);
+    // A register still at zero (an unused tariff) has no history worth reading.
+    const daily = DAILY_KEYS.filter((key) => entities[key] && Number.parseFloat(this._hass.states[entities[key]]?.state) !== 0);
     const now = Date.now();
     const energy = [energyImport, energyExport].filter(Boolean);
     const query = async (days, ids, period, types) =>
@@ -2830,23 +2848,61 @@ export class AppliancesLoadAnalysisCard extends EnergyCard {
       </div>`;
   }
 
-  // Daily energy by phase and daily reactive energy, for the registers that are enabled and have counted something.
+  // Daily energy by phase and tariff, daily reactive energy and the totals, for the registers that are enabled and used.
   _daily(wide, half, zone, fmt, dayName) {
     const days = dailyEnergy(this._data.rows.daily ?? {}, this._data.at, zone);
     const used = (series) => series.filter(({ key }) => days.some(({ values }) => values[key] > 0));
-    const phases = used(["import", "export"].flatMap((direction) => PHASES.map((phase) => ({
-      key: `energy_${direction}_${phase}`, name: `${phase.toUpperCase()}${direction === "export" ? " export" : ""}`, color: phase, down: direction === "export",
+    const parts = (names) => used(["import", "export"].flatMap((direction) => names.map((part) => ({
+      key: `energy_${direction}_${part}`, name: `${part.toUpperCase()}${direction === "export" ? " export" : ""}`, color: part, down: direction === "export",
     }))));
+    const phases = parts(PHASES);
+    const tariffs = parts(TARIFFS);
     const reactive = used([
       { key: "reactive_energy_import", name: "Imported", color: "l1", about: "reactive_in" },
       { key: "reactive_energy_export", name: "Exported", color: "l2", about: "reactive_out", down: true },
     ]);
+    const bars = (title, unit, series) => series.length && ((width, cls) => this._dayBars(title, unit, series, days, width, cls, fmt, dayName));
     const panels = [
-      phases.length && [term("Energy by phase", "phase_energy"), "kWh", phases],
-      reactive.length && [term("Reactive energy", "reactive_energy"), "kvarh", reactive],
+      bars(term("Energy by phase", "phase_energy"), "kWh", phases),
+      bars(term("Energy by tariff", "tariff_energy"), "kWh", tariffs),
+      bars(term("Reactive energy", "reactive_energy"), "kvarh", reactive),
+      this._lifetime(fmt),
     ].filter(Boolean);
-    return panels.map(([title, unit, series]) =>
-      this._dayBars(title, unit, series, days, panels.length > 1 ? half : wide, panels.length > 1 ? "" : "wide", fmt, dayName)).join("");
+    // The last one of an odd number takes the whole row.
+    return panels.map((panel, n) => (n === panels.length - 1 && n % 2 === 0 ? panel(wide, "wide") : panel(half, ""))).join("");
+  }
+
+  // The present values of the meter's registers: shares of the phases and tariffs and the reactive energy.
+  _lifetime(fmt) {
+    const entities = this._entities();
+    const count = (key) => {
+      const state = this._hass.states[entities[key]];
+      return Number.parseFloat(state?.state) * kiloFactor(state);
+    };
+    const row = (name, key, unit, items, marks) => {
+      const shown = items.map((item) => ({ ...item, value: count(item.key) })).filter(({ value }) => value > 0);
+      if (!shown.length) return "";
+      const all = shown.reduce((sum, { value }) => sum + value, 0);
+      return `<div class="balance">
+          <div><span>${term(name, key)}</span><span><b>${fmt(all)}</b> ${unit}</span></div>
+          <div class="shares ${marks && shown.length === 3 ? "" : "plain"}">${shown.map(({ value, color }) => `<i style="flex:${((100 * value) / all).toFixed(2)};background:var(--${color})"></i>`).join("")}</div>
+          <div class="parts">${shown.map((item) => `<span data-entity="${escapeHtml(entities[item.key])}"><i class="key" style="background:var(--${item.color})"></i>${item.name} <b>${fmt(item.value)}</b> ${unit} · ${fmt((100 * item.value) / all)} %</span>`).join("")}</div></div>`;
+    };
+    const parts = (direction, names) => names.map((part) => ({ key: `energy_${direction}_${part}`, name: part.toUpperCase(), color: part }));
+    const rows = [
+      row("Import by phase", "life_phase", "kWh", parts("import", PHASES), true),
+      row("Export by phase", "life_phase", "kWh", parts("export", PHASES), true),
+      row("Import by tariff", "life_tariff", "kWh", parts("import", TARIFFS)),
+      row("Export by tariff", "life_tariff", "kWh", parts("export", TARIFFS)),
+      row("Reactive energy", "life_reactive", "kvarh", [
+        { key: "reactive_energy_import", name: "Imported", color: "l1" }, { key: "reactive_energy_export", name: "Exported", color: "l2" },
+      ]),
+    ].filter(Boolean);
+    if (!rows.length) return null;
+    const active = count("energy_import") + (count("energy_export") || 0);
+    const tan = (count("reactive_energy_import") - count("reactive_energy_export")) / active;
+    const note = finite(tan) ? `<div class="note">${term("tan φ", "life_tan")} over all this time: ${fmt(tan, 2)}</div>` : "";
+    return (width, cls) => `<div class="panel ${cls}"><h3>${term("Meter totals", "lifetime")} <span>since installation</span></h3>${rows.join("")}${note}</div>`;
   }
 
   _dayBars(title, unit, series, days, width, cls, fmt, dayName) {
