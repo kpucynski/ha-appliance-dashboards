@@ -4,7 +4,7 @@
 // (appliances-air-quality-card, appliances-sun-card, appliances-air-analysis-card), and with a Hager energy meter an electrical energy page
 // (appliances-power-monitor-card, appliances-load-analysis-card), built from the entities of their integrations.
 
-export const VERSION = "0.5.0";
+export const VERSION = "0.6.0";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -766,8 +766,8 @@ export function purifierView(hass, options = {}) {
 
 // Only with sensors of the air indoors; outdoor ones alone make no page.
 export function airView(hass, { airCard = {}, sunCard = {}, grenton = {} } = {}) {
-  const { sensors: overrides, title, comfort } = airCard ?? {};
-  const sensors = airSensors(hass, { overrides, grenton });
+  const { sensors: overrides, other_rooms: otherRooms, title, comfort } = airCard ?? {};
+  const sensors = airSensors(hass, { overrides, otherRooms, grenton });
   if (!sensors.some((sensor) => sensor.place !== "outdoor")) return null;
   const wide = (type, options) => ({ type: "grid", column_span: 3, cards: [{ type: `custom:${type}`, ...options, ...(comfort && { comfort }), sensors, grid_options: FULL }] });
   const { blinds, ...sunOptions } = sunCard ?? {};
@@ -2137,6 +2137,7 @@ const TERMS = {
   air_pm25: "Fine dust up to 2.5 µm. Reaches deep into the lungs.",
   air_pm10: "Dust up to 10 µm, such as pollen and road dust.",
   air_rooms: "The lamp shows the grade of each value. Tap a value for its history.",
+  air_others: "Rooms nobody lives in. They do not change the grades and means of the home.",
   dew_point: "Surfaces colder than this get wet.",
   water: "Grams of water in each cubic metre of air.",
   comfort: "The green field is the comfort range. Dots outside it are orange.",
@@ -2159,6 +2160,7 @@ const TERMS = {
   azimuth: "Compass direction of the sun: 90° is east, 180° south.",
   elevation: "Angle of the sun above the horizon.",
   sun_hours: "When the sun can reach this wall. Trees and other houses are not considered.",
+  garden: "Sun or shade is that of the house side each stands on.",
   blind_side: "Set the side of these blinds in the dashboard configuration.",
   life_tariff: "Share of each tariff in all energy.",
   life_reactive: "All reactive energy, from coils and from capacitors.",
@@ -3436,6 +3438,8 @@ const AIR_CLASSES = {
 const AIR_OTHER_CLASSES = ["pm1", "pm4", "carbon_monoxide", "nitrogen_dioxide", "nitrogen_monoxide", "nitrous_oxide", "ozone", "sulphur_dioxide", "radon", "aqi"];
 const AIR_PLACES = { extract: "Extract air", supply: "Supply air", outdoor: "Outdoors" };
 const INDOOR = ["room", "extract"];
+// Rooms nobody lives in, by name (some are Polish). They have the place "other" and stay out of the comfort of the home.
+const OTHER_ROOMS = (text) => /^ventilation_unit_room$/.test(text) || words("garage|attic|basement|cellar|crawl_?space|shed|barn|greenhouse|garaz|strych|piwnica|ziemianka|szopa|szklarnia").test(text);
 
 // The integrations of these dashboards measure mostly water and machines: only the air sensors listed here count.
 // Translation key: kind, place, name of the room.
@@ -3488,8 +3492,17 @@ function nameOfRoom(friendly, device) {
 
 // All air sensors of the home as { entity, attribute, kind, place, room }, best source first for each room and kind.
 // overrides, by entity ID: a room name, "outdoor", "supply" or "extract", { room, place, kind }, or null to leave it out.
-export function airSensors(hass, { overrides = {}, grenton = {} } = {}) {
+// otherRooms, by room name: the good range by kind of a room outside the comfort of the home, or null for a part of the home.
+export function airSensors(hass, { overrides = {}, otherRooms, grenton = {} } = {}) {
   const overridden = overrides ?? {};
+  const listed = new Map(Object.entries(otherRooms ?? {}).map(([room, ranges]) => [plain(room) || room, ranges]));
+  // Without a range of its own such a room gets no grade for temperature and humidity: that of the home would be wrong.
+  const other = (room) => {
+    const key = plain(room) || room;
+    if (listed.has(key) ? listed.get(key) === null : !OTHER_ROOMS(key)) return {};
+    const ranges = listed.get(key) ?? {};
+    return { place: "other", comfort: Object.fromEntries(Object.keys(COMFORT).map((kind) => [kind, validRange(ranges[kind]) ? ranges[kind] : false])) };
+  };
   const areas = hass.areas ?? {};
   const areaNames = new Map(Object.values(areas).map((area) => [plain(area.name), area.name]));
   const preferred = new Set(Object.values(areas).flatMap((area) => [area.temperature_entity_id, area.humidity_entity_id]).filter(Boolean));
@@ -3587,10 +3600,11 @@ export function airSensors(hass, { overrides = {}, grenton = {} } = {}) {
     .sort((a, b) => a.rank - b.rank || a.entity.localeCompare(b.entity))
     .flatMap(({ rank, spare, deviceName, derived, ...sensor }) => {
       if (sensor.place in AIR_PLACES) sensor.room = AIR_PLACES[sensor.place];
+      else Object.assign(sensor, other(sensor.room));
       const key = () => `${sensor.place}|${plain(sensor.room) || sensor.room}|${sensor.kind}`;
       if (taken.has(key())) {
         // One reference is enough outside the rooms, and a thermostat adds nothing to the sensor of its room.
-        if (sensor.place !== "room" || spare) return [];
+        if (sensor.place in AIR_PLACES || spare) return [];
         const { room } = sensor;
         sensor.room = `${room} · ${deviceName}`;
         if (taken.has(key())) sensor.room = `${room} · ${derived}`;
@@ -3634,10 +3648,10 @@ const AIR_WORDS = ["Good", "Fair", "Poor", "Very poor"];
 const EAQI_WORDS = ["Good", "Fair", "Moderate", "Poor", "Very poor", "Extremely poor"];
 const NO_GRADE = { level: -1, word: "–", color: "var(--disabled-text-color, #9e9e9e)" };
 
-const comfortRange = (kind, comfort) => {
-  const range = comfort?.[kind];
-  return Array.isArray(range) && finite(...range) && range[0] < range[1] ? range : COMFORT[kind];
-};
+const validRange = (range) => Array.isArray(range) && finite(...range) && range[0] < range[1];
+const comfortRange = (kind, comfort) => (validRange(comfort?.[kind]) ? comfort[kind] : COMFORT[kind]);
+// false in place of a range: no grade.
+const isGraded = (kind, comfort) => !(kind in COMFORT && comfort?.[kind] === false);
 
 // All grades of a quantity, best first.
 export const airScale = (kind) =>
@@ -3646,7 +3660,7 @@ export const airScale = (kind) =>
     : AIR_WORDS.map((word, level) => ({ level, word, color: AIR_COLORS[level] }));
 
 export function airGrade(kind, value, comfort) {
-  if (!Number.isFinite(value)) return NO_GRADE;
+  if (!Number.isFinite(value) || !isGraded(kind, comfort)) return NO_GRADE;
   const scale = airScale(kind);
   const pick = (level) => scale[level === -1 ? scale.length - 1 : level];
   if (COMFORT[kind]) {
@@ -3682,17 +3696,17 @@ export function cornerHumidity(temperature, humidity, outdoor) {
   return Math.min(100, (100 * vapour(temperature, humidity)) / vapour(surface));
 }
 
-// The present readings by room, rooms first, then the ducts and outdoors.
+// The present readings by room, rooms first, then the ducts, outdoors and the rooms outside the home.
 export function airRooms(hass, sensors) {
   const rooms = new Map();
   for (const sensor of sensors) {
     const key = `${sensor.place}|${sensor.room}`;
-    if (!rooms.has(key)) rooms.set(key, { room: sensor.room, place: sensor.place, values: {}, entities: {} });
+    if (!rooms.has(key)) rooms.set(key, { room: sensor.room, place: sensor.place, values: {}, entities: {}, ...(sensor.comfort && { comfort: sensor.comfort }) });
     const row = rooms.get(key);
     row.values[sensor.kind] = airValue(hass, sensor);
     row.entities[sensor.kind] = sensor.entity;
   }
-  const order = ["room", "extract", "supply", "outdoor"];
+  const order = ["room", "extract", "supply", "outdoor", "other"];
   return [...rooms.values()]
     .map((row) => ({ ...row, dew: dewPoint(row.values.temperature, row.values.humidity), water: absoluteHumidity(row.values.temperature, row.values.humidity) }))
     .sort((a, b) => order.indexOf(a.place) - order.indexOf(b.place));
@@ -3779,16 +3793,19 @@ export class AppliancesAirQualityCard extends MeasuredCard {
     this._paint(this._html(rows));
   }
 
-  _html(rows) {
+  _html(all) {
     const fmt = numberFormat(this._hass);
     const { comfort } = this._config;
+    const rows = all.filter((row) => row.place !== "other");
+    const others = all.filter((row) => row.place === "other");
     const kinds = AIR_KEYS.filter((kind) => rows.some((row) => kind in row.entities));
     const summaries = Object.fromEntries(kinds.map((kind) => [kind, airSummary(rows, kind, comfort)]));
     const present = kinds.filter((kind) => summaries[kind]);
     const shell = (chip, content) => `<ha-card class="${this._hass.themes?.darkMode ? "dark" : ""}">
         <div class="header"><span class="title">${escapeHtml(this._config.title ?? "Air quality")}</span>
-          <span class="model">${chip ? `${rows.filter((row) => row.place === "room").length} rooms, ${rows.reduce((sum, row) => sum + Object.keys(row.entities).length, 0)} readings` : ""}</span>${chip}</div>${content}</ha-card>`;
-    if (!present.length) return shell("", '<div class="note">No air sensor reports a value now.</div>');
+          <span class="model">${chip ? `${rows.filter((row) => row.place === "room").length} rooms, ${all.reduce((sum, row) => sum + Object.keys(row.entities).length, 0)} readings` : ""}</span>${chip}</div>${content}</ha-card>`;
+    const apart = others.length ? this._others(others, fmt) : "";
+    if (!present.length) return shell("", `<div class="note">No air sensor${apart ? " of the home" : ""} reports a value now.</div>${apart && `<div class="panels monitor">${apart}</div>`}`);
     // Each scale has its own number of steps, so they are compared by the share of the way to the worst one.
     const worst = present
       .map((kind) => ({ kind, ...summaries[kind].worst }))
@@ -3804,6 +3821,7 @@ export class AppliancesAirQualityCard extends MeasuredCard {
         <div class="kpis">${present.map((kind) => this._kpi(kind, summaries[kind], outdoor, fmt)).join("")}</div>
         <div class="panels monitor">
           ${this._table(rows, rooms, kinds, fmt)}
+          ${apart}
           ${points.length ? this._comfort(points, half, fmt) : ""}
           ${this._checks(rooms, present, summaries, outdoor, points.length ? "half" : "full", fmt)}
         </div>`);
@@ -3824,26 +3842,36 @@ export class AppliancesAirQualityCard extends MeasuredCard {
         <span>${escapeHtml(detail)}</span>${Number.isFinite(out) ? `<span>outdoors ${fmt(out, digits)} ${unit}</span>` : ""}</div>`;
   }
 
-  _table(rows, rooms, kinds, fmt) {
+  // Garage, cellar and the like: shown with their own ranges, without a part in the figures above.
+  _others(rows, fmt) {
+    const kinds = AIR_KEYS.filter((kind) => rows.some((row) => kind in row.entities));
+    const ranges = rows.flatMap((row) => Object.keys(COMFORT)
+      .filter((kind) => kind in row.entities && row.comfort?.[kind])
+      .map((kind) => `${row.room} ${row.comfort[kind].map((value) => fmt(value)).join(" to ")} ${AIR_KINDS[kind].unit}`));
+    return this._table(rows, [], kinds, fmt, term("Other spaces", "air_others"), "not counted in the home",
+      ranges.length ? `Good range: ${ranges.join("; ")}.` : "");
+  }
+
+  _table(rows, rooms, kinds, fmt, title = term("Rooms", "air_rooms"), about = "present readings", note = "") {
     const dew = rows.some((row) => Number.isFinite(row.dew));
     const cell = (row, kind) => {
       const value = row.values[kind];
       if (!(kind in row.entities)) return "<td></td>";
       // Comfort is a matter of rooms: ducts and outdoors get no grade for temperature and humidity.
-      const grade = kind in COMFORT && row.place !== "room" && row.place !== "extract" ? null : airGrade(kind, value, this._config.comfort);
+      const grade = kind in COMFORT && ["supply", "outdoor"].includes(row.place) || !isGraded(kind, row.comfort) ? null : airGrade(kind, value, row.comfort ?? this._config.comfort);
       return `<td class="value" data-entity="${escapeHtml(row.entities[kind])}"${grade && grade.level >= 0 ? ` data-tip="${gradeText(grade)}"` : ""}>${
         grade ? `<i class="lamp" style="background:${grade.color}"></i>` : ""}${fmt(value, AIR_KINDS[kind].digits)}</td>`;
     };
     const line = (row) => {
       const index = rooms.find((room) => room.room === row.room && room.place === row.place)?.index;
-      return `<tr class="${INDOOR.includes(row.place) ? "" : "apart"}"><td><span class="index">${index ?? ""}</span>${escapeHtml(row.room)}</td>
+      return `<tr class="${[...INDOOR, "other"].includes(row.place) ? "" : "apart"}"><td>${rooms.length ? `<span class="index">${index ?? ""}</span>` : ""}${escapeHtml(row.room)}</td>
           ${kinds.map((kind) => cell(row, kind)).join("")}${dew ? `<td>${Number.isFinite(row.dew) ? fmt(row.dew, 1) : ""}</td><td>${Number.isFinite(row.water) ? fmt(row.water, 1) : ""}</td>` : ""}</tr>`;
     };
-    return `<div class="panel rooms"><h3>${term("Rooms", "air_rooms")} <span>present readings</span></h3>
+    return `<div class="panel rooms"><h3>${title} <span>${about}</span></h3>
         <div class="table"><table>
           <tr><th>Room</th>${kinds.map((kind) => `<th>${kindTerm(kind)}<br>${AIR_KINDS[kind].unit}</th>`).join("")}${dew ? `<th>${term("Dew point", "dew_point")}<br>°C</th><th>${term("Water", "water")}<br>g/m³</th>` : ""}</tr>
           ${rows.map(line).join("")}
-        </table></div></div>`;
+        </table></div>${note && `<div class="note">${escapeHtml(note)}</div>`}</div>`;
   }
 
   _comfort(points, width, fmt) {
@@ -4095,17 +4123,21 @@ export class AppliancesAirAnalysisCard extends RecorderCard {
     if (!this._data) return shell('<div class="note">Loading history…</div>');
     if (this._data.error) return shell('<div class="note">The history could not be read. The card needs the Home Assistant recorder and tries again in 5 minutes.</div>');
     const all = this._data.rows.filter((series) => series.hours.size || series.quarters.size);
-    const kinds = AIR_KEYS.filter((kind) => indoorFirst(all.filter((series) => series.kind === kind)).length);
+    const kinds = AIR_KEYS.filter((kind) => indoorFirst(all.filter((series) => series.kind === kind)).length || all.some((series) => series.kind === kind && series.place === "other"));
     if (!kinds.length) return shell('<div class="note">No history yet. Home Assistant records the first values within an hour.</div>');
     const kind = kinds.includes(this._kind) ? this._kind : kinds[0];
-    const series = indoorFirst(all.filter((item) => item.kind === kind));
+    const home = indoorFirst(all.filter((item) => item.kind === kind));
+    // A room outside the home is shown alone, on its own scale.
+    const others = all.filter((item) => item.kind === kind && item.place === "other");
+    const apart = others.find((item) => item.room === this._room) ?? (home.length ? undefined : others[0]);
+    const series = apart ? [apart] : home;
     const outdoor = all.find((item) => item.kind === kind && item.place === "outdoor");
     const room = series.find((item) => item.room === this._room);
 
     const zone = this._hass.locale?.time_zone === "server" ? this._hass.config?.time_zone : undefined;
     const language = this._hass.locale?.language ?? "en";
     const dayName = (date, options) => new Intl.DateTimeFormat(language, { timeZone: "UTC", ...options }).format(Date.parse(`${date}T12:00:00Z`));
-    const context = { kind, ...AIR_KINDS[kind], zone, dayName, fmt: numberFormat(this._hass), comfort: this._config.comfort, now: this._data.at };
+    const context = { kind, ...AIR_KINDS[kind], zone, dayName, fmt: numberFormat(this._hass), comfort: apart ? apart.comfort : this._config.comfort, now: this._data.at };
     const button = (pick, value, text, pressed) => `<button data-pick="${pick}" data-value="${escapeHtml(value)}" aria-pressed="${pressed}">${escapeHtml(text)}</button>`;
     const inner = (this._width ?? 1000) - 34;
     const wide = Math.max(260, inner - 26);
@@ -4116,7 +4148,8 @@ export class AppliancesAirAnalysisCard extends RecorderCard {
     const week = (item) => [...item.hours].filter(([start]) => start >= context.now - 7 * DAY).map(([, value]) => value);
     return shell(`
         <div class="picks"><span>Quantity</span>${kinds.map((key) => button("kind", key, AIR_KINDS[key].name, key === kind)).join("")}</div>
-        ${series.length > 1 ? `<div class="picks"><span>Room</span>${button("room", "", "All rooms", !room)}${series.map((item) => button("room", item.room, item.room, item === room)).join("")}</div>` : ""}
+        ${home.length + others.length > 1 ? `<div class="picks"><span>Room</span>${home.length > 1 ? button("room", "", "All rooms", !room) : ""}${home.map((item) => button("room", item.room, item.room, item === room || home.length === 1 && !apart)).join("")}</div>` : ""}
+        ${others.length && home.length + others.length > 1 ? `<div class="picks"><span>${term("Other", "air_others")}</span>${others.map((item) => button("room", item.room, item.room, item === apart)).join("")}</div>` : ""}
         <div class="panels analysis">
           ${this._trend(series, room, outdoor, wide, context)}
           ${this._distribution(subject.flatMap(week), room?.room ?? (series.length > 1 ? "all rooms" : series[0].room), half, context)}
@@ -4154,7 +4187,8 @@ export class AppliancesAirAnalysisCard extends RecorderCard {
     const band = series.length > 1
       ? runs(rows.map((row) => [row.start, row])).map((run) => `<path class="band" d="M${run.map(([start, row]) => at([start, row.high.value])).join(" L")} L${[...run].reverse().map(([start, row]) => at([start, row.low.value])).join(" L")} Z"/>`).join("")
       : "";
-    const limits = kind in COMFORT ? comfortRange(kind, comfort) : [kind === "pm25" ? 5 : kind === "pm10" ? 15 : AIR_LIMITS[kind][0]];
+    const graded = isGraded(kind, comfort);
+    const limits = !graded ? [] : kind in COMFORT ? comfortRange(kind, comfort) : [kind === "pm25" ? 5 : kind === "pm10" ? 15 : AIR_LIMITS[kind][0]];
     const slot = x(first + QUARTER) - x(first);
     const everyHours = width < 500 ? 6 : 3;
     const hits = rows.map((row) => {
@@ -4173,7 +4207,7 @@ export class AppliancesAirAnalysisCard extends RecorderCard {
     const key = (color, text) => `<span><i class="key" style="background:${color}"></i>${text}</span>`;
     return `<div class="panel wide"><h3>${kindTerm(kind)} <span>last 24 h, 15-minute means in ${unit}</span></h3>
         <div class="legend">${series.length > 1 ? key("color-mix(in srgb, var(--muted) 30%, transparent)", "Lowest to highest room") + key("var(--primary-text-color)", "Mean of the rooms") : ""}
-          ${room ? key("var(--l1)", escapeHtml(room.room)) : ""}${drawOutdoor ? key("var(--l2)", "Outdoors") : ""}<span>${term("Dashed: limit of Good", "air_limit")}</span></div>
+          ${room ? key("var(--l1)", escapeHtml(room.room)) : ""}${drawOutdoor ? key("var(--l2)", "Outdoors") : ""}${graded ? `<span>${term("Dashed: limit of Good", "air_limit")}</span>` : ""}</div>
         <svg viewBox="0 0 ${width} 232" role="img" aria-label="${AIR_KINDS[kind].name} in the last 24 hours">
           ${yAxis(low, high, y, left, right, fmt)}${band}
           ${limits.filter((value) => value > low && value < high).map((value) => `<path class="limit guide" d="M${left},${y(value).toFixed(1)} H${right}"/>`).join("")}
@@ -4197,14 +4231,14 @@ export class AppliancesAirAnalysisCard extends RecorderCard {
     const marks = bins.map((bin, n) => {
       const grade = airGrade(kind, (bin.from + bin.to) / 2, comfort);
       const x = left + n * slot + (slot - bar) / 2;
-      const tip = `${fmt(bin.from, places)} to ${fmt(bin.to, places)} ${unit}\n${fmt(100 * bin.share, 1)} % of the hours\n${gradeText(grade)}`;
+      const tip = `${fmt(bin.from, places)} to ${fmt(bin.to, places)} ${unit}\n${fmt(100 * bin.share, 1)} % of the hours${grade.level >= 0 ? `\n${gradeText(grade)}` : ""}`;
       return `${bin.count ? `<rect x="${x.toFixed(1)}" y="${y(100 * bin.share).toFixed(1)}" width="${bar.toFixed(1)}" height="${(bottom - y(100 * bin.share)).toFixed(1)}" rx="2" fill="${grade.color}"/>` : ""}
         ${n % every === 0 ? `<text class="small" x="${(left + n * slot).toFixed(1)}" y="${bottom + 16}" text-anchor="middle">${fmt(bin.from, places)}</text>` : ""}
         <rect class="hit" x="${(left + n * slot).toFixed(1)}" y="${top}" width="${slot.toFixed(1)}" height="${bottom - top}" data-tip="${escapeHtml(tip)}"/>`;
     });
     const figure = (label, key, value) => `<div><span>${term(label, key)}</span><b>${fmt(value, digits)} <small>${unit}</small></b></div>`;
     return `<div class="panel"><h3>${term("Distribution", "distribution")} <span>${escapeHtml(name)}, % of the hours of 7 days</span></h3>
-        ${this._gradeLegend(kind)}
+        ${isGraded(kind, comfort) ? this._gradeLegend(kind) : ""}
         <svg viewBox="0 0 ${width} 192" role="img" aria-label="Histogram of ${AIR_KINDS[kind].name} over 7 days">${yAxis(0, high, y, left, right, fmt)}${marks.join("")}</svg>
         <div class="stats">${figure("Lowest 5 %", "p5", quantile(sorted, 0.05))}${figure("Median", "median", quantile(sorted, 0.5))}${figure("Highest 5 %", "p95", quantile(sorted, 0.95))}</div></div>`;
   }
@@ -4280,7 +4314,8 @@ export class AppliancesAirAnalysisCard extends RecorderCard {
     const step = tickStep(high - low, Math.max(2, (right - left) / 60));
     const ticks = [];
     for (let n = Math.ceil(low / step); n * step <= high; n += 1) ticks.push(n * step);
-    const range = kind in COMFORT ? comfortRange(kind, comfort) : [-Infinity, kind === "pm25" ? 5 : kind === "pm10" ? 15 : AIR_LIMITS[kind][0]];
+    const graded = isGraded(kind, comfort);
+    const range = !graded ? [0, 0] : kind in COMFORT ? comfortRange(kind, comfort) : [-Infinity, kind === "pm25" ? 5 : kind === "pm10" ? 15 : AIR_LIMITS[kind][0]];
     const longest = Math.floor(labelWidth / 6.4);
     const rows = figures.map(({ room, entity, marks, now }, n) => {
       const y = n * row + row / 2;
@@ -4292,7 +4327,7 @@ export class AppliancesAirAnalysisCard extends RecorderCard {
         <rect class="hit" x="0" y="${n * row}" width="${width}" height="${row}" data-entity="${escapeHtml(entity)}" data-tip="${escapeHtml(tip)}"/>`;
     });
     return `<div class="panel"><h3>${term("Range by room", "air_range")} <span>7 days, in ${unit}</span></h3>
-        <div class="legend"><span><i class="key" style="background:color-mix(in srgb, var(--l1) 45%, transparent)"></i>${term("Middle half", "air_half")}</span><span>${term("Line: 90 % of the time", "air_most")}</span><span><i class="key" style="background:var(--l2);border-radius:50%"></i>Now</span><span><i class="key" style="background:color-mix(in srgb, var(--good) 15%, transparent)"></i>Good</span></div>
+        <div class="legend"><span><i class="key" style="background:color-mix(in srgb, var(--l1) 45%, transparent)"></i>${term("Middle half", "air_half")}</span><span>${term("Line: 90 % of the time", "air_most")}</span><span><i class="key" style="background:var(--l2);border-radius:50%"></i>Now</span>${graded ? '<span><i class="key" style="background:color-mix(in srgb, var(--good) 15%, transparent)"></i>Good</span>' : ""}</div>
         <svg viewBox="0 0 ${width} ${bottom + 20}" role="img" aria-label="Range of ${AIR_KINDS[kind].name} in each room over 7 days">
           ${clamp(range[1]) > clamp(range[0]) ? `<rect class="comfort" x="${clamp(range[0]).toFixed(1)}" y="0" width="${(clamp(range[1]) - clamp(range[0])).toFixed(1)}" height="${bottom}"/>` : ""}
           ${ticks.map((tick) => `<path class="axis" d="M${x(tick).toFixed(1)},0 V${bottom}"/><text class="small" x="${x(tick).toFixed(1)}" y="${bottom + 16}" text-anchor="middle">${fmt(tick, step < 1 ? 1 : 0)}</text>`).join("")}
@@ -4301,6 +4336,7 @@ export class AppliancesAirAnalysisCard extends RecorderCard {
   }
 
   _classes(rooms, { kind, fmt, comfort }) {
+    if (!isGraded(kind, comfort)) return "";
     const rows = rooms.filter((room) => room.values.length).map(({ room, values }) => {
       const counts = airScale(kind).map((grade) => ({ ...grade, share: (100 * values.filter((value) => airGrade(kind, value, comfort).level === grade.level).length) / values.length }));
       return { room, counts };
@@ -4373,13 +4409,17 @@ const SIDE_WORDS = {
   south: words("south(?:ern)?|poludnie|poludniow[aey]"), west: words("west(?:ern)?|zachod|zachodni[aey]?"),
 };
 const NOT_BLIND = words("gate|garage|door|brama|bramy|garaz|garazowa|furtka|drzwi|damper|valve");
+// Covers in the garden: a roof of slats, or a fabric that comes down from a pergola. Some words are Polish.
+const PERGOLA_NAME = words("pergola|pergoli|pergole|louv(?:er|re)d_roof");
+const SCREEN_NAME = words("awning|markiza|markizy");
+const COVER_TYPES = ["blind", "pergola", "screen"];
 const NOT_BLIND_CLASSES = ["garage", "gate", "door", "damper"];
 
 // The facing of each side of the house, whose north side is turned by some degrees clockwise.
 export const houseWalls = (rotation = 0) => Object.fromEntries(SIDES.map((side, n) => [side, turn(n * 90 + (Number(rotation) || 0))]));
 
-// The blinds as { entity, name, side }. overrides, by entity ID: a side, a compass direction in degrees,
-// { side, name, position, tilt } (the last two are entities for covers that do not report them), or null to leave one out.
+// The blinds as { entity, name, side }, those in the garden with a type. overrides, by entity ID: a side, a compass direction in degrees,
+// { side, name, type, position, tilt } (the last two are entities for covers that do not report them), or null to leave one out.
 export function houseBlinds(hass, { overrides, rotation } = {}) {
   const set = overrides ?? {};
   const walls = houseWalls(rotation);
@@ -4400,7 +4440,10 @@ export function houseBlinds(hass, { overrides, rotation } = {}) {
     const named = SIDES.filter((side) => SIDE_WORDS[side].test(text));
     const direction = wanted.side ?? (named.length === 1 ? named[0] : undefined);
     const side = SIDES.includes(direction) ? direction : Number.isFinite(direction) ? nearest(direction) : undefined;
-    blinds.push({ entity: id, name: wanted.name ?? friendly, ...(side && { side }), ...(wanted.position && { position: wanted.position }), ...(wanted.tilt && { tilt: wanted.tilt }) });
+    const area = hass.areas?.[hass.entities?.[id]?.area_id ?? hass.devices?.[hass.entities?.[id]?.device_id]?.area_id]?.name;
+    const guess = PERGOLA_NAME.test(text) ? "pergola" : attributes.device_class === "awning" || SCREEN_NAME.test(text) || OUTDOOR_AREA.test(plain(area)) ? "screen" : "blind";
+    const type = COVER_TYPES.includes(wanted.type) ? wanted.type : guess;
+    blinds.push({ entity: id, name: wanted.name ?? friendly, ...(side && { side }), ...(type !== "blind" && { type }), ...(wanted.position && { position: wanted.position }), ...(wanted.tilt && { tilt: wanted.tilt }) });
   }
   return blinds.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 }
@@ -4450,6 +4493,9 @@ const SUN_STYLE = `
   .frame { fill: none; stroke: var(--muted); stroke-width: 2; } .cover { fill: var(--muted); opacity: 0.35; }
   .slat { stroke: var(--primary-text-color); stroke-width: 2; stroke-linecap: round; opacity: 0.75; }
   .profile { fill: none; stroke: var(--line); }
+  .post { fill: none; stroke: var(--muted); stroke-width: 3; stroke-linecap: round; } .cover.screen { opacity: 0.6; }
+  .pergola { fill: var(--muted); fill-opacity: 0.25; stroke: var(--muted); stroke-dasharray: 3 2; } .pergola.lit { fill: var(--sun); stroke: var(--sun); }
+  .screen-line { stroke: var(--primary-text-color); stroke-width: 3; }
   .monitor > .compass { grid-column: 1 / -1; }
   @container (min-width: 1000px) { .monitor > .compass { grid-column: span 6; } }
 `;
@@ -4481,7 +4527,8 @@ export class AppliancesSunCard extends MeasuredCard {
     this._paint(this._html(blinds, now));
   }
 
-  _html(blinds, now) {
+  _html(all, now) {
+    const blinds = all.filter((cover) => !cover.type);
     const { latitude, longitude, time_zone: home } = this._hass.config ?? {};
     const shell = (chip, content) => `<ha-card class="${this._hass.themes?.darkMode ? "dark" : ""}">
         <div class="header"><span class="title">${escapeHtml(this._config.title ?? "Sun and blinds")}</span><span class="model"></span>${chip}</div>${content}</ha-card>`;
@@ -4500,10 +4547,11 @@ export class AppliancesSunCard extends MeasuredCard {
     const check = (name, value, detail = "", state = "") => `<div class="check"><i class="lamp" style="visibility:hidden"></i><span>${name}</span><b>${value}</b><small>${detail}</small><small class="state">${state}</small></div>`;
     const inner = (this._width ?? 1000) - 34;
     const half = inner >= 620 && inner < 1000 ? inner - 26 : inner >= 1000 ? (inner - 12) / 2 - 26 : Math.max(260, inner - 26);
+    const garden = all.filter((cover) => cover.type);
     const loose = blinds.filter((blind) => !blind.side);
     return shell(`<span class="chip"${entity}><i class="lamp" style="background:${up ? "var(--sun)" : "var(--muted)"}"></i>${up ? `Sun on the ${sunny.join(" and ")} ${sunny.length > 1 ? "sides" : "side"}` : "Sun is down"}</span>`, `
         <div class="panels monitor">
-          <div class="panel compass"><h3>${term("Sun and house", "sun_compass")} <span>north is up</span></h3>${this._compass(sun, day, walls, lit, up, clock, fmt)}</div>
+          <div class="panel compass"><h3>${term("Sun and house", "sun_compass")} <span>north is up</span></h3>${this._compass(sun, day, walls, lit, up, garden, clock, fmt)}</div>
           <div class="panel compass"><h3>${term("Sun today", "sun_today")} <span>${clock(now)}</span></h3>
             ${check(term("Direction", "azimuth"), `${fmt(sun.azimuth)}° ${compassPoint(sun.azimuth)}`)}
             ${check(term("Height", "elevation"), `${fmt(sun.elevation, 1)}°`, up ? "above the horizon" : "below the horizon", `highest today ${fmt(day.noon.elevation, 1)}°`)}
@@ -4512,8 +4560,28 @@ export class AppliancesSunCard extends MeasuredCard {
             ${this._height(sun, day, now, up, half, clock, fmt)}
           </div>
           ${SIDES.map((side) => this._side(side, walls[side], lit[side], sun, day.spans[side], blinds.filter((blind) => blind.side === side), clock, fmt)).join("")}
+          ${garden.length ? `<div class="panel full"><h3>${term("Garden", "garden")} <span>pergolas and screens</span></h3><div class="blinds">${garden.map((cover) => this._gardenCover(cover, lit[cover.side], up, fmt)).join("")}</div></div>` : ""}
           ${loose.length ? `<div class="panel full"><h3>${term("Blinds without a side", "blind_side")}</h3><div class="blinds">${loose.map((blind) => this._blind(blind, false, fmt)).join("")}</div></div>` : ""}
         </div>`);
+  }
+
+  // A pergola from the side with its slats, or a screen from the front; the side of the house decides on sun or shade.
+  _gardenCover({ entity, name, side, type, position, exact, moving }, lit, up, fmt) {
+    const known = Number.isFinite(position);
+    const share = known ? position / 100 : 0;
+    const turned = share * 90 * RAD;
+    const slats = Array.from({ length: 7 }, (_, n) => {
+      const [x, dx, dy] = [14 + n * 12.7, 6 * Math.cos(turned), 6 * Math.sin(turned)];
+      return `<path class="slat" d="M${(x - dx).toFixed(1)},${(12 + dy).toFixed(1)} L${(x + dx).toFixed(1)},${(12 - dy).toFixed(1)}"/>`;
+    }).join("");
+    const drawing = type === "pergola"
+      ? `<rect class="pane${lit ? " lit" : ""}" x="6" y="21" width="92" height="56"/><path class="post" d="M6,21 H98 M8,21 V77 M96,21 V77"/>${known ? slats : ""}`
+      : `<rect class="pane${lit ? " lit" : ""}" x="6" y="8" width="92" height="69"/>${known && share < 1 ? `<rect class="cover screen" x="8" y="8" width="88" height="${(69 * (1 - share)).toFixed(1)}"/>` : ""}<path class="post" d="M6,6 H98 M8,6 V77 M96,6 V77"/>`;
+    const state = !known ? "–" : exact ? `${fmt(position)} % open` : position ? "Open" : "Closed";
+    const place = side ? `${SIDE_NAMES[side]}, ${up ? (lit ? "in the sun" : "in the shade") : "sun is down"}` : "Side not set";
+    return `<div class="blind" data-entity="${escapeHtml(entity)}" data-tip="${escapeHtml([name, state, place, moving && `Now ${moving}`].filter(Boolean).join("\n"))}">
+        <svg viewBox="0 0 104 78" aria-hidden="true">${drawing}</svg>
+        <span>${escapeHtml(name)}</span><b>${state}</b><small>${place}</small>${moving ? `<small>${moving}</small>` : ""}</div>`;
   }
 
   // The height of the sun over the day.
@@ -4532,7 +4600,7 @@ export class AppliancesSunCard extends MeasuredCard {
   }
 
   // Sky seen from above: the horizon is the outer ring, straight up is the middle.
-  _compass(sun, day, walls, lit, up, clock, fmt) {
+  _compass(sun, day, walls, lit, up, garden, clock, fmt) {
     const [c, radius] = [200, 150];
     const at = (azimuth, r) => [c + r * Math.sin(azimuth * RAD), c - r * Math.cos(azimuth * RAD)];
     const text = (values) => values.map((value) => value.toFixed(1)).join(",");
@@ -4555,12 +4623,23 @@ export class AppliancesSunCard extends MeasuredCard {
     }).join("");
     const half = 30;
     const corners = { north: [-half, -half, half, -half], east: [half, -half, half, half], south: [half, half, -half, half], west: [-half, half, -half, -half] };
+    // Pergolas stand against their side of the house, screens as a line at the outer edge.
+    const outside = SIDES.map((side, n) => {
+      const here = garden.filter((cover) => cover.side === side);
+      const pergolas = here.filter((cover) => cover.type === "pergola");
+      const width = (2 * half) / Math.max(1, pergolas.length);
+      const tip = (cover) => escapeHtml(`${cover.name}\n${SIDE_NAMES[side]} side`);
+      const roofs = pergolas.map((cover, k) => `<rect class="pergola${lit[side] ? " lit" : ""}" x="${(-half + k * width + 2).toFixed(1)}" y="${-half - 19}" width="${(width - 4).toFixed(1)}" height="15" data-tip="${tip(cover)}"/>`);
+      const screens = here.filter((cover) => cover.type === "screen").map((cover) => `<path class="screen-line" d="M${-half},${-half - 23} H${half}" data-tip="${tip(cover)}"/>`);
+      return here.length ? `<g transform="rotate(${n * 90})">${roofs.join("")}${screens.join("")}</g>` : "";
+    }).join("");
     const house = `<g transform="translate(${c} ${c}) rotate(${walls.north.toFixed(1)})"><rect class="house-body" x="${-half}" y="${-half}" width="${2 * half}" height="${2 * half}"/>
         <path class="roof" d="M${-half},${-half} L${half},${half} M${half},${-half} L${-half},${half}"/>
-        ${SIDES.map((side) => `<path class="wall${lit[side] ? " lit" : ""}" d="M${corners[side].slice(0, 2)} L${corners[side].slice(2)}" data-tip="${SIDE_NAMES[side]} side, faces ${fmt(walls[side])}°\n${lit[side] ? "In the sun" : "In the shade"}"/>`).join("")}</g>`;
+        ${SIDES.map((side) => `<path class="wall${lit[side] ? " lit" : ""}" d="M${corners[side].slice(0, 2)} L${corners[side].slice(2)}" data-tip="${SIDE_NAMES[side]} side, faces ${fmt(walls[side])}°\n${lit[side] ? "In the sun" : "In the shade"}"/>`).join("")}${outside}</g>`;
     const [x, y] = up ? sky(sun) : at(sun.azimuth, radius);
     const distance = Math.hypot(x - c, y - c);
-    const ray = up && distance > 70 ? `<path class="ray" d="M${text([x, y])} L${text([c + ((x - c) * 50) / distance, c + ((y - c) * 50) / distance])}"/>` : "";
+    const reach = garden.some((cover) => cover.side) ? 58 : 50;
+    const ray = up && distance > reach + 20 ? `<path class="ray" d="M${text([x, y])} L${text([c + ((x - c) * reach) / distance, c + ((y - c) * reach) / distance])}"/>` : "";
     return `<svg viewBox="0 0 400 400" role="img" aria-label="Sun at ${fmt(sun.azimuth)} degrees, ${fmt(sun.elevation)} degrees high, over the house on a compass">
         <circle class="sky" cx="${c}" cy="${c}" r="${radius}"/>${[0, 30, 60].map((height) => `<circle class="ring" cx="${c}" cy="${c}" r="${(radius * (90 - height)) / 90}"/>`).join("")}
         ${[30, 60].map((height) => `<text class="small" x="${c + 3}" y="${(c - (radius * (90 - height)) / 90 - 3).toFixed(1)}">${height}°</text>`).join("")}

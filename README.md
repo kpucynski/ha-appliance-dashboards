@@ -83,7 +83,7 @@ Each page starts with a drawing of the appliance:
 
 - **Sun and blinds** (below it): `custom:appliances-sun-card`. A compass with the house in its middle, the path of the sun today and the sun
   where it stands now; its direction and height, sunrise, highest point and sunset; and for each side of the house whether the sun is on it, at
-  which hours it can be, and its blinds with their position and slat angle. Trees, hills and other houses are not considered.
+  which hours it can be, and its blinds with their position and slat angle. Pergolas and screens in the garden have their own group. Trees, hills and other houses are not considered.
 
 ![Sun and blinds card](docs/sun-card.png)
 
@@ -213,7 +213,7 @@ Options:
 | `ventilation_card` | | The same for the ventilation card (`title`, `entities`) |
 | `particle_card` | | The same for the air purifier card (`title`, `pm`, `entities`) |
 | `grenton` | | Grenton entity overrides by key (`co2`, `voc`, `water_pressure`, `water_valve`, `dhw_circulation_pump`, `floor_heating`, `thermostats`); `null` leaves one out |
-| `air_card` | | Options for the Air Quality page: `sensors`, `comfort`, `title` ([below](#air-quality)) |
+| `air_card` | | Options for the Air Quality page: `sensors`, `comfort`, `other_rooms`, `title` ([below](#air-quality)) |
 | `sun_card` | | Options for the sun and blinds card: `house_rotation`, `blinds`, `tilt_angles`, `title` ([below](#sun-and-blinds)); `null` hides it |
 | `energy_card` | | Options for the Electrical Energy page: `contracted_power`, `main_fuse`, `nominal_voltage`, `title`, `entities` ([below](#electrical-energy-hager)) |
 | `price_card` | | Options for the energy price card: `title`, `entities` ([below](#energy-prices-pstryk)) |
@@ -249,7 +249,16 @@ strategy:
     comfort: # the range graded Good; these are the defaults
       temperature: [20, 26] # °C
       humidity: [30, 60] # %
+    other_rooms: # outside the comfort of the home, with their own good range
+      Wine cellar: { temperature: [8, 14], humidity: [60, 80] }
+      Hobby room: {} # no range: temperature and humidity get no grade
+      Attic: null # lived in: back to the rooms of the home
 ```
+
+Rooms nobody lives in do not count in the means, grades, comfort diagram and checks of the home. They have their own table, "Other spaces", and
+their own row of buttons on the analysis card, which shows them alone and on their own scale. Rooms with garage, attic, basement, cellar,
+crawl space, shed, barn or greenhouse (or the Polish words) in their name belong there by default, and so does the room of the ventilation unit;
+`other_rooms` adds more rooms, gives one a range, or takes one out with `null`.
 
 The default temperature range spans the heating and cooling seasons of category II of EN 16798-1. Up to 2 °C or 10 % outside the range is Fair, up
 to 4 °C or 20 % Poor; these steps are the card's own. CO₂, VOC and dust use the limits of the ventilation and air purifier drawings. VOC in
@@ -270,9 +279,14 @@ strategy:
       cover.living_room_left: south # or north, east, west
       cover.studio: 250 # or the compass direction it faces: the nearest side is taken
       cover.kitchen: { side: east, name: Kitchen, tilt: sensor.kitchen_slats } # tilt and position: entities with 0-100 %
-      cover.pergola: null # leaves it out
+      cover.terrace_roof: { side: south, type: pergola } # or type: screen
+      cover.attic_window: null # leaves it out
     tilt_angles: [90, 0] # slat angle from flat at 0 % (closed) and 100 % (open) tilt; these are the defaults
 ```
+
+Pergolas and awnings, and covers in an area such as Garden or Terrace, are not window blinds: they have a "Garden" group of their own with the
+side they stand on, and are drawn beside the house on the compass. Names and areas decide; `type` (`pergola`, `screen` or `blind`) corrects it.
+A pergola is drawn with its slats turning from flat at 0 % to upright at 100 %.
 
 Home Assistant reports the tilt in percent, not in degrees, so the angle is calculated with `tilt_angles`. Set them to what your blinds do, for
 example `[90, -45]`.
