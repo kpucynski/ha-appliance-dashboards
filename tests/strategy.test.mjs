@@ -3,35 +3,16 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
-  windOnWall, windReading,
-  AppliancesHeatingCurveCard,
-  AppliancesLoadAnalysisCard,
-  AppliancesParticleCard,
-  AppliancesPowerMonitorCard,
-  AppliancesVentilationCard,
+  windOnWall,
+  windReading,
+  ComfortHeatingCurveCard,
+  ComfortParticleCard,
+  ComfortVentilationCard,
   bufferTargetHass,
   HEAT_PUMP_CARD,
   HEATING_CURVE_CARD,
   HYDRAULIC_CARD,
   heatingCurveWater,
-  LOAD_CARD,
-  loadAnalysis,
-  loadMeters,
-  meterReadings,
-  AppliancesEnergyPriceCard,
-  PRICE_CARD,
-  dailyEnergy,
-  hourlyCost,
-  hourlyPrices,
-  priceEntities,
-  priceOutlook,
-  phaseBalance,
-  phaseShifts,
-  POWER_CARD,
-  quarterDemand,
-  supplyChecks,
-  tanHistory,
-  voltageUnbalance,
   PARTICLE_CARD,
   pmColor,
   targetLabelEntities,
@@ -43,16 +24,17 @@ import {
   generateDashboard,
   temperatureColor,
   absoluteHumidity,
-  AIR_ANALYSIS_CARD,
   AIR_CARD,
+  airConditioners,
+  airConditioningView,
   airGrade,
   airRooms,
   airSensors,
   airSummary,
   airValue,
-  AppliancesAirAnalysisCard,
-  AppliancesAirQualityCard,
-  AppliancesSunCard,
+  ComfortAirAnalysisCard,
+  ComfortAirQualityCard,
+  ComfortSunCard,
   blindReading,
   compassPoint,
   houseBlinds,
@@ -67,7 +49,7 @@ import {
   quantile,
   spread,
   stepMeans,
-} from "../dist/dashboard-appliances.js";
+} from "../dist/dashboard-comfort.js";
 
 const withHydraulicCard = async (run) => {
   globalThis.customElements = {
@@ -80,6 +62,8 @@ const withHydraulicCard = async (run) => {
     delete globalThis.customElements;
   }
 };
+
+const HOUR = 3600000;
 
 const drawingCard = (view) => view.sections[0].cards[0];
 
@@ -100,10 +84,10 @@ const cards = (view) => view.sections.flatMap((section) => section.cards);
 test("all pages use only existing entities", async () => {
   const hass = fixture();
   const dashboard = await generateDashboard({}, hass);
-  assert.equal(dashboard.title, "Appliances");
+  assert.equal(dashboard.title, "Comfort");
   assert.deepEqual(
     dashboard.views.map((view) => view.path),
-    ["heat-pump", "ventilation", "air-purification", "air-quality", "energy"],
+    ["heat-pump", "ventilation", "air-purification", "air-quality", "air-conditioning"],
   );
   const used = entityIds(dashboard);
   assert.ok(used.size > 80, `only ${used.size} entities used`);
@@ -151,7 +135,7 @@ test("without a Particle+ there is no purification tab", async () => {
     if (entry.device_id === "dev_particle") delete hass.entities[id];
   }
   const dashboard = await generateDashboard({}, hass);
-  assert.deepEqual(dashboard.views.map((view) => view.path), ["heat-pump", "ventilation", "air-quality", "energy"]);
+  assert.deepEqual(dashboard.views.map((view) => view.path), ["heat-pump", "ventilation", "air-quality", "air-conditioning"]);
   assert.ok(!JSON.stringify(dashboard).includes(PARTICLE_CARD));
   assert.ok(!cards(dashboard.views[1]).some((card) => card.type === "markdown"));
 });
@@ -170,7 +154,7 @@ test("the purifier card renders values and PM colours", async () => {
     const [state, unit] = values[key] ?? ["1"];
     states[key] = { entity_id: id, state, attributes: unit ? { unit_of_measurement: unit } : {} };
   }
-  const card = new AppliancesParticleCard();
+  const card = new ComfortParticleCard();
   card._config = { pm };
   card._hass = hass;
   const html = card._html(entities, states);
@@ -358,7 +342,7 @@ test("Grenton sensors come from the vCLU and can be overridden", async () => {
 });
 
 test("the water valve is Water_Valve first, then Zawor_Wody", async () => {
-  const { grentonEntities } = await import("../dist/dashboard-appliances.js");
+  const { grentonEntities } = await import("../dist/dashboard-comfort.js");
   const hass = fixture();
   const alias = "valve.grenton_clu_main_zawor_wody";
   hass.entities[alias] = { device_id: "dev_vclu", entity_id: alias, platform: "switch_as_x" };
@@ -463,7 +447,7 @@ test("room thermostats can be listed or hidden", async () => {
 });
 
 test("DHW circulation pump matches binary_sensor and alternate object names", async () => {
-  const { findGrenton, grentonEntities } = await import("../dist/dashboard-appliances.js");
+  const { findGrenton, grentonEntities } = await import("../dist/dashboard-comfort.js");
   const base = fixture();
   assert.equal(
     findGrenton(base, "DHW_Circulation_Pump", ["switch", "binary_sensor"]),
@@ -547,7 +531,7 @@ test("the ventilation card renders values and alarms", async () => {
     const [state, unit] = values[key] ?? ["1"];
     states[key] = { entity_id: id, state, attributes: unit ? { unit_of_measurement: unit } : {} };
   }
-  const card = new AppliancesVentilationCard();
+  const card = new ComfortVentilationCard();
   card._config = {};
   card._hass = hass;
   const html = card._html(entities, states);
@@ -591,7 +575,7 @@ test("CO2 and VOC show the mean of the last minute, refreshed once a minute", ()
   assert.equal(windowMean([{ t: 0, value: 600 }, { t: 90000, value: 900 }], 105000), 675);
   assert.equal(windowMean([{ t: 0, value: 600 }], 0), 600);
   assert.ok(Number.isNaN(windowMean([], 0)));
-  const card = new AppliancesVentilationCard();
+  const card = new ComfortVentilationCard();
   const reading = (state) => ({ entity_id: "sensor.co2", state, attributes: {} });
   assert.equal(card._averagedState("co2", reading("600"), 0).state, "600");
   assert.equal(card._averagedState("co2", reading("900"), 30000).state, "600");
@@ -619,7 +603,7 @@ const curveHtml = async (changes = {}, drop = []) => {
       { entity_id: id, state: values[key], attributes: plain.includes(key) ? {} : { unit_of_measurement: "°C" } },
     ]),
   );
-  const card = new AppliancesHeatingCurveCard();
+  const card = new ComfortHeatingCurveCard();
   card._config = {};
   card._hass = hass;
   const html = card._html(entities, states);
@@ -688,504 +672,6 @@ test("a click on a tank target opens the target, not the tank temperature", () =
     "t-buf-mode": "sensor.water_set",
   });
   assert.deepEqual(targetLabelEntities({}, undefined), {});
-});
-
-// --- Electrical energy ---
-
-const METER = "sensor.hager_ecr380d_";
-// The sensors the integration enables by default.
-const DEFAULT_METER = ["voltage_l1", "voltage_l2", "voltage_l3", "frequency", "current_l1", "current_l2", "current_l3",
-  "current_neutral", "power", "power_l1", "power_l2", "power_l3", "power_factor", "energy_import", "energy_export", "active_tariff"];
-const defaultMeter = () => {
-  const hass = fixture();
-  for (const id of Object.keys(hass.entities)) {
-    if (id.startsWith(METER) && !DEFAULT_METER.includes(id.slice(METER.length))) delete hass.entities[id];
-  }
-  return hass;
-};
-const energyPage = async (hass, config = {}) => (await generateDashboard(config, hass)).views.find((view) => view.path === "energy");
-const readingsOf = async (hass) => {
-  const { entities } = drawingCard(await energyPage(hass));
-  return meterReadings(entities, Object.fromEntries(Object.entries(entities).map(([key, id]) => [key, hass.states[id]])));
-};
-const monitorHtml = async (hass, energyCard = {}) => {
-  const config = drawingCard(await energyPage(hass, { energy_card: energyCard }));
-  const card = new AppliancesPowerMonitorCard();
-  card._hass = hass;
-  card._config = config;
-  return card._html(config.entities, Object.fromEntries(Object.entries(config.entities).map(([key, id]) => [key, hass.states[id]])));
-};
-
-test("the energy tab needs a Hager meter and passes its options on", async () => {
-  const hass = fixture();
-  const page = await energyPage(hass, {
-    energy_card: { contracted_power: 14, main_fuse: 25, entities: { active_tariff: null, power: "sensor.hager_ecr380d_power_l1" } },
-  });
-  const [monitor, load] = [drawingCard(page), page.sections[1].cards[0]];
-  assert.equal(monitor.type, `custom:${POWER_CARD}`);
-  assert.equal(load.type, `custom:${LOAD_CARD}`);
-  for (const card of [monitor, load]) {
-    assert.equal(card.contracted_power, 14);
-    assert.equal(card.entities.power, "sensor.hager_ecr380d_power_l1");
-  }
-  assert.equal(monitor.main_fuse, 25);
-  assert.ok(!("active_tariff" in monitor.entities));
-  // Only the tariff registers in use get a tile.
-  const tiles = [...entityIds(page)].filter((id) => id.includes("_tariff_"));
-  assert.deepEqual(tiles, ["sensor.hager_ecr380d_energy_import_tariff_1"]);
-  for (const id of Object.keys(hass.entities)) if (id.startsWith(METER)) delete hass.entities[id];
-  assert.equal(await energyPage(hass), undefined);
-});
-
-test("meter readings are measured where possible and calculated otherwise", async () => {
-  const measured = await readingsOf(fixture());
-  assert.equal(measured.calculated.size, 0);
-  assert.equal(measured.total.p, 3);
-  assert.equal(measured.total.q, 0.9);
-  assert.ok(measured.phases.every((phase) => phase.signed));
-  const calculated = await readingsOf(defaultMeter());
-  assert.ok(Math.abs(calculated.total.s - 3 / 0.958) < 1e-9);
-  assert.ok(Math.abs(calculated.total.q - 0.898) < 0.01);
-  assert.ok(Math.abs(calculated.phases[0].s - (231 * 3.699) / 1000) < 1e-9);
-  assert.ok(Math.abs(calculated.lineVoltages[0] - 401.4) < 0.1);
-  assert.ok(!calculated.total.signed && calculated.calculated.has("line_voltage"));
-  const kilowatts = fixture();
-  kilowatts.states[`${METER}power`] = { entity_id: `${METER}power`, state: "2.5", attributes: { unit_of_measurement: "kW" } };
-  assert.equal((await readingsOf(kilowatts)).total.p, 2.5);
-});
-
-test("voltage unbalance is negative over positive sequence", () => {
-  assert.ok(voltageUnbalance([400, 400, 400]) < 1e-4);
-  // Phasors with 230 V positive and 4.6 V negative sequence: 2 %.
-  const phase = (n) => [1, -1].map((side) => (-side * n * 2 * Math.PI) / 3);
-  const u = [0, 1, 2].map((n) => {
-    const [a, b] = phase(n);
-    return [230 * Math.cos(a) + 4.6 * Math.cos(b), 230 * Math.sin(a) + 4.6 * Math.sin(b)];
-  });
-  const line = [0, 1, 2].map((n) => Math.hypot(u[n][0] - u[(n + 1) % 3][0], u[n][1] - u[(n + 1) % 3][1]));
-  assert.ok(Math.abs(voltageUnbalance(line) - 2) < 1e-6);
-  assert.ok(Number.isNaN(voltageUnbalance([400, NaN, 400])));
-  assert.ok(Number.isNaN(voltageUnbalance([])));
-});
-
-test("supply checks grade the worst phase against the limits", async () => {
-  const state = (checks, id) => checks.find((check) => check.id === id)?.state;
-  const hass = fixture();
-  const good = supplyChecks(await readingsOf(hass), { main_fuse: 25, contracted_power: 14 });
-  assert.deepEqual(good.map((check) => check.state), ["ok", "ok", "ok", "ok", "ok", "ok"]);
-  assert.equal(good[0].detail, "L2");
-  hass.states[`${METER}voltage_l1`].state = "254";
-  hass.states[`${METER}frequency`].state = "49.52";
-  hass.states[`${METER}reactive_power`].state = "2000";
-  hass.states[`${METER}current_l2`].state = "26";
-  const bad = supplyChecks(await readingsOf(hass), { main_fuse: 25, contracted_power: 3.2 });
-  assert.equal(state(bad, "voltage"), "alarm");
-  assert.equal(state(bad, "frequency"), "warn");
-  assert.equal(state(bad, "tan_phi"), "warn");
-  assert.equal(state(bad, "fuse"), "alarm");
-  assert.equal(state(bad, "contract"), "warn");
-  assert.equal(state(supplyChecks(await readingsOf(hass)), "fuse"), undefined);
-  // Hardly any load: tan phi says nothing. Exporting does not use up the contracted power.
-  hass.states[`${METER}power`].state = "100";
-  assert.equal(state(supplyChecks(await readingsOf(hass)), "tan_phi"), "unknown");
-  hass.states[`${METER}power`].state = "-9000";
-  assert.equal(state(supplyChecks(await readingsOf(hass), { contracted_power: 4 }), "contract"), "ok");
-});
-
-test("the power monitor renders measured, calculated, exported and missing values", async () => {
-  const html = await monitorHtml(fixture(), { main_fuse: 25, contracted_power: 14 });
-  for (const expected of ["3.00<small>kW", "Importing from the grid", "Supply within limits", "21 % of 14.0 kW", "Tariff T1", "Live power", "inductive", "21°"]) {
-    assert.ok(html.includes(expected), expected);
-  }
-  assert.ok(!/undefined|NaN|Infinity/.test(html));
-  const calculated = await monitorHtml(defaultMeter());
-  assert.ok(calculated.includes("≈ ") && calculated.includes("are calculated") && calculated.includes("±"));
-  const exporting = fixture();
-  exporting.states[`${METER}power`].state = "-2000";
-  for (const n of [1, 2, 3]) exporting.states[`${METER}power_l${n}`].state = "-650";
-  const exported = await monitorHtml(exporting);
-  assert.ok(exported.includes("Exporting to the grid"));
-  const offline = fixture();
-  for (const id of Object.keys(offline.states)) if (id.startsWith(METER)) offline.states[id].state = "unavailable";
-  const missing = await monitorHtml(offline);
-  assert.ok(missing.includes("No data from the meter"));
-  for (const page of [calculated, exported, missing]) assert.ok(!/undefined|NaN|Infinity/.test(page));
-});
-
-test("load meters follow the limits that are set", async () => {
-  const readings = await readingsOf(fixture());
-  const show = (options) => loadMeters(readings, options).map((meter) => [meter.key, meter.limit, meter.unit, meter.state]);
-  assert.deepEqual(show({}), []);
-  assert.deepEqual(show({ contracted_power: 6 }), [
-    ["power_l1", 2, "kW", "ok"], ["power_l2", 2, "kW", "warn"], ["power_l3", 2, "kW", "ok"], ["power", 6, "kW", "ok"],
-  ]);
-  assert.deepEqual(show({ contracted_power: 2.9, main_fuse: 10 }), [
-    ["current_l1", 10, "A", "ok"], ["current_l2", 10, "A", "ok"], ["current_l3", 10, "A", "ok"], ["power", 2.9, "kW", "alarm"],
-  ]);
-  // Exported power does not load the connection.
-  assert.equal(loadMeters({ ...readings, total: { p: -5 } }, { contracted_power: 6 }).at(-1).ratio, 0);
-  const html = await monitorHtml(fixture(), { contracted_power: 6 });
-  assert.equal(html.match(/class="gauge"/g).length, 4);
-  assert.ok(html.includes("L2</u> · 85 % of 2.0 kW") && !/undefined|NaN|Infinity/.test(html));
-  assert.ok(!(await monitorHtml(fixture())).includes("Load meters"));
-});
-
-test("the live power trend joins history and live values", async () => {
-  const hass = fixture();
-  const card = new AppliancesPowerMonitorCard();
-  const now = Date.now();
-  const power = `${METER}power`;
-  let request;
-  hass.callWS = async (message) => {
-    if (message.type === "recorder/statistics_during_period") {
-      return Object.fromEntries(message.statistic_ids.map((id, n) => [id, [{ mean: n + 1 }, { mean: n + 3 }]]));
-    }
-    request = message;
-    return { [power]: [
-      { s: "1000", lu: now / 1000 - 3600 }, { s: "unavailable", lu: now / 1000 - 1800 }, { s: "2000", lu: now / 1000 - 900 },
-    ] };
-  };
-  let html = "";
-  card.shadowRoot = {};
-  card._paint = (content) => { html = content; };
-  card.setConfig(drawingCard(await energyPage(hass)));
-  card.hass = hass;
-  await new Promise((resolve) => setTimeout(resolve));
-  assert.deepEqual(request.entity_ids, [power]);
-  assert.deepEqual(card._trend.map((sample) => sample.value), [1000, NaN, 2000, 3000]);
-  // The time offline splits the line and does not count: 30 min at 1 kW and 15 min at 2 kW.
-  assert.equal(html.match(/<polyline class="duration"/g).length, 2);
-  for (const expected of ["Lowest</u></span><b>1.00", "Mean</u></span><b>1.33", "Highest</u></span><b>3.00"]) assert.ok(html.includes(expected), expected);
-  assert.ok(!/undefined|NaN|Infinity/.test(html));
-  // Means of 2, 3 and 4 A over the day.
-  assert.ok(html.includes("unbalance</u> <b>33 %") && html.includes("Over 24 hours L1 carries 1.0 A less than the mean of 3.0 A"));
-});
-
-test("phase balance is the share of each current and the largest deviation", async () => {
-  const balance = phaseBalance([2, 5, 2]);
-  assert.deepEqual([balance.mean, balance.worst, balance.deviation], [3, 1, 2]);
-  assert.ok(Math.abs(balance.unbalance - 200 / 3) < 1e-9);
-  assert.ok(Math.abs(balance.shares.reduce((a, b) => a + b) - 100) < 1e-9);
-  assert.equal(phaseBalance([4, 4, 4]).unbalance, 0);
-  for (const none of [[0, 0, 0], [1, NaN, 1], [5]]) assert.equal(phaseBalance(none), null);
-  const html = await monitorHtml(fixture());
-  assert.ok(html.includes("Phase load balance") && html.includes("Now L2 carries"));
-});
-
-test("a single-phase meter gets no phasors and no unbalance", async () => {
-  const hass = fixture();
-  for (const id of Object.keys(hass.entities)) if (id.startsWith(METER) && /l[23]/.test(id)) delete hass.entities[id];
-  const html = await monitorHtml(hass);
-  assert.ok(!html.includes("Phasor") && !html.includes("balance <") && !html.includes("unbalance") && !/undefined|NaN|Infinity/.test(html));
-});
-
-const HOUR = 3600000;
-// Constant 1 kW since 40 days before 2026-10-15 10:30 in Warsaw, 3 kW from 08:00 to 08:30 on the last day.
-const loadRows = (now) => {
-  const first = Math.floor(now / HOUR) * HOUR;
-  const hours = Array.from({ length: 40 * 24 }, (_, n) => {
-    const start = first - (40 * 24 - n) * HOUR;
-    return { start, end: start + HOUR, change: 1, sum: n + 1 };
-  });
-  const fine = Array.from({ length: 7 * 288 }, (_, n) => {
-    const start = Math.floor(now / 300000) * 300000 - (7 * 288 - n) * 300000;
-    const spike = start >= first - 2 * HOUR && start < first - 1.5 * HOUR;
-    return { start, end: start + 300000, mean: spike ? 3 : 1 };
-  });
-  return {
-    hourImport: hours,
-    hourPower: hours.map(({ start, end }, n) => ({ start, end, max: n === hours.length - 2 ? 5 : 2 })),
-    finePower: fine,
-    // The first sum equals the whole register: the tail must be counted from the last full hour.
-    fineImport: Array.from({ length: 6 }, (_, n) => ({
-      start: first + n * 300000, end: first + (n + 1) * 300000, sum: 960 + (n + 1) / 12,
-    })),
-  };
-};
-
-test("load analysis counts energy, demand, peaks and load factor", () => {
-  const now = Date.parse("2026-10-15T08:30:00Z");
-  const data = loadAnalysis(loadRows(now), now, "Europe/Warsaw");
-  assert.ok(Math.abs(data.today - 10.5) < 1e-6, String(data.today));
-  assert.ok(Math.abs(data.todayChange) < 1e-6);
-  assert.ok(Math.abs(data.month - (14 * 24 + 10.5)) < 1e-6);
-  // Recorded since 5 September: last month is not complete, so there is nothing to compare with.
-  assert.ok(Number.isNaN(data.monthChange));
-  assert.equal(data.peak.kw, 3);
-  assert.equal(data.peak.start, Date.parse("2026-10-15T06:00:00Z"));
-  assert.equal(data.monthPeak.max, 5);
-  assert.equal(data.base, 1);
-  assert.ok(data.loadFactor > 33 && data.loadFactor < 37);
-  assert.equal(data.heat.length, 14);
-  assert.equal(data.heat.at(-1).date, "2026-10-15");
-  assert.equal(data.heat.at(-1).hours[11], null);
-  assert.equal(data.duration[0], 3);
-  assert.ok(data.duration.length >= 7 * 96 - 2);
-});
-
-test("a quarter hour is complete with three 5-minute means", () => {
-  const quarters = quarterDemand([0, 1, 2, 3].map((n) => ({ start: n * 300000, mean: n })));
-  assert.deepEqual(quarters, [{ start: 0, kw: 1, complete: true }, { start: 900000, kw: 3, complete: false }]);
-});
-
-test("the load analysis renders statistics, no statistics and errors", () => {
-  const card = new AppliancesLoadAnalysisCard();
-  card._hass = { ...fixture(), locale: { language: "en" } };
-  card._config = { contracted_power: 14 };
-  const entities = card._entities();
-  assert.equal(Object.keys(entities).length, 5 + 2 * (3 + 8) + 2);
-  assert.ok(card._html(entities).includes("Loading"));
-  const at = Date.parse("2026-10-15T08:30:00Z");
-  card._data = { rows: loadRows(at), at };
-  const html = card._html(entities);
-  for (const expected of ["15-minute demand", "Peak 3.00", "Contracted 14.0 kW", "Load heat map", "Load duration curve", "last 7 days"]) {
-    assert.ok(html.includes(expected), expected);
-  }
-  assert.ok(!/undefined|NaN|Infinity/.test(html));
-  const exporting = loadRows(at);
-  exporting.finePower = exporting.finePower.map((row) => ({ ...row, mean: -row.mean }));
-  card._data = { rows: exporting, at };
-  assert.ok(card._html(entities).includes("bar export") && !/undefined|NaN|Infinity/.test(card._html(entities)));
-  card._data = { rows: {}, at };
-  assert.ok(card._html(entities).includes("No statistics yet"));
-  card._data = { error: true };
-  assert.ok(card._html(entities).includes("could not be read"));
-});
-
-test("tan phi history uses reactive power, or the power factor without a sign", () => {
-  const now = 100 * 24 * HOUR;
-  const row = (ago, mean) => ({ start: now - ago * HOUR, end: now - (ago - 1) * HOUR, mean });
-  const hourPower = [row(200, 1), row(30, 2), row(3, 4), row(2, 0.1), row(1, -1)];
-  const measured = tanHistory({ hourPower, hourReactive: [row(200, 1), row(30, 1), row(3, -2), row(2, 0.1), row(1, 0.2)], hourFactor: [row(3, 1)] }, now);
-  assert.ok(measured.signed);
-  // The hour at 0.1 kW is not drawn but counts in the periods; exported power counts by its size.
-  assert.deepEqual(measured.hours.map((hour) => hour.tan), [0.5, -0.5, 0.2]);
-  assert.ok(Math.abs(measured.day - -1.7 / 5.1) < 1e-9);
-  assert.ok(Math.abs(measured.week - -0.7 / 7.1) < 1e-9);
-  assert.ok(Math.abs(measured.month - 0.3 / 8.1) < 1e-9);
-  const estimated = tanHistory({ hourPower, hourFactor: [row(3, 0.8), row(1, -0.8)] }, now);
-  assert.ok(!estimated.signed);
-  assert.ok(estimated.hours.every((hour) => Math.abs(hour.tan - 0.75) < 1e-9) && estimated.hours.length === 2);
-  const none = tanHistory({}, now);
-  assert.ok(none.hours.length === 0 && Number.isNaN(none.day));
-});
-
-test("the tan phi panel draws both signs, and says when the sign is unknown", () => {
-  const card = new AppliancesLoadAnalysisCard();
-  card._hass = { ...fixture(), locale: { language: "en" } };
-  card._config = {};
-  const at = Date.parse("2026-10-15T08:30:00Z");
-  const rows = loadRows(at);
-  rows.hourPower = rows.hourPower.map((row) => ({ ...row, mean: 1 }));
-  const html = (extra) => {
-    card._data = { rows: { ...rows, ...extra }, at };
-    return card._html(card._entities());
-  };
-  assert.ok(!html({}).includes("tan φ history"));
-  const signed = html({ hourReactive: rows.hourPower.map((row, n) => ({ ...row, mean: n % 2 ? 0.5 : -0.3 })) });
-  assert.ok(signed.includes("guide value ±0.4") && signed.includes("bar over") && signed.includes("below 0 capacitive"));
-  assert.equal(signed.match(/class="limit guide"/g).length, 2);
-  const unsigned = html({ hourFactor: rows.hourPower.map((row) => ({ ...row, mean: 0.95 })) });
-  assert.ok(unsigned.includes("≈ 0.33") && unsigned.includes("Calculated from the power factor"));
-  for (const page of [signed, unsigned]) assert.ok(!/undefined|NaN|Infinity/.test(page));
-});
-
-test("a high tan phi only warns on its own row", async () => {
-  const hass = fixture();
-  hass.states[`${METER}reactive_power`].state = "9000";
-  const html = await monitorHtml(hass);
-  assert.ok(html.includes("Supply within limits") && html.includes("Guide value") && html.includes(">High<"));
-  hass.states[`${METER}reactive_power`].state = "1150";
-  assert.equal(supplyChecks(await readingsOf(hass)).find((check) => check.id === "tan_phi").state, "ok");
-});
-
-test("every technical term has a short explanation", async () => {
-  const card = new AppliancesLoadAnalysisCard();
-  card._hass = { ...fixture(), locale: { language: "en" } };
-  card._config = {};
-  const at = Date.parse("2026-10-15T08:30:00Z");
-  card._data = { rows: loadRows(at), at };
-  const html = (await monitorHtml(fixture(), { main_fuse: 25, contracted_power: 14 })) + card._html(card._entities());
-  const tips = [...html.matchAll(/class="term" data-tip="([^"]*)"/g)].map((match) => match[1]);
-  assert.ok(tips.length >= 55, String(tips.length));
-  for (const tip of tips) assert.ok(tip.length > 10 && tip.length <= 90 && tip !== "undefined", tip);
-});
-
-test("the shift between the phases comes from the voltages between them", async () => {
-  const phases = [230, 235, 225].map((u) => ({ u }));
-  const line = (a, b, degrees) => Math.sqrt(a * a + b * b - 2 * a * b * Math.cos((degrees * Math.PI) / 180));
-  const lines = [line(230, 235, 118), line(235, 225, 121), line(225, 230, 121)];
-  const near = (actual, expected, within) => actual.forEach((value, n) => assert.ok(Math.abs(value - expected[n]) < within, `${actual}`));
-  near(phaseShifts(phases, lines), [118, 121, 121], 1e-6);
-  // Readings come in steps of 0.01 V.
-  const rounded = phaseShifts(phases, lines.map((value) => Number(value.toFixed(2))));
-  near(rounded, [118, 121, 121], 0.02);
-  assert.ok(Math.abs(rounded.reduce((a, b) => a + b) - 360) < 1e-6);
-  assert.equal(phaseShifts(phases, [0, 0, 0]), null);
-  assert.equal(phaseShifts(phases, [400, NaN, 400]), null);
-
-  // Without the phase-to-phase sensors there is a hint and no made-up shift.
-  const hass = fixture();
-  const names = ["voltage_l1_l2", "voltage_l2_l3", "voltage_l3_l1"];
-  const config = drawingCard(await energyPage(hass, {}));
-  const card = new AppliancesPowerMonitorCard();
-  card._hass = hass;
-  card._config = config;
-  const show = (volts) => {
-    const entities = { ...config.entities };
-    const states = Object.fromEntries(Object.entries(entities).map(([key, id]) => [key, hass.states[id]]));
-    names.forEach((name, n) => {
-      delete entities[name];
-      if (volts) [entities[name], states[name]] = [`sensor.${name}`, { entity_id: `sensor.${name}`, state: String(volts[n]), attributes: {} }];
-    });
-    [230, 235, 225].forEach((u, n) => { states[`voltage_l${n + 1}`] = { ...states[`voltage_l${n + 1}`], state: String(u) }; });
-    return card._html(entities, states);
-  };
-  const without = show();
-  assert.ok(without.includes("enable the meter's sensors") && !without.includes('class="wave"'));
-  const html = show(lines);
-  assert.equal(html.match(/class="wave"/g).length, 3);
-  for (const expected of [">118.0°<", ">121.0°<", ">−2.0°<", ">+1.0°<"]) assert.ok(html.includes(expected), expected);
-  assert.ok(!/undefined|NaN|Infinity/.test(without + html));
-  const odd = show([0, 0, 0]);
-  assert.ok(odd.includes("do not fit together") && !/undefined|NaN|Infinity/.test(odd));
-});
-
-test("the phase and reactive energy registers are drawn per day once they are enabled", async () => {
-  const now = Date.parse("2026-10-15T08:30:00Z");
-  const hour = Math.floor(now / HOUR) * HOUR;
-  const rows = (hours, change) => Array.from({ length: hours }, (_, n) => ({ start: hour - (hours - n) * HOUR, change }));
-  const daily = {
-    energy_import_l1: rows(50, 1), energy_import_l2: rows(50, 2), energy_import_l3: [...rows(50, 1), { start: hour, change: -500 }],
-    energy_export_l1: rows(50, 0), reactive_energy_export: rows(50, 0.5),
-  };
-  // 08:00 UTC is 10:00 in Warsaw: 10 hours of today, 24 and then the 16 last hours of the first day.
-  const days = dailyEnergy(daily, now, "Europe/Warsaw");
-  assert.deepEqual(days.map((day) => [day.date, day.values.energy_import_l2, day.values.energy_import_l3]),
-    [["2026-10-13", 32, 16], ["2026-10-14", 48, 24], ["2026-10-15", 20, 10]]);
-  assert.deepEqual(dailyEnergy({}, now, "Europe/Warsaw"), []);
-
-  const card = new AppliancesLoadAnalysisCard();
-  card._hass = { ...fixture(), locale: { language: "en" } };
-  card._config = {};
-  card._data = { rows: loadRows(now), at: now };
-  const before = card._html(card._entities());
-  assert.ok(!before.includes("Energy by phase") && before.includes("Meter totals"));
-  card._data = { rows: { ...loadRows(now), daily }, at: now };
-  const html = card._html(card._entities());
-  assert.ok(html.includes("Energy by phase") && html.includes("Reactive energy") && html.includes("kWh · 50 %"));
-  // Registers that never counted stay out.
-  assert.ok(!html.includes("L1 export") && !html.includes("Energy by tariff") && !/undefined|NaN|Infinity/.test(html));
-  const tips = [...html.matchAll(/class="term" data-tip="([^"]*)"/g)].map((match) => match[1]);
-  for (const tip of tips) assert.ok(tip.length > 10 && tip.length <= 90, tip);
-});
-
-test("the meter totals show shares and tan phi since installation", () => {
-  const hass = { ...fixture(), locale: { language: "en" } };
-  const set = (name, state) => { hass.states[`${METER}${name}`] = { entity_id: `${METER}${name}`, state: String(state), attributes: { unit_of_measurement: name.startsWith("reactive") ? "kvarh" : "kWh" } }; };
-  const card = new AppliancesLoadAnalysisCard();
-  card._hass = hass;
-  card._config = {};
-  const names = { energy_import_l1: "l1", energy_import_l2: "l2", energy_import_l3: "l3", energy_import_t1: "t1", energy_import_t2: "t2",
-    reactive_energy_import: "qi", reactive_energy_export: "qe", energy_import: "ei" };
-  card._config = { entities: Object.fromEntries(Object.entries(names).map(([key, name]) => [key, `${METER}${name}`])) };
-  const values = { l1: 1000, l2: 2000, l3: 1000, t1: 3000, t2: 1000, ei: 4000 };
-  for (const [name, value] of Object.entries(values)) set(name, value);
-  hass.states[`${METER}qi`] = { state: "200", attributes: { unit_of_measurement: "kvarh" } };
-  hass.states[`${METER}qe`] = { state: "1000", attributes: { unit_of_measurement: "kvarh" } };
-  const html = card._lifetime((value, digits = 0) => value.toFixed(digits))(500, "");
-  for (const expected of ["L2 <b>2000</b> kWh · 50 %", "T1 <b>3000</b> kWh · 75 %", "Exported <b>1000</b> kvarh · 83 %", "over all this time: -0.20"]) {
-    assert.ok(html.includes(expected), expected);
-  }
-  assert.ok(!html.includes("Export by") && !html.includes("T3"));
-  hass.states = {};
-  assert.equal(card._lifetime(String), null);
-});
-
-// --- Energy prices ---
-
-test("price entities of each Pstryk integration are found by their IDs", () => {
-  const found = (platform, ...names) => priceEntities({ entities: Object.fromEntries(names.map((name) => [name, { entity_id: `sensor.${name}`, platform }])) });
-  assert.deepEqual(found("pstryk", "pstryk_current_buy_price", "pstryk_current_sell_price", "pstryk_json_buy", "pstryk_monthly_financial_balance", "pstryk_buy_monthly_average"), {
-    buy: "sensor.pstryk_current_buy_price", sell: "sensor.pstryk_current_sell_price", buy_list: "sensor.pstryk_json_buy",
-    balance_month: "sensor.pstryk_monthly_financial_balance",
-  });
-  assert.deepEqual(found("pstryk", "pstryk_energy_prices_buy_price", "pstryk_energy_prices_sell_price", "pstryk_energy_prices_buy_price_next_hour"), {
-    buy: "sensor.pstryk_energy_prices_buy_price", sell: "sensor.pstryk_energy_prices_sell_price",
-  });
-  assert.deepEqual(found("pstryk_energy", "pstryk_next_hour_price", "pstryk_current_price", "pstryk_cost_month", "pstryk_consumption_month"), {
-    buy: "sensor.pstryk_current_price", cost_month: "sensor.pstryk_cost_month", energy_month: "sensor.pstryk_consumption_month",
-  });
-  assert.deepEqual(found("pstryk_aio", "pstryk_aio_cena_zakupu_pradu_jutro", "pstryk_aio_obecna_cena_zakupu_pradu", "pstryk_aio_prognoza_rachunku"), {
-    buy: "sensor.pstryk_aio_obecna_cena_zakupu_pradu", bill_forecast: "sensor.pstryk_aio_prognoza_rachunku",
-  });
-  assert.deepEqual(found("other", "current_price"), {});
-});
-
-test("hourly prices are read in every format", () => {
-  const zone = "Europe/Warsaw";
-  const expected = [{ start: Date.parse("2026-10-15T08:00:00Z"), price: 0.5 }, { start: Date.parse("2026-10-15T09:00:00Z"), price: 0.7 }];
-  const read = (attributes, more = {}) => hourlyPrices([{ attributes }, { attributes: more }, undefined], zone);
-  assert.deepEqual(read({ "All prices": [{ start: "2026-10-15T10:00:00", price: 0.5 }, { start: "2026-10-15T11:00:00", price: 0.7 }] }), expected);
-  assert.deepEqual(read({ prices_today: [{ time: "2026-10-15T11:00:00+02:00", price: 0.7 }], prices_tomorrow: [] },
-    { prices: [{ time: "2026-10-15T10:00:00+02:00", price: 0.5 }, { time: "2026-10-15T11:00:00+02:00", price: 0.7 }] }), expected);
-  const both = [{ start: "2026-10-15T08:00:00+00:00", gross: 0.5, net: 0.4 }, { start: "2026-10-15T09:00:00+00:00", gross: 0.7, net: 0.6 }];
-  assert.deepEqual(read({ basis: "gross", today_prices: both }), expected);
-  assert.deepEqual(read({ basis: "net", today_prices: both }).map((row) => row.price), [0.4, 0.6]);
-  assert.deepEqual(read({ prices: [{ start: "nonsense", price: 1 }, { start: "2026-10-15T08:00:00Z", price: null }, null] }), []);
-});
-
-test("the price outlook ranks the hour and finds the cheapest hours ahead", () => {
-  const midnight = Date.parse("2026-10-14T22:00:00Z");
-  const prices = Array.from({ length: 24 }, (_, hour) => ({ start: midnight + hour * HOUR, price: hour < 6 ? 0.3 : hour === 13 || hour === 14 || hour === 15 ? 0.4 : hour > 17 && hour < 21 ? 1.5 : 1 }));
-  const at = (hour) => priceOutlook(prices, midnight + hour * HOUR + 60000, "Europe/Warsaw");
-  assert.equal(at(2).level, "low");
-  assert.equal(at(19).level, "high");
-  // The cheap night is over: only hours from now on count.
-  const noon = at(12);
-  assert.equal((noon.cheapest.start - midnight) / HOUR, 13);
-  assert.equal((noon.dearest.start - midnight) / HOUR, 18);
-  assert.equal(noon.next.price, 0.4);
-  assert.equal(at(23).cheapest, null);
-  assert.equal(priceOutlook([], midnight, "Europe/Warsaw").level, "unknown");
-  const cost = hourlyCost([{ start: midnight, change: 4 }, { start: midnight + 7 * HOUR, change: 1 }, { start: midnight + 30 * HOUR, change: 9 }], prices);
-  assert.ok(Math.abs(cost.cost - 2.2) < 1e-9 && Math.abs(cost.paid - 0.44) < 1e-9 && Math.abs(cost.plain - 0.65) < 1e-9 && cost.kwh === 5);
-});
-
-test("the price card stands on the energy page and shows prices, costs and the supplier's sums", async () => {
-  const hass = { ...fixture(), locale: { language: "en" }, config: { time_zone: "Europe/Warsaw" } };
-  const cards = async (config) => (await energyPage(hass, config)).sections.map((section) => section.cards[0].type);
-  assert.ok(!(await cards()).includes(`custom:${PRICE_CARD}`));
-  assert.ok((await cards({ price_card: { entities: { buy: "sensor.mine" } } })).includes(`custom:${PRICE_CARD}`));
-  const now = Date.parse("2026-10-15T10:30:00Z");
-  const midnight = Date.parse("2026-10-14T22:00:00Z");
-  const list = (from, factor = 1) => Array.from({ length: 24 }, (_, hour) => ({ start: new Date(midnight + (from + hour) * HOUR).toISOString(), price: factor * (0.5 + hour / 50) }));
-  const add = (id, state, attributes) => {
-    hass.states[id] = { entity_id: id, state: String(state), attributes };
-    hass.entities[id] = { entity_id: id, platform: "pstryk", device_id: "p" };
-  };
-  add("sensor.pstryk_current_buy_price", 0.74, { unit_of_measurement: "PLN/kWh", "All prices": list(0) });
-  add("sensor.pstryk_current_sell_price", 0.3, { unit_of_measurement: "PLN/kWh", "All prices": list(0, 0.4) });
-  add("sensor.pstryk_monthly_financial_balance", 120, { "Buy cost": -120, "Energy bought": 150, "Sell revenue": 0 });
-  const page = await energyPage(hass);
-  const config = page.sections[1].cards[0];
-  assert.equal(config.type, `custom:${PRICE_CARD}`);
-  const card = new AppliancesEnergyPriceCard();
-  card._hass = hass;
-  card._config = config;
-  card._energy = Array.from({ length: 12 }, (_, n) => ({ start: midnight + n * HOUR, change: 1 }));
-  const show = () => card._html(config.entities, Object.fromEntries(Object.entries(config.entities).map(([key, id]) => [key, hass.states[id]])), now);
-  const html = show();
-  for (const expected of ["Average hour", "0.76 in the next hour", "12:00–15:00", "Cost by hour", ">120.00<", ">150.0<", "Sale price"]) assert.ok(html.includes(expected), expected);
-  assert.ok(!html.includes(">Tomorrow<") && !html.includes("Sold") && !/undefined|NaN|Infinity/.test(html));
-  const tips = [...html.matchAll(/class="term" data-tip="([^"]*)"/g)].map((match) => match[1]);
-  for (const tip of tips) assert.ok(tip.length > 10 && tip.length <= 90, tip);
-  add("sensor.pstryk_json_buy", "x", { prices: list(24) });
-  config.entities.buy_list = "sensor.pstryk_json_buy";
-  assert.ok(show().includes(">Tomorrow<") && !/undefined|NaN|Infinity/.test(show()));
-  hass.states["sensor.pstryk_current_buy_price"] = { state: "unavailable", attributes: {} };
-  delete config.entities.buy_list;
-  assert.ok(show().includes("no list of hourly prices") && !/undefined|NaN|Infinity/.test(show()));
 });
 
 // --- Air quality ---
@@ -1301,7 +787,7 @@ test("garage, cellar and the like stay out of the comfort of the home", () => {
   assert.equal(airGrade("temperature", 13, cellar).side, "high");
   assert.equal(airGrade("humidity", 88, cellar).level, -1);
 
-  const card = new AppliancesAirQualityCard();
+  const card = new ComfortAirQualityCard();
   Object.assign(card, { _hass: hass, _config: {} });
   const html = card._html(rows);
   for (const expected of ["All good", "1 rooms", "Other spaces", "Good range: Wine cellar 6 to 12 °C."]) assert.ok(html.includes(expected), expected);
@@ -1315,7 +801,7 @@ test("the analysis shows a room outside the home alone, on its own scale", () =>
   const now = Date.now();
   const hour = Math.floor(now / HOUR) * HOUR;
   const steps = (count, step, base) => new Map(Array.from({ length: count }, (_, n) => [hour - (count - n) * step, base + (n % 5) / 5]));
-  const card = new AppliancesAirAnalysisCard();
+  const card = new ComfortAirAnalysisCard();
   const rows = airSensors(hass, { otherRooms: { "Wine cellar": { temperature: [6, 12] } } })
     .map((sensor) => ({ ...sensor, hours: steps(168, HOUR, airValue(hass, sensor)), quarters: steps(96, HOUR / 4, airValue(hass, sensor)) }));
   Object.assign(card, { _hass: hass, _config: {}, _width: 1200, _data: { rows, at: now }, _kind: "temperature" });
@@ -1360,7 +846,7 @@ const airDemo = () => airHome([
   ["sensor.co", "zha", "b", "carbon_monoxide", "ppm", 0],
 ], { areas: { bed: "Bedroom", kit: "Kitchen" }, devices: { a: ["A", "bed"], b: ["B", "kit"], c: ["C", null], v: ["V", null] } });
 
-test("the air page stands before the energy page and needs an indoor sensor", async () => {
+test("the air page needs an indoor sensor", async () => {
   const views = async (hass, config = {}) => (await generateDashboard(config, hass)).views;
   const page = (await views(airDemo(), { air_card: { comfort: { temperature: [19, 24] }, sensors: { "sensor.kit_t": null } } })).find((view) => view.path === "air-quality");
   assert.deepEqual(page.sections.slice(0, 2).map((section) => section.cards[0].type), [`custom:${AIR_CARD}`, `custom:${SUN_CARD}`]);
@@ -1372,7 +858,7 @@ test("the air page stands before the energy page and needs an indoor sensor", as
 
 test("the air quality card shows rooms, grades and checks", () => {
   const hass = airDemo();
-  const card = new AppliancesAirQualityCard();
+  const card = new ComfortAirQualityCard();
   card._hass = hass;
   card._config = {};
   const rows = airRooms(hass, airSensors(hass));
@@ -1399,7 +885,7 @@ test("the air analysis reads statistics, and the history of sensors without them
     }
     return Object.fromEntries(message.entity_ids.map((id) => [id, [{ s: "heat", a: { current_temperature: 20 }, lu: now / 1000 - 86400 }, { s: "heat", a: { current_temperature: 22 }, lu: now / 1000 - 43200 }]]));
   };
-  const card = new AppliancesAirAnalysisCard();
+  const card = new ComfortAirAnalysisCard();
   card._hass = hass;
   card.setConfig = undefined;
   card._config = {};
@@ -1490,7 +976,7 @@ test("blind position and slat angle", () => {
 
 test("the sun card shows the compass, the sides and the blinds, by day and night", () => {
   const hass = blindHome();
-  const card = new AppliancesSunCard();
+  const card = new ComfortSunCard();
   card._hass = hass;
   card._config = {};
   const html = (time) => card._html(houseBlinds(hass).map((blind) => ({ ...blind, ...blindReading(hass, blind) })), Date.parse(time));
@@ -1521,7 +1007,7 @@ test("pergolas and screens are a group of their own, on their side of the house"
   const overrides = { "cover.zip": "south", "cover.sail": { side: "south", type: "pergola" }, "cover.pergola_east": { side: "east", type: "blind" } };
   assert.deepEqual(types({ overrides }), { "cover.zip": "screen/south", "cover.sail": "pergola/south" });
   delete overrides["cover.pergola_east"];
-  const card = new AppliancesSunCard();
+  const card = new ComfortSunCard();
   Object.assign(card, { _hass: hass, _config: {} });
   const html = (time) => card._html(houseBlinds(hass, { overrides }).map((blind) => ({ ...blind, ...blindReading(hass, blind) })), Date.parse(time));
   const day = html("2026-06-21T13:00:00Z");
@@ -1558,7 +1044,7 @@ test("the wind comes from a weather entity or from sensors, in the wanted unit",
 
 test("the sun card draws the wind", () => {
   const hass = blindHome();
-  const card = new AppliancesSunCard();
+  const card = new ComfortSunCard();
   Object.assign(card, { _hass: hass, _config: {} });
   const html = (wind) => card._html(houseBlinds(hass).map((blind) => ({ ...blind, ...blindReading(hass, blind) })), Date.parse("2026-06-21T09:00:00Z"), wind);
   const wind = { entity: "weather.home", speed: 6.2, gust: NaN, unit: "m/s", from: 0, calm: false, limits: [{ above: 6, text: "Close <it>", reached: true }] };
@@ -1578,4 +1064,59 @@ test("the sun card can be configured and hidden", async () => {
   assert.equal(card.house_rotation, 15);
   assert.equal(card.blinds.find((blind) => blind.entity === "cover.odd").side, "west");
   assert.equal(await sunCard({ sun_card: null }), undefined);
+});
+
+// --- Air conditioning ---
+
+const acPage = (hass, config = {}) => airConditioningView(hass, config);
+
+test("the CCM18 gateway, outdoor and indoor units are told apart and numbered", () => {
+  const hass = { ...fixture(), areas: { living_room: { area_id: "living_room", name: "Living Room" } } };
+  const { system, outdoor, indoor } = airConditioners(hass);
+  assert.equal(system.running, "binary_sensor.ccm18_10_0_1_40_running");
+  assert.equal(system.problem, "binary_sensor.ccm18_10_0_1_40_problem");
+  assert.deepEqual(outdoor.map((unit) => [unit.name, unit.running, unit.sensors.length]), [["Outdoor unit", "binary_sensor.midea_outdoor_0_running", 2]]);
+  assert.deepEqual(indoor.map((unit) => [unit.climate, unit.name, unit.problem]), [
+    ["climate.technical_midea_0", "Rotenso iMoto 0 2,1kW", "binary_sensor.technical_rotenso_0_problem"],
+    ["climate.living_room_midea_1", "Living Room", "binary_sensor.living_room_rotenso_1_problem"],
+  ]);
+});
+
+test("the air conditioning page shows the system, each unit with its controls, and the history", () => {
+  const hass = fixture();
+  const page = acPage(hass, { acCard: { names: { "climate.technical_midea_0": "Technical room" } } });
+  assert.equal(page.path, "air-conditioning");
+  assert.deepEqual(page.badges.map((badge) => badge.entity), [
+    "binary_sensor.ccm18_10_0_1_40_running", "binary_sensor.ccm18_10_0_1_40_problem", "binary_sensor.midea_outdoor_0_running",
+  ]);
+  const headings = page.sections.map((section) => section.cards[0].heading);
+  assert.deepEqual(headings, ["System", "Outdoor unit", "Technical room", "Rotenso iMoto 1 5,3kW", "History, 24 h"]);
+  const unit = page.sections[2].cards[1];
+  assert.equal(unit.entity, "climate.technical_midea_0");
+  assert.deepEqual(unit.features.map((feature) => feature.type), ["climate-hvac-modes", "target-temperature", "climate-fan-modes"]);
+  assert.deepEqual(unit.features[0].hvac_modes, ["off", "fan_only", "dry", "heat", "cool", "auto"]);
+  // Problems of the units show in the system section only while they are on.
+  const problems = page.sections[0].cards.filter((card) => card.visibility);
+  assert.equal(problems.length, 4);
+  const summary = page.sections[0].cards.find((card) => card.type === "markdown").content;
+  assert.match(summary, /"climate\.technical_midea_0":"Technical room"/);
+  assert.match(summary, /units on\*\*\{% else %\}\*\*All/);
+  for (const id of entityIds(page)) assert.ok(id in hass.entities, `${id} does not exist`);
+});
+
+test("without a CCM18 gateway there is no air conditioning tab", async () => {
+  const hass = fixture();
+  for (const [id, entry] of Object.entries(hass.entities)) if (entry.platform === "ccm18") delete hass.entities[id];
+  assert.equal(acPage(hass), null);
+  const dashboard = await generateDashboard({}, hass);
+  assert.ok(!dashboard.views.some((view) => view.path === "air-conditioning"));
+});
+
+test("every term used by the cards has an explanation", () => {
+  const source = readFileSync(new URL("../dist/dashboard-comfort.js", import.meta.url), "utf8");
+  const terms = source.slice(source.indexOf("const TERMS = {"), source.indexOf("\n};\n", source.indexOf("const TERMS = {")));
+  const keys = new Set([...terms.matchAll(/^  "?(\w+)"?:/gm)].map((match) => match[1]));
+  const used = [...source.matchAll(/\bterm\([^;]*?, "(\w+)"\)/g)].map((match) => match[1]);
+  assert.ok(used.length > 20, String(used.length));
+  for (const key of used) assert.ok(keys.has(key), key);
 });

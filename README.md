@@ -1,8 +1,8 @@
-<img src="https://raw.githubusercontent.com/kpucynski/ha-dashboard-appliances/main/docs/logo.svg" alt="Mandarin" width="96" align="right">
+<img src="https://raw.githubusercontent.com/kpucynski/ha-dashboard-comfort/main/docs/logo.svg" alt="Mandarin" width="96" align="right">
 
-# Karol's Home Appliances Dashboard
+# Karol's Home Comfort Dashboard
 
-A dashboard strategy that builds an **Appliances** dashboard with up to five pages, each led by a drawing of the appliance:
+A dashboard strategy that builds a **Comfort** dashboard with up to five pages, most of them led by a drawing of the appliance:
 
 | Page | Devices | Integration |
 | --- | --- | --- |
@@ -10,19 +10,20 @@ A dashboard strategy that builds an **Appliances** dashboard with up to five pag
 | Mechanical Heat Recovery Ventilation | Thessla Green AirPack4 (heat recovery), HomEvap (humidifier) | [ha-thesslagreen](https://github.com/kpucynski/ha-thesslagreen), [ha-homevap](https://github.com/kpucynski/ha-homevap) |
 | Air Purification (only when a Particle+ is found) | Thessla Green Particle+ (air purifier) | [ha-thesslagreen](https://github.com/kpucynski/ha-thesslagreen) |
 | Air Quality (only when air sensors are found) | All temperature, humidity, CO₂, VOC and dust sensors and thermostats of the home | any integration |
-| Electrical Energy (only when a Hager meter is found) | Hager energy meter (ECR/ECA) | [ha-hager-energy-meter](https://github.com/kpucynski/ha-hager-energy-meter) |
+| Air Conditioning (only when a CCM18 gateway is found) | The indoor and outdoor units behind a Midea CCM18 gateway (Midea, Rotenso and other Midea-made VRF systems) | [ha-midea-ccm18](https://github.com/kpucynski/ha-midea-ccm18) |
 
-Lights and alarm sensors on floor plans have their own dashboards: [ha-dashboard-light](https://github.com/kpucynski/ha-dashboard-light)
-and [ha-dashboard-alarm](https://github.com/kpucynski/ha-dashboard-alarm).
+The electrical energy page has its own dashboard, [ha-dashboard-technical](https://github.com/kpucynski/ha-dashboard-technical), and
+so do lights and alarm sensors on floor plans: [ha-dashboard-light](https://github.com/kpucynski/ha-dashboard-light) and
+[ha-dashboard-alarm](https://github.com/kpucynski/ha-dashboard-alarm).
 
 The strategy finds the entities through their integrations, not by entity ID, so renamed devices and entities keep
 working. Cards for entities a device does not have, or that are disabled or hidden, are left out; a page whose
-integration is missing says which one to install. Apart from the drawings, only built-in cards are used. The pages show state only: the
-integrations are read only.
+integration is missing says which one to install. Apart from the drawings, only built-in cards are used. The pages show state only,
+except the air conditioning units, whose tiles switch the mode and set the target temperature and fan.
 
 ## Drawings
 
-Each page starts with a drawing of the appliance:
+Each page but Air Conditioning starts with a drawing of the appliance:
 
 - **Heat pump**: the animated hydraulic schematic of the
   [Heat Pump Hydraulic Card](https://github.com/Sturmi77/heatpump-hydraulic-card) (install it from HACS; until then
@@ -32,7 +33,7 @@ Each page starts with a drawing of the appliance:
   pressure and the main water valve ([Grenton sensors](#grenton-sensors)); the card's own pressure gauge is for the
   heating circuit. A "Smart grid (SG/EVU)" tile shows the electricity price signal of the SG and EVU inputs
   (EVU on: Free, SG on: Normal, neither: High price), when smart grid is enabled on the controller.
-- **Heating curve** (on the heat pump page, one for each zone): `custom:appliances-heating-curve-card`, the water
+- **Heating curve** (on the heat pump page, one for each zone): `custom:comfort-heating-curve-card`, the water
   temperature over the outdoor temperature. It draws curve 9 from its cold and warm points and marks in orange the
   water temperature in use at the present outdoor temperature: the curve target the unit reports or, while the curve
   is off, the fixed water set point. All parameters are listed below the diagram: the four points, the curve number,
@@ -43,7 +44,7 @@ Each page starts with a drawing of the appliance:
 
 ![Heating curve card](docs/heating-curve-card.png)
 
-- **Ventilation**: `custom:appliances-ventilation-card` (titled with the device name, "Thessla Green AirPack4"), part of this plugin. The outdoor
+- **Ventilation**: `custom:comfort-ventilation-card` (titled with the device name, "Thessla Green AirPack4"), part of this plugin. The outdoor
   and extract air cross in the heat exchanger, each duct coloured by its temperature (blue at -10 °C to red at 30 °C);
   the unit's remote sensor ("environment") shows the temperature of the room where the unit stands, above the unit;
   the intake air passes the filter, the FPX pre-heater and the fan, the extract air the
@@ -66,7 +67,7 @@ Each page starts with a drawing of the appliance:
 
 ![Ventilation card](docs/ventilation-card.png)
 
-- **Air purifier** (on its own Air Purification page, when a Particle+ is found): `custom:appliances-particle-card`, titled "Thessla Green Particle+". The
+- **Air purifier** (on its own Air Purification page, when a Particle+ is found): `custom:comfort-particle-card`, titled "Thessla Green Particle+". The
   supply duct runs from In (outdoor PM) to Out (indoor PM); part of the air loops through the F7 pre-filter and the
   HEPA filter, each with its wear, and back through the fan, which turns with its drive. PM is coloured by the
   [European Air Quality Index](https://airindex.eea.europa.eu/AQI/index.html) (EEA, 2024 bands): Good, Fair,
@@ -76,7 +77,7 @@ Each page starts with a drawing of the appliance:
 
 ![Air purifier card](docs/particle-card.png)
 
-- **Air quality** (on the Air Quality page): `custom:appliances-air-quality-card`, the air of the whole home now. Mean temperature
+- **Air quality** (on the Air Quality page): `custom:comfort-air-quality-card`, the air of the whole home now. Mean temperature
   and humidity with their extremes, the worst CO₂, VOC, PM2.5 and PM10; a table of the rooms with a graded lamp for each value, dew
   point and water content; the comfort diagram, humidity over temperature of each room against the comfort range; and checks with the
   worst room for each quantity. "Cold corners" estimates the humidity at the coldest corner of an outside wall
@@ -84,69 +85,18 @@ Each page starts with a drawing of the appliance:
 
 ![Air quality card](docs/air-quality-card.png)
 
-- **Sun and blinds** (below it): `custom:appliances-sun-card`. A compass with the house in its middle, the path of the sun today and the sun
+- **Sun and blinds** (below it): `custom:comfort-sun-card`. A compass with the house in its middle, the path of the sun today and the sun
   where it stands now; its direction and height, sunrise, highest point and sunset; and for each side of the house whether the sun is on it, at
   which hours it can be, and its blinds with their position and slat angle. Pergolas and screens in the garden have their own group. Trees, hills and other houses are not considered.
 
 ![Sun and blinds card](docs/sun-card.png)
 
-- **Air analysis** (below it): `custom:appliances-air-analysis-card`, from the recorder, refreshed every 5 minutes. Pick a quantity and a
+- **Air analysis** (below it): `custom:comfort-air-analysis-card`, from the recorder, refreshed every 5 minutes. Pick a quantity and a
   room: 24 hours with the span and mean of the rooms, a histogram of 7 days, a heat map of 14 days by hour, all rooms by hour, and for 7 days
   the range of each room and its time in each class. Thermostats and sensors without statistics are read from the state
   history instead, 7 days at most.
 
 ![Air analysis card](docs/air-analysis-card.png)
-
-- **Power monitor** (on the Electrical Energy page, when a Hager meter is found): `custom:appliances-power-monitor-card`, the live
-  page of a power analyser. Total active, apparent and reactive power, power factor, frequency and neutral current; the live
-  power of the last 60 minutes with its lowest, mean and highest value; the phasor diagram, with the phase voltages
-  over each other and the real shift between them;
-  with the limits [set](#electrical-energy-hager), load meters with a green, amber (from 80 %) and red (above 100 %) scale
-  for the total against the contracted power and for each phase against the main fuse or, without one, a third of the
-  contracted power; the phase load balance: the share of each phase in the current, now and as the mean of 24 hours, and the
-  unbalance (the largest deviation from the mean of the phases); a table of the phases; and the supply quality: the worst phase voltage (±10 % of 230 V),
-  frequency (±1 %) and voltage unbalance (2 %) against the limits of EN 50160, tan φ against the usual 0.4 (above it the
-  lamp only turns amber, because homes are rarely billed for it), and, when
-  [set](#electrical-energy-hager), the main fuse and the contracted power. A lamp turns amber from 90 % of a limit (80 % for
-  the two loads) and red above it. These are present values: EN 50160 itself judges 10-minute means over a week (10-second means over a year for the
-  frequency), so a red lamp is a hint and not a finding.
-
-  The meter's apparent and reactive power sensors are disabled by default. Without them the card calculates both (marked ≈)
-  and cannot tell inductive from capacitive load; enable "Reactive power", "Apparent power" and their L1-L3 sensors on the
-  meter's device page for the measured values.
-
-  The real shift between the phases is calculated from the phase voltages and the voltages between the phases. The sensors for the
-  latter ("Voltage L1-L2", "Voltage L2-L3" and "Voltage L3-L1") are disabled by default as well; without them the phasors are
-  drawn 120° apart and no shift is shown. The readings cannot tell the direction of rotation, and the curves are ideal
-  ones, because the meter does not record the waveform.
-
-![Power monitor card](docs/power-monitor-card.png)
-
-- **Energy price** (between them, when a [Pstryk integration](#energy-prices-pstryk) is found): `custom:appliances-energy-price-card`. The price
-  of this and the next hour and whether it is in the cheapest, middle or dearest third of the day, the cheapest and dearest three hours
-  ahead, and what the present power costs per hour; the hourly prices of today and, once known, tomorrow; the cost of each hour
-  of today from the Hager meter's energy, with the mean price paid against the plain mean of the same hours; and the
-  cost, energy and mean price that the supplier reports for the day, month and year. Fixed monthly fees are only in the
-  figures of an integration that adds them.
-
-![Energy price card](docs/energy-price-card.png)
-
-- **Load analysis** (below it): `custom:appliances-load-analysis-card`, from the recorder's statistics, refreshed every 5 minutes.
-  Energy today and this month against the same point of yesterday and last month, the peak 15-minute demand, the highest
-  power of the month, base load (the lowest 15-minute mean) and load factor (mean over peak demand) of the last 24 hours;
-  the 15-minute demand of 24 hours, a heat map (green, yellow, red) of the energy in each hour of 14 days, and the load duration curve of
-  7 days: how much of the time the demand was at or above a power. The tan φ history shows tan φ (reactive over active
-  power) of each hour of 7 days against the guide value of 0.4, without hours under 0.5 kW, and over 24 hours, 7 and 30 days as all
-  reactive over all active energy. It uses the reactive power sensor once that has statistics; until then the power
-  factor, which does not tell inductive from capacitive. The demand is the mean power on clock quarters, calculated from
-  Home Assistant's 5-minute statistics, so it can differ slightly from the grid operator's meter.
-
-  More appears once its sensors, disabled by default, are enabled on the meter's device page: the energy of each of the last 14 days by phase
-  ("Energy import L1" to "L3") and by tariff (T1 to T8, only the used ones), the reactive energy of each day, all with the
-  exports of a home that feeds in below zero; and the meter's totals since installation with the share of each phase and tariff
-  and tan φ over all this time. The daily charts start on the day the sensors were enabled, the totals are complete at once.
-
-![Load analysis card](docs/load-analysis-card.png)
 
 ## What each page shows
 
@@ -165,43 +115,42 @@ Each page starts with a drawing of the appliance:
 - **Air Purification**: Particle+ state, mode, fan, PM in and out, set point, filter wear and pressure drops, 24-hour
   PM history. Error and warning tiles appear only while active.
 - **Air Quality**: the air quality, sun and blinds, and air analysis cards, and tiles for other air sensors (such as carbon monoxide, radon, ozone).
-- **Electrical Energy**: the power monitor and the load analysis, 24-hour history of power, current and voltage per phase, frequency
-  and power factor, daily energy for 30 days, and the meter's registers (import, export, reactive, per phase and the
-  tariffs in use, as far as their sensors are enabled).
-
+- **Air Conditioning**: the refrigerant system (running, and the problem of any unit while it is on), how many indoor units are on and, for
+  each one on, its mode and temperatures; each outdoor unit with its sensors; each indoor unit with its mode, target temperature and fan
+  controls and its problem flag; a 24-hour history of the room temperature at the units and of the running state.
 ## Installation
 
 ### HACS
 
-[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=kpucynski&repository=ha-dashboard-appliances&category=plugin)
+[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=kpucynski&repository=ha-dashboard-comfort&category=plugin)
 
 1. In HACS, open the menu in the top right and select **Custom repositories**.
-2. Add `https://github.com/kpucynski/ha-dashboard-appliances` with type **Dashboard**.
-3. Search for **Karol's Home Appliances Dashboard**, download it, and reload the browser.
+2. Add `https://github.com/kpucynski/ha-dashboard-comfort` with type **Dashboard**.
+3. Search for **Karol's Home Comfort Dashboard**, download it, and reload the browser.
 
 HACS adds the dashboard resource itself. With dashboards in YAML mode, add it by hand:
 
 ```yaml
 lovelace:
   resources:
-    - url: /hacsfiles/ha-dashboard-appliances/dashboard-appliances.js
+    - url: /hacsfiles/ha-dashboard-comfort/dashboard-comfort.js
       type: module
 ```
 
 ### Manual
 
-Copy `dist/dashboard-appliances.js` into `<config>/www/`, then add `/local/dashboard-appliances.js` as a JavaScript
+Copy `dist/dashboard-comfort.js` into `<config>/www/`, then add `/local/dashboard-comfort.js` as a JavaScript
 module under **Settings > Dashboards > Resources**.
 
 ## Creating the dashboard
 
-1. **Settings > Dashboards > Add dashboard > New dashboard from scratch**, name it "Appliances".
+1. **Settings > Dashboards > Add dashboard > New dashboard from scratch**, name it "Comfort".
 2. Open it, select the pencil, then the menu in the top right and **Raw configuration editor**.
 3. Replace everything with:
 
    ```yaml
    strategy:
-     type: custom:appliances
+     type: custom:comfort
    ```
 
 4. Save. The pages are rebuilt each time the dashboard opens, so new entities appear on their own.
@@ -210,7 +159,7 @@ Options:
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `title` | `Appliances` | Dashboard title |
+| `title` | `Comfort` | Dashboard title |
 | `heat_pump_card` | | Options for the Heat Pump Hydraulic Card, over the generated ones; `entities` are merged key by key, `null` removes one |
 | `heating_curve_card` | | The same for the heating curve cards (`title`, `entities`), applied to both zones |
 | `ventilation_card` | | The same for the ventilation card (`title`, `entities`) |
@@ -218,8 +167,7 @@ Options:
 | `grenton` | | Grenton entity overrides by key (`co2`, `voc`, `water_pressure`, `water_valve`, `dhw_circulation_pump`, `floor_heating`, `thermostats`); `null` leaves one out |
 | `air_card` | | Options for the Air Quality page: `sensors`, `comfort`, `other_rooms`, `title` ([below](#air-quality)) |
 | `sun_card` | | Options for the sun and blinds card: `house_rotation`, `blinds`, `tilt_angles`, `title` ([below](#sun-and-blinds)); `null` hides it |
-| `energy_card` | | Options for the Electrical Energy page: `contracted_power`, `main_fuse`, `nominal_voltage`, `title`, `entities` ([below](#electrical-energy-hager)) |
-| `price_card` | | Options for the energy price card: `title`, `entities` ([below](#energy-prices-pstryk)) |
+| `ac_card` | | Options for the Air Conditioning page: `names` ([below](#air-conditioning-midea-ccm18)) |
 | `grid_meter` | (off) | Optional whole-house meter: `true` or overrides for Hager `energy_import` / `energy_export`; adds tiles and a chart series, not the hydraulic drawing |
 
 ### Heat pump electrical (Aquami)
@@ -242,7 +190,7 @@ Correct what does not fit in the dashboard configuration:
 
 ```yaml
 strategy:
-  type: custom:appliances
+  type: custom:comfort
   air_card:
     sensors:
       sensor.hallway_climate_temperature: Hall # the room
@@ -275,7 +223,7 @@ in, the others are listed under "Blinds without a side" until you set theirs:
 
 ```yaml
 strategy:
-  type: custom:appliances
+  type: custom:comfort
   sun_card:
     house_rotation: 15 # degrees the north side is turned clockwise from north (-45 to 45)
     blinds:
@@ -303,6 +251,29 @@ listed with a mark when the speed is above them. They only show what your automa
 Home Assistant reports the tilt in percent, not in degrees, so the angle is calculated with `tilt_angles`. Set them to what your blinds do, for
 example `[90, -45]`.
 
+### Air conditioning (Midea CCM18)
+
+The page appears on its own when the [ha-midea-ccm18](https://github.com/kpucynski/ha-midea-ccm18) integration is set up. An indoor unit
+is named after its area, else after its device; set other names in the dashboard configuration:
+
+```yaml
+strategy:
+  type: custom:comfort
+  ac_card:
+    names:
+      climate.technical_midea_0: Technical room
+```
+
+The mode buttons show the modes the unit offers. The summary of the units on is a template, so it follows the units without a reload.
+The sensors of the units that the integration disables by default (evaporator and condenser temperatures) get tiles once they are enabled.
+The indoor units also count as room temperature sensors on the Air Quality page, where a room has no sensor of its own.
+
+### Electrical energy
+
+The Electrical Energy page, with the power monitor, energy price and load analysis cards, moved to
+[ha-dashboard-technical](https://github.com/kpucynski/ha-dashboard-technical). Its `energy_card` and `price_card` options work there
+unchanged; this dashboard ignores them.
+
 ### Lights and alarm
 
 The Lights and Alarm pages, with the floor plans (`floor_plan`), moved to dashboards of their own:
@@ -311,52 +282,13 @@ The Lights and Alarm pages, with the floor plans (`floor_plan`), moved to dashbo
 [ha-dashboard-floorplan](https://github.com/kpucynski/ha-dashboard-floorplan). This dashboard ignores `floor_plan`:
 move its `floors` to those dashboards (`lights_title` and `alarm_title` become their `title`, `alarm_status` becomes `status`).
 
-### Electrical energy (Hager)
-
-The underlined terms explain themselves in a few words under the mouse or on a tap.
-
-The page appears on its own when the Hager integration is set up. Two limits are not in the meter; set your own in the
-dashboard configuration (the numbers here are examples, there is no default) to add their
-checks, the load meters and the limit line in the charts:
-
-```yaml
-strategy:
-  type: custom:appliances
-  energy_card:
-    contracted_power: 14 # kW
-    main_fuse: 25 # A per phase
-```
-
-`nominal_voltage` (230) changes the reference of the voltage check. `entities` replaces single entities, `null` leaves one out, for
-example `active_tariff: null` with a single tariff.
-
-### Energy prices (Pstryk)
-
-The Electrical Energy page adds a price card on its own when one of the Pstryk integrations for Home Assistant is set up:
-[balgerion/ha_Pstryk](https://github.com/balgerion/ha_Pstryk) or its fork [kriskomp/ha_Pstryk](https://github.com/kriskomp/ha_Pstryk),
-[Pstryk AiO](https://github.com/xmemphis-xyz/Pstryk-all-in-one), [pstryk-ha-next](https://github.com/Miosp/pstryk-ha-next) or
-[pstryk-home-assistant](https://github.com/Bankilo/pstryk-home-assistant). They have no common keys, so the entities are found by the
-end of their IDs. If yours are renamed, or the prices come from elsewhere, set them:
-
-```yaml
-strategy:
-  type: custom:appliances
-  price_card:
-    entities:
-      buy: sensor.my_price # attributes: prices, prices_today or today_prices, a list of {start, price}
-      sell: null # leaves one out
-```
-
-The keys are `buy`, `sell`, `buy_list` and `sell_list` (the JSON sensors, with the prices of tomorrow), and `cost_`, `energy_`, `revenue_` and
-`balance_` with `day`, `month` or `year`, `bill` and `bill_forecast`.
-
 ### Optional house grid meter (Hager)
 
 To also show whole-house import on the Energy section (not on the drawing), opt in:
 
 ```yaml
 strategy:
-  type: custom:appliances
+  type: custom:comfort
   grid_meter: true
 ```
 
@@ -386,7 +318,7 @@ them yourself, give a list of entity IDs or a map of entity ID to name; `null` h
 
 ```yaml
 strategy:
-  type: custom:appliances
+  type: custom:comfort
   grenton:
     floor_heating:
       binary_sensor.grenton_hf_living_room: Living room
@@ -410,7 +342,7 @@ When a name does not match, set the entity:
 
 ```yaml
 strategy:
-  type: custom:appliances
+  type: custom:comfort
   grenton:
     water_pressure: number.water_inlet_pressure
 ```
@@ -425,7 +357,7 @@ tank heater are set like this:
 
 ```yaml
 strategy:
-  type: custom:appliances
+  type: custom:comfort
   heat_pump_card:
     buffer: true
     hc_type: radiator
@@ -442,14 +374,15 @@ editable cards, which no longer follow the integrations.
 
 ## Development
 
-`dist/dashboard-appliances.js` is plain JavaScript, loaded as is; there is no build step.
+`dist/dashboard-comfort.js` is plain JavaScript, loaded as is; there is no build step.
 
 ```bash
 npm test
 ```
 
 `tests/fixtures/hass.json` holds the entities of the integrations, generated from their translation files,
-plus a Particle+ on the same Thessla Green integration and the vCLU's Grenton sensors on MQTT.
+plus a Particle+ on the same Thessla Green integration, the vCLU's Grenton sensors on MQTT and a Midea CCM18 gateway with two indoor
+units and an outdoor unit.
 
 ## License
 
