@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
-  AppliancesActivityCard, activityOf, windOnWall, windReading, AppliancesFloorPlanCard, alarmStatus, floorPlanViews, inPolygon, planFloor, roomMiddle, spreadInRoom,
+  windOnWall, windReading,
   AppliancesHeatingCurveCard,
   AppliancesLoadAnalysisCard,
   AppliancesParticleCard,
@@ -67,7 +67,7 @@ import {
   quantile,
   spread,
   stepMeans,
-} from "../dist/appliance-dashboards.js";
+} from "../dist/dashboard-appliances.js";
 
 const withHydraulicCard = async (run) => {
   globalThis.customElements = {
@@ -358,7 +358,7 @@ test("Grenton sensors come from the vCLU and can be overridden", async () => {
 });
 
 test("the water valve is Water_Valve first, then Zawor_Wody", async () => {
-  const { grentonEntities } = await import("../dist/appliance-dashboards.js");
+  const { grentonEntities } = await import("../dist/dashboard-appliances.js");
   const hass = fixture();
   const alias = "valve.grenton_clu_main_zawor_wody";
   hass.entities[alias] = { device_id: "dev_vclu", entity_id: alias, platform: "switch_as_x" };
@@ -463,7 +463,7 @@ test("room thermostats can be listed or hidden", async () => {
 });
 
 test("DHW circulation pump matches binary_sensor and alternate object names", async () => {
-  const { findGrenton, grentonEntities } = await import("../dist/appliance-dashboards.js");
+  const { findGrenton, grentonEntities } = await import("../dist/dashboard-appliances.js");
   const base = fixture();
   assert.equal(
     findGrenton(base, "DHW_Circulation_Pump", ["switch", "binary_sensor"]),
@@ -1578,148 +1578,4 @@ test("the sun card can be configured and hidden", async () => {
   assert.equal(card.house_rotation, 15);
   assert.equal(card.blinds.find((blind) => blind.entity === "cover.odd").side, "west");
   assert.equal(await sunCard({ sun_card: null }), undefined);
-});
-
-const PLAN = {
-  floors: [
-    {
-      name: "Lower", north: 90,
-      rooms: { Den: [[0, 0], [400, 0], [400, 300], [0, 300]], Corner: [400, 0, 800, 0, 800, 100, 500, 100, 500, 300, 400, 300] },
-      outline: [-20, -20, 820, -20, 820, 320, -20, 320], windows: [[50, -10, 150, -10]], doors: [[[400, 100], [400, 180]]],
-      lights: { "light.den": "Den", "switch.den_2": { room: "Den", name: "Reading <lamp>" }, "light.porch": [600, 400], "light.lost": "Nowhere", "light.hidden": null },
-      sensors: { "binary_sensor.ct_den": [50, -10, 150, -10], "binary_sensor.grenton_m_wicket": "Den", "binary_sensor.nc": { room: "Corner", type: "door", invert: true } },
-    },
-    { name: "Outside", lights: { "switch.fence": { name: "Fence" } } },
-  ],
-};
-const planHass = (states) => ({
-  themes: {}, states: Object.fromEntries(Object.entries(states).map(([id, [state, attributes = {}]]) => [id, { entity_id: id, state, attributes, last_changed: "2026-05-01T10:00:00Z" }])),
-});
-const planCard = (config, hass) => {
-  const card = new AppliancesFloorPlanCard();
-  card._paint = (html) => { card.html = html; };
-  card.setConfig(config);
-  card.hass = hass;
-  return card;
-};
-
-test("a floor plan reads rooms, lines and places in both notations", () => {
-  const floor = planFloor(PLAN.floors[0], "lights");
-  assert.deepEqual(floor.rooms[1].corners[3], [500, 100]);
-  assert.deepEqual(floor.doors, [[[400, 100], [400, 180]]]);
-  assert.deepEqual(floor.items.map((item) => item.entity), ["light.den", "switch.den_2", "light.porch", "light.lost"]);
-  assert.equal(planFloor({ name: "Empty", rooms: { Odd: [1, 2, 3] } }, "lights").drawn, false);
-  assert.equal(planFloor(null, "lights").items.length, 0);
-});
-
-test("marks stay inside their room and apart", () => {
-  const corners = planFloor(PLAN.floors[0], "lights").rooms[1].corners;
-  assert.ok(inPolygon(roomMiddle(corners), corners));
-  for (const count of [1, 2, 5, 9]) {
-    const places = spreadInRoom(corners, count, 60);
-    assert.equal(places.length, count);
-    assert.ok(places.every((at) => inPolygon(at, corners)));
-    assert.equal(new Set(places.map(String)).size, count);
-  }
-});
-
-test("the lights page counts, draws and escapes", () => {
-  const states = { "light.den": ["on", { brightness: 128, rgb_color: [1, 2, 3] }], "switch.den_2": ["off"], "light.porch": ["unavailable"], "switch.fence": ["on"] };
-  const { html } = planCard({ mode: "lights", floors: PLAN.floors }, planHass(states));
-  assert.match(html, /2 of 5 on/);
-  assert.match(html, /On, 50 %/);
-  assert.match(html, /rgb\(1,2,3\)/);
-  assert.match(html, /class="room on"/);
-  assert.match(html, /Not found in Home Assistant: light\.lost/);
-  assert.ok(!html.includes("<lamp>"));
-  assert.ok(!/NaN|undefined/.test(html));
-  assert.ok(!html.includes("data-toggle"));
-  const toggling = planCard({ mode: "lights", tap: "toggle", floors: PLAN.floors }, planHass(states)).html;
-  assert.match(toggling, /data-toggle="switch\.fence"/);
-  assert.match(toggling, /data-entity="light\.porch"/);
-});
-
-test("the alarm page tells open, motion and raised alarms apart", () => {
-  const states = { "binary_sensor.ct_den": ["on"], "binary_sensor.grenton_m_wicket": ["on"], "binary_sensor.nc": ["on"], "binary_sensor.o_fire": ["off"], "binary_sensor.o_armed": ["on"] };
-  const config = { mode: "sensors", floors: PLAN.floors, status: { "binary_sensor.o_fire": "Fire", "binary_sensor.o_armed": "Armed" } };
-  const { html } = planCard(config, planHass(states));
-  assert.match(html, /1 open/);
-  assert.match(html, /class="room motion"/);
-  assert.match(html, /aria-label="binary_sensor\.nc, Closed"/);
-  assert.ok(!/NaN|undefined/.test(html));
-  const fire = planCard(config, planHass({ ...states, "binary_sensor.o_fire": ["on"] })).html;
-  assert.match(fire, /var\(--bad\)"><\/i>Fire<\/span>/);
-  assert.deepEqual(alarmStatus(planHass(states), config.status).map((line) => line.level), ["alarm", "info"]);
-});
-
-test("the plan pages appear only when configured", async () => {
-  assert.deepEqual(floorPlanViews(undefined), []);
-  assert.deepEqual(floorPlanViews({ floors: [{ name: "Lower" }] }), []);
-  assert.deepEqual(floorPlanViews(PLAN).map((page) => page.title), ["Lights", "Alarm"]);
-  const only = { ...PLAN, floors: [PLAN.floors[1]], lights_title: "Lamps" };
-  assert.deepEqual(floorPlanViews(only).map((page) => page.title), ["Lamps"]);
-  const { views } = await generateDashboard({ floor_plan: PLAN }, { states: {}, entities: {}, devices: {}, areas: {} });
-  assert.ok(views.some((page) => page.path === "lights"));
-});
-
-test("activity counts switching on and time by hour, without gaps", () => {
-  const at = (hour) => hour * 3600000;
-  const hourOf = (t) => Math.floor(t / 3600000) % 24;
-  const use = activityOf([{ t: at(-2), on: true }, { t: at(1), on: false }, { t: at(2.5), on: true }, { t: at(4), on: null }, { t: at(5), on: true }, { t: at(6), on: false }], 0, at(24), hourOf);
-  assert.equal(use.starts, 1);
-  assert.equal(use.time, at(3.5));
-  assert.equal(use.known, at(23));
-  assert.equal(use.hourStarts[2], 1);
-  assert.deepEqual([use.hourTime[2], use.hourTime[3], use.hourKnown[4]], [at(0.5), at(1), 0]);
-  assert.equal(activityOf([], 0, at(24), hourOf).known, 0);
-});
-
-test("the activity card reads each group of sensors once and shows its use", async () => {
-  const states = { "binary_sensor.ct_den": ["off"], "binary_sensor.grenton_m_wicket": ["off"], "binary_sensor.nc": ["on"] };
-  const hass = planHass(states);
-  const asked = [];
-  const now = Date.now() / 1000;
-  hass.callWS = async (message) => {
-    asked.push(message.entity_ids);
-    return Object.fromEntries(message.entity_ids.map((id) => [id, [{ s: "off", lu: now - 8 * 86400 }, { s: "on", lu: now - 86400 }, { s: "off", lu: now - 82800 }, { s: "unavailable", lu: now - 3600 }]]));
-  };
-  const card = new AppliancesActivityCard();
-  card._paint = (html) => { card.html = html; };
-  card.setConfig({ mode: "sensors", floors: PLAN.floors });
-  card.hass = hass;
-  assert.match(card.html, /Loading/);
-  const settle = () => new Promise((resolve) => { setTimeout(resolve, 5); });
-  await settle();
-  assert.deepEqual(asked, [["binary_sensor.ct_den", "binary_sensor.nc"]]);
-  assert.match(card.html, /Doors and windows/);
-  assert.match(card.html, /0\.1 a day/);
-  assert.ok(!/NaN|undefined|Infinity/.test(card.html));
-  card._measure = "long";
-  card._item = "binary_sensor.nc";
-  card._render();
-  assert.match(card.html, /minutes of the hour/);
-  // Off means open for the inverted one: nearly all day.
-  assert.match(card.html, /23 h \d+ min a day/);
-  card._group = "motion";
-  card._loadedAt = 0;
-  card._render();
-  await settle();
-  assert.deepEqual(asked[1], ["binary_sensor.grenton_m_wicket"]);
-  assert.match(card.html, /Detected|active at once/);
-  hass.callWS = async () => { throw new Error("no recorder"); };
-  const broken = new AppliancesActivityCard();
-  broken._paint = (html) => { broken.html = html; };
-  broken.setConfig({ mode: "sensors", floors: PLAN.floors });
-  const warn = console.warn;
-  console.warn = () => {};
-  broken.hass = hass;
-  await settle();
-  console.warn = warn;
-  assert.match(broken.html, /could not be read/);
-});
-
-test("the activity card follows the plans and can be hidden", () => {
-  const cards = (config) => floorPlanViews(config).map((page) => page.sections.length);
-  assert.deepEqual(cards(PLAN), [2, 2]);
-  assert.deepEqual(cards({ ...PLAN, history: false }), [1, 1]);
 });

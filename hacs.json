@@ -1,6 +1,6 @@
 {
-  "name": "Karol's Home Appliance Dashboards",
-  "filename": "appliance-dashboards.js",
+  "name": "Karol's Home Appliances Dashboard",
+  "filename": "dashboard-appliances.js",
   "homeassistant": "2025.1.0",
   "render_readme": true
 }

@@ -4,7 +4,7 @@
 // (appliances-air-quality-card, appliances-sun-card, appliances-air-analysis-card), and with a Hager energy meter an electrical energy page
 // (appliances-power-monitor-card, appliances-load-analysis-card), built from the entities of their integrations.
 
-export const VERSION = "0.8.0";
+export const VERSION = "0.9.0";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -884,7 +884,6 @@ export async function generateDashboard(config, hass) {
       purifierView(hass, { particleCard: config.particle_card }),
       airView(hass, { airCard: config.air_card, sunCard: config.sun_card, grenton }),
       energyView(hass, { energyCard: config.energy_card, priceCard: config.price_card }),
-      ...floorPlanViews(config.floor_plan),
     ].filter(Boolean),
   };
 }
@@ -2162,9 +2161,6 @@ const TERMS = {
   azimuth: "Compass direction of the sun: 90° is east, 180° south.",
   elevation: "Angle of the sun above the horizon.",
   sun_hours: "When the sun can reach this wall. Trees and other houses are not considered.",
-  use_hours: "An average day of the last week: each bar is one hour.",
-  plan_on: "With the time since each was switched on.",
-  plan_changes: "Since the last start of Home Assistant.",
   garden: "Sun or shade is that of the house side each stands on.",
   blind_side: "Set the side of these blinds in the dashboard configuration.",
   life_tariff: "Share of each tariff in all energy.",
@@ -2426,7 +2422,7 @@ export class AppliancesPowerMonitorCard extends EnergyCard {
           super._render();
         },
         // Without history the trend fills up from the live values.
-        (error) => console.warn("appliance-dashboards: power history not loaded", error),
+        (error) => console.warn("dashboard-appliances: power history not loaded", error),
       );
   }
 
@@ -2492,7 +2488,7 @@ export class AppliancesPowerMonitorCard extends EnergyCard {
       this._signature = null;
       super._render();
     } catch (error) {
-      console.warn("appliance-dashboards: phase statistics not loaded", error);
+      console.warn("dashboard-appliances: phase statistics not loaded", error);
     }
   }
 
@@ -2801,7 +2797,7 @@ class RecorderCard extends MeasuredCard {
         },
         (error) => {
           if (config !== this._config) return;
-          console.warn("appliance-dashboards: statistics not loaded", error);
+          console.warn("dashboard-appliances: statistics not loaded", error);
           // A failed refresh keeps the figures already shown.
           this._data ??= { error: true };
           this._render();
@@ -3265,7 +3261,7 @@ export class AppliancesEnergyPriceCard extends MeasuredCard {
           this._signature = null;
           this._render();
         },
-        (error) => console.warn("appliance-dashboards: hourly energy not loaded", error),
+        (error) => console.warn("dashboard-appliances: hourly energy not loaded", error),
       );
     }
     const states = Object.fromEntries(Object.entries(entities).map(([key, id]) => [key, this._hass.states[id]]));
@@ -4748,621 +4744,6 @@ export class AppliancesSunCard extends MeasuredCard {
   }
 }
 
-// --- Floor plans -----------------------------------------------------------------------------------------
-
-export const FLOOR_PLAN_CARD = "appliances-floor-plan-card";
-
-// Paths from Material Design Icons (pictogrammers.com, Apache License 2.0), 24 x 24.
-const PLAN_ICONS = {
-  light: "M12,2A7,7 0 0,0 5,9C5,11.38 6.19,13.47 8,14.74V17A1,1 0 0,0 9,18H15A1,1 0 0,0 16,17V14.74C17.81,13.47 19,11.38 19,9A7,7 0 0,0 12,2M9,21A1,1 0 0,0 10,22H14A1,1 0 0,0 15,21V20H9V21Z",
-  door: "M16,11H18V13H16V11M12,3H19C20.11,3 21,3.89 21,5V19H22V21H2V19H10V5C10,3.89 10.89,3 12,3M12,5V19H19V5H12Z",
-  window: "M21 20V2H3V20H1V23H23V20M19 4V11H13V4M5 4H11V11H5M5 20V13H11V20M13 20V13H19V20Z",
-  gate: "M9 6V11H7V7H5V11H3V9H1V21H3V19H5V21H7V19H9V21H11V19H13V21H15V19H17V21H19V19H21V21H23V9H21V11H19V7H17V11H15V6H13V11H11V6H9M3 13H5V17H3V13M7 13H9V17H7V13M11 13H13V17H11V13M15 13H17V17H15V13M19 13H21V17H19V13Z",
-  motion: "M10,0.2C9,0.2 8.2,1 8.2,2C8.2,3 9,3.8 10,3.8C11,3.8 11.8,3 11.8,2C11.8,1 11,0.2 10,0.2M15.67,1A7.33,7.33 0 0,0 23,8.33V7A6,6 0 0,1 17,1H15.67M18.33,1C18.33,3.58 20.42,5.67 23,5.67V4.33C21.16,4.33 19.67,2.84 19.67,1H18.33M21,1A2,2 0 0,0 23,3V1H21M7.92,4.03C7.75,4.03 7.58,4.06 7.42,4.11L2,5.8V11H3.8V7.33L5.91,6.67L2,22H3.8L6.67,13.89L9,17V22H10.8V15.59L8.31,11.05L9.04,8.18L10.12,10H15V8.2H11.38L9.38,4.87C9.08,4.37 8.54,4.03 7.92,4.03Z",
-  smoke: "M12,18A6,6 0 0,0 18,12C18,8.68 15.31,6 12,6C8.68,6 6,8.68 6,12A6,6 0 0,0 12,18M19,3A2,2 0 0,1 21,5V19A2,2 0 0,1 19,21H5C3.89,21 3,20.1 3,19V5C3,3.89 3.89,3 5,3H19M8,12A4,4 0 0,1 12,8A4,4 0 0,1 16,12A4,4 0 0,1 12,16A4,4 0 0,1 8,12Z",
-  water: "M12,20A6,6 0 0,1 6,14C6,10 12,3.25 12,3.25C12,3.25 18,10 18,14A6,6 0 0,1 12,20Z",
-  mail: "M20,8L12,13L4,8V6L12,11L20,6M20,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V6C22,4.89 21.1,4 20,4Z",
-  bell: "M21,19V20H3V19L5,17V11C5,7.9 7.03,5.17 10,4.29C10,4.19 10,4.1 10,4A2,2 0 0,1 12,2A2,2 0 0,1 14,4C14,4.1 14,4.19 14,4.29C16.97,5.17 19,7.9 19,11V17L21,19M14,21A2,2 0 0,1 12,23A2,2 0 0,1 10,21",
-  other: "M12,1L3,5V11C3,16.55 6.84,21.74 12,23C17.16,21.74 21,16.55 21,11V5M11,7H13V13H11M11,15H13V17H11",
-};
-// What a sensor on the plan says while it is on and off, and how loud: an open window is no alarm.
-const SENSOR_TYPES = {
-  door: { on: "Open", off: "Closed", tone: "open" }, window: { on: "Open", off: "Closed", tone: "open" }, gate: { on: "Open", off: "Closed", tone: "open" },
-  motion: { on: "Motion", off: "No motion", tone: "motion" }, smoke: { on: "Smoke", off: "No smoke", tone: "alarm" }, water: { on: "Leak", off: "Dry", tone: "alarm" },
-  mail: { on: "Mail", off: "Empty", tone: "motion" }, bell: { on: "Ringing", off: "Quiet", tone: "motion" }, other: { on: "On", off: "Off", tone: "motion" },
-};
-const SENSOR_CLASSES = {
-  door: "door", window: "window", opening: "door", garage_door: "gate", motion: "motion", occupancy: "motion", presence: "motion", moving: "motion",
-  smoke: "smoke", gas: "smoke", carbon_monoxide: "smoke", heat: "smoke", moisture: "water", tamper: "other", vibration: "other", safety: "other", problem: "other",
-};
-// By name where there is no device class. CT_ and, in front, M_ are the contacts and motion sensors of a Grenton project; some words are Polish.
-const SENSOR_WORDS = [
-  ["mail", "mailbox|skrzynka"], ["bell", "doorbell|dzwonek"], ["window", "window|okno"], ["gate", "gate|wicket|brama|furtka"], ["door", "door|hatch|ct|contact|drzwi|kontaktron"],
-  ["smoke", "smoke|fire|gas|dym|czad"], ["water", "leak|flood|zalanie"], ["motion", "motion|pir|presence|occupancy|ruch|czujka"],
-].map(([type, list]) => [type, words(list)]);
-const sensorType = (attributes, text) => SENSOR_CLASSES[attributes.device_class] ?? (/^(grenton_)?m_/.test(text) ? "motion" : undefined) ?? SENSOR_WORDS.find(([, pattern]) => pattern.test(text))?.[0] ?? "other";
-
-const numbers = (list) => (Array.isArray(list) ? list.flat(2).map(Number) : []);
-// Corners or line ends, given as one list of numbers or as a list of pairs.
-const pairs = (list) => {
-  const flat = numbers(list);
-  return flat.length % 2 || !finite(...flat) ? [] : Array.from({ length: flat.length / 2 }, (_, n) => [flat[2 * n], flat[2 * n + 1]]);
-};
-
-// Ray casting: is a point in the polygon?
-export const inPolygon = ([x, y], corners) => corners.reduce((inside, [ax, ay], n) => {
-  const [bx, by] = corners[(n + corners.length - 1) % corners.length];
-  return ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !inside : inside;
-}, false);
-
-const toEdge = ([x, y], corners) => Math.min(...corners.map(([ax, ay], n) => {
-  const [bx, by] = corners[(n + 1) % corners.length];
-  const along = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2 || 1)));
-  return Math.hypot(x - ax - along * (bx - ax), y - ay - along * (by - ay));
-}));
-
-const boxOf = (points) => {
-  const [xs, ys] = [points.map(([x]) => x), points.map(([, y]) => y)];
-  return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
-};
-
-// The point of a room farthest from its walls: the middle of an L-shaped room may lie outside of it.
-export function roomMiddle(corners) {
-  const { left, right, top, bottom } = boxOf(corners);
-  const middle = [(left + right) / 2, (top + bottom) / 2];
-  let best = { at: middle, free: -1 };
-  for (let n = 1; n < 24; n += 1) {
-    for (let k = 1; k < 24; k += 1) {
-      const at = [left + ((right - left) * n) / 24, top + ((bottom - top) * k) / 24];
-      if (!inPolygon(at, corners)) continue;
-      // In a long room every point of the middle line is as free: take the one nearest to the centre.
-      const free = toEdge(at, corners) - 0.05 * Math.hypot(at[0] - middle[0], at[1] - middle[1]);
-      if (free > best.free) best = { at, free };
-    }
-  }
-  return best.at;
-}
-
-// Places for some marks in a room, in rows around its middle; closer together when the room is small.
-export function spreadInRoom(corners, count, gap) {
-  const [cx, cy] = roomMiddle(corners);
-  const box = boxOf(corners);
-  for (let step = gap; step > gap / 6; step *= 0.85) {
-    const options = [];
-    for (const shift of count % 2 ? [0, 0.5] : [0.5, 0]) {
-      const free = [];
-      for (let y = cy - Math.ceil((cy - box.top) / step) * step; y <= box.bottom; y += step) {
-        for (let x = cx + (shift - Math.ceil((cx - box.left) / step) - 1) * step; x <= box.right; x += step) {
-          if (inPolygon([x, y], corners) && toEdge([x, y], corners) >= step * 0.45) free.push([x, y]);
-        }
-      }
-      if (free.length < count) continue;
-      // Wide rows look calmer than tall ones.
-      const far = ([x, y]) => Math.hypot(x - cx, 1.4 * (y - cy));
-      const chosen = free.sort((a, b) => far(a) - far(b)).slice(0, count);
-      options.push({ chosen, size: far(chosen.at(-1)) });
-    }
-    if (options.length) return options.sort((a, b) => a.size - b.size)[0].chosen.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
-  }
-  return Array.from({ length: count }, () => [cx, cy]);
-}
-
-// One floor of the configuration made ready to draw: { name, rooms, outline, windows, doors, items, drawn }.
-// An item is placed by a room name, a point [x, y], a line [x1, y1, x2, y2], or { at | room, name, type, invert }.
-export function planFloor(floor, mode) {
-  const rooms = Object.entries(floor?.rooms ?? {}).map(([name, corners]) => ({ name, corners: pairs(corners) })).filter(({ corners }) => corners.length > 2);
-  const line = (list) => (Array.isArray(list) ? list : []).map(pairs).filter((points) => points.length === 2);
-  const image = floor?.image && numbers(floor.size).length === 2 && finite(...numbers(floor.size)) ? { url: String(floor.image), size: numbers(floor.size) } : null;
-  const items = Object.entries(floor?.[mode] ?? {}).filter(([, place]) => place !== null && place !== false).map(([entity, place]) => {
-    const own = typeof place === "object" && !Array.isArray(place) ? place : Array.isArray(place) ? { at: place } : { room: typeof place === "string" ? place : undefined };
-    const points = pairs(own.at);
-    const room = rooms.find(({ name }) => name === own.room);
-    return { entity, name: own.name, type: own.type, invert: Boolean(own.invert), room: own.room, points: points.length === 1 || points.length === 2 ? points : [], corners: room?.corners };
-  });
-  return { name: floor?.name ?? "", north: Number(floor?.north), rooms, image, outline: pairs(floor?.outline), windows: line(floor?.windows), doors: line(floor?.doors), items, drawn: Boolean(rooms.length || image) };
-}
-
-// The status lines of an alarm, by entity ID: a name or { name, level: alarm | warning | info }.
-export function alarmStatus(hass, config) {
-  return Object.entries(config ?? {}).filter(([, own]) => own !== null).map(([entity, own]) => {
-    const { name, level } = typeof own === "object" ? own : { name: typeof own === "string" ? own : undefined };
-    const text = `${entity.split(".")[1]}_${plain(name)}`;
-    const guess = /(^|_)(armed|arm|uzbrojony|uzbrojenie)(_|$)/.test(text) ? "info" : /(^|_)(fault|trouble|battery|tamper|awaria|sabotaz)(_|$)/.test(text) ? "warning" : "alarm";
-    const state = hass.states[entity];
-    return { entity, name: name ?? state?.attributes?.friendly_name ?? entity, level: ["alarm", "warning", "info"].includes(level) ? level : guess, known: Boolean(state) && !OFFLINE.includes(state.state), on: state?.state === "on" };
-  });
-}
-
-const OFFLINE = ["unavailable", "unknown"];
-const TONES = { open: "var(--warn)", motion: "var(--l1)", alarm: "var(--bad)" };
-
-const PLAN_STYLE = `
-  .plan .walls { fill: color-mix(in srgb, var(--primary-text-color) 55%, var(--card-background-color, #fff)); }
-  .plan .room { fill: var(--card-background-color, #fff); stroke: var(--line); }
-  .plan .room.on { fill: color-mix(in srgb, #f2a600 22%, var(--card-background-color, #fff)); }
-  .plan .room.open { fill: color-mix(in srgb, var(--warn) 16%, var(--card-background-color, #fff)); }
-  .plan .room.motion { fill: color-mix(in srgb, var(--l1) 16%, var(--card-background-color, #fff)); }
-  .plan .room.alarm { fill: color-mix(in srgb, var(--bad) 28%, var(--card-background-color, #fff)); }
-  .plan line { stroke-linecap: butt; } .plan .glass { stroke: #8fc1e6; } .plan .leaf { stroke: var(--card-background-color, #fff); }
-  .plan .watch { stroke: var(--good); } .plan .mark circle { fill: var(--secondary-background-color, #eee); stroke: var(--muted); }
-  .plan .mark path, .plan .mark .sign { fill: var(--muted); } .plan .mark.lit path { fill: #fff; } .plan .mark.gone { opacity: 0.45; } .plan .mark.gone circle { stroke-dasharray: 3 3; }
-  .plan .mark .touch { fill: transparent; stroke: none; }
-  .plan .mark:focus-visible { outline: none; } .plan .mark:focus-visible circle { stroke: var(--primary-text-color); stroke-width: 3; }
-  .plan text { fill: var(--muted); paint-order: stroke; stroke: var(--card-background-color, #fff); stroke-linejoin: round; pointer-events: none; }
-  .north { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; margin-right: 3px; } .north path { fill: var(--bad); }
-  .check b { text-align: right; }
-  .lines { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 0 28px; }
-  .lines .check:first-of-type { border-top: 1px solid var(--line); padding-top: 7px; }
-  .places { display: flex; flex-wrap: wrap; gap: 8px; }
-  .place { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; font-size: 13px; cursor: pointer; }
-  .place small { color: var(--muted); } .place.gone { opacity: 0.5; }
-  .place .lamp { width: 10px; height: 10px; }
-`;
-
-// The state of a light or sensor on a plan, its tone and its words.
-function readPlanItem(hass, mode, item) {
-  const state = hass.states[item.entity];
-  const attributes = state?.attributes ?? {};
-  const name = item.name ?? attributes.friendly_name ?? item.entity;
-  const known = Boolean(state) && !OFFLINE.includes(state.state);
-  const since = Date.parse(state?.last_changed);
-  if (mode === "lights") {
-    const on = known && state.state === "on";
-    const level = on && Number.isFinite(attributes.brightness) ? Math.round(attributes.brightness / 2.55) : NaN;
-    const rgb = on && Array.isArray(attributes.rgb_color) && finite(...attributes.rgb_color) ? `rgb(${attributes.rgb_color.join(",")})` : null;
-    return { ...item, name, known, found: Boolean(state), since, state: on, level, type: "light", tone: on ? "on" : "", color: on ? rgb ?? "#f2a600" : null, word: !state ? "Not found" : !known ? "Not available" : on ? (Number.isFinite(level) ? `On, ${level} %` : "On") : "Off" };
-  }
-  const type = SENSOR_TYPES[item.type] ? item.type : sensorType(attributes, `${item.entity.split(".")[1]}_${plain(name)}`);
-  const on = known && (state.state === "on") !== item.invert;
-  const { tone } = SENSOR_TYPES[type];
-  return { ...item, name, known, found: Boolean(state), since, state: on, type, tone: on ? tone : "", color: on ? TONES[tone] : null, word: !state ? "Not found" : !known ? "Not available" : SENSOR_TYPES[type][on ? "on" : "off"] };
-}
-
-// All lights, or all sensors of the alarm, on the plans of the floors. Everything private comes from the configuration.
-export class AppliancesFloorPlanCard extends MeasuredCard {
-  get _style() {
-    return ENERGY_STYLE + PLAN_STYLE;
-  }
-
-  getCardSize() {
-    return 14;
-  }
-
-  get _mode() {
-    return this._config.mode === "sensors" ? "sensors" : "lights";
-  }
-
-  _listen() {
-    // Before the listeners that open the details of an entity.
-    this.shadowRoot.addEventListener("click", (event) => {
-      const entity = event.target.closest?.("[data-toggle]")?.dataset.toggle;
-      if (!entity) return;
-      event.stopImmediatePropagation();
-      this._hass.callService("homeassistant", "toggle", { entity_id: entity });
-    });
-    this.shadowRoot.addEventListener("keydown", (event) => {
-      const button = event.key === "Enter" || event.key === " " ? event.target.closest?.('[role="button"]') : null;
-      if (!button) return;
-      event.preventDefault();
-      button.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
-    });
-    super._listen();
-  }
-
-  _render() {
-    if (!this._hass || !this._config) return;
-    const floors = (Array.isArray(this._config.floors) ? this._config.floors : []).map((floor) => planFloor(floor, this._mode));
-    const ready = floors.map((floor) => ({ ...floor, items: floor.items.map((item) => readPlanItem(this._hass, this._mode, item)) }));
-    const status = this._mode === "sensors" ? alarmStatus(this._hass, this._config.status) : [];
-    const minute = this._mode === "sensors" ? Math.floor(Date.now() / 60000) : 0;
-    const signature = JSON.stringify([ready.map(({ items }) => items.map(({ state, known, level, color, since }) => [state, known, level, color, since])), status, minute, this._width, this._hass.themes?.darkMode, this._hass.locale]);
-    if (signature === this._signature) return;
-    this._signature = signature;
-    this._paint(this._html(ready, status, Date.now()));
-  }
-
-  _html(floors, status, now) {
-    const lights = this._mode === "lights";
-    const items = floors.flatMap((floor) => floor.items.map((item) => ({ ...item, floor: floor.name })));
-    const shell = (chip, content) => `<ha-card class="${this._hass.themes?.darkMode ? "dark" : ""}">
-        <div class="header"><span class="title">${escapeHtml(this._config.title ?? (lights ? "Lights" : "Alarm sensors"))}</span><span class="model"></span>${chip}</div>${content}</ha-card>`;
-    if (!items.length) return shell("", `<div class="note">Add floors with ${lights ? "lights" : "sensors"} to floor_plan in the dashboard configuration.</div>`);
-    const active = items.filter((item) => item.state);
-    const count = (tone) => active.filter((item) => item.tone === tone).length;
-    const missing = items.filter((item) => !item.found);
-    const away = items.filter((item) => item.found && !item.known);
-    const raised = [...status.filter((line) => line.on && line.level === "alarm").map((line) => line.name), ...active.filter((item) => item.tone === "alarm").map((item) => item.name)];
-    const chip = (color, text) => `<span class="chip"><i class="lamp" style="background:${color}"></i>${escapeHtml(text)}</span>`;
-    const head = lights
-      ? chip(active.length ? "#f2a600" : "var(--muted)", active.length ? `${active.length} of ${items.length} on` : "All off")
-      : raised.length ? chip("var(--bad)", raised.join(", ")) : chip(count("open") ? "var(--warn)" : "var(--good)", count("open") ? `${count("open")} open` : "All closed");
-    const inner = (this._width ?? 1000) - 34;
-    const drawn = floors.filter((floor) => floor.drawn).length;
-    const half = inner >= 1000 && drawn > 1;
-    const width = half ? (inner - 12) / 2 - 26 : Math.max(240, inner - 26);
-    const key = (color, text) => `<span><i class="key" style="background:${color};border-radius:50%"></i>${text}</span>`;
-    const legend = lights ? "" : `<div class="legend" style="margin-bottom:10px">${key("var(--good)", "Closed")}${key("var(--warn)", "Open")}${key("var(--l1)", "Motion")}${key("var(--bad)", "Alarm")}</div>`;
-    const notes = [
-      missing.length && `Not found in Home Assistant: ${missing.map((item) => item.entity).join(", ")}.`,
-      away.length && `Not available: ${away.map((item) => item.name).join(", ")}.`,
-    ].filter(Boolean);
-    return shell(head, `${this._status(status)}${legend}
-        <div class="panels monitor">
-          ${floors.filter((floor) => floor.items.length || floor.drawn).map((floor) => this._floor(floor, width, half ? "half" : "full")).join("")}
-          ${this._list(active, items, now)}
-        </div>${notes.map((note) => `<div class="note">${escapeHtml(note)}</div>`).join("")}`);
-  }
-
-  _status(status) {
-    if (!status.length) return "";
-    const color = { alarm: "var(--bad)", warning: "var(--warn)", info: "var(--l1)" };
-    return `<div class="places" style="margin-bottom:12px">${status.map(({ entity, name, level, known, on }) => `<span class="place${known ? "" : " gone"}" data-entity="${escapeHtml(entity)}"><i class="lamp" style="background:${on ? color[level] : known && level !== "info" ? "var(--good)" : "var(--muted)"}"></i>${escapeHtml(name)} <small>${!known ? "–" : on ? (level === "alarm" ? "Alarm" : "Yes") : level === "alarm" ? "OK" : "No"}</small></span>`).join("")}</div>`;
-  }
-
-  // Lights can be switched with a tap on request; everything else opens its details.
-  _action(item) {
-    const toggles = this._mode === "lights" && this._config.tap === "toggle" && item.known;
-    return `${toggles ? "data-toggle" : "data-entity"}="${escapeHtml(item.entity)}"`;
-  }
-
-  _floor(floor, width, cls) {
-    const on = floor.items.filter((item) => item.state).length;
-    const about = this._mode === "lights" ? `${on} of ${floor.items.length} on` : `${floor.items.length} sensors, ${on} active`;
-    const places = [];
-    const loose = [];
-    let drawing = "";
-    if (floor.drawn) {
-      const given = floor.items.flatMap((item) => item.points);
-      const { left, right, top, bottom } = boxOf([
-        ...floor.rooms.flatMap((room) => room.corners), ...floor.outline, ...given,
-        ...(floor.image ? [[0, 0], floor.image.size] : []),
-      ]);
-      // The margin is the radius of a mark, so that one at the edge is whole.
-      const px = Math.max(right - left, 1) / Math.max(1, width - 32);
-      const [x0, y0, w, h] = [left - 16 * px, top - 16 * px, right - left + 32 * px, bottom - top + 32 * px];
-      const radius = (width < 480 ? 10 : 12) * px;
-      const byRoom = new Map();
-      for (const item of floor.items) {
-        if (item.points.length) places.push({ ...item, at: item.points.length === 2 ? [(item.points[0][0] + item.points[1][0]) / 2, (item.points[0][1] + item.points[1][1]) / 2] : item.points[0] });
-        else if (item.corners) byRoom.set(item.corners, [...(byRoom.get(item.corners) ?? []), item]);
-        else loose.push(item);
-      }
-      for (const [corners, list] of byRoom) spreadInRoom(corners, list.length, 2.5 * radius).forEach((at, n) => places.push({ ...list[n], at }));
-      drawing = this._drawing(floor, places, { x0, y0, w, h, px, radius });
-    } else loose.push(...floor.items);
-    return `<div class="panel ${floor.drawn ? cls : "full"}"><h3><i class="plain">${escapeHtml(floor.name)}</i> <span>${this._north(floor)}${about}</span></h3>${drawing}
-        ${loose.length ? `<div class="places"${floor.drawn ? ' style="margin-top:12px"' : ""}>${loose.map((item) => `<span class="place${item.known ? "" : " gone"}" ${this._action(item)} role="button" tabindex="0"><i class="lamp" style="background:${item.color ?? (this._quiet(item) ? "var(--good)" : "var(--muted)")}"></i>${escapeHtml(item.name)} <small>${item.word}</small></span>`).join("")}</div>` : ""}</div>`;
-  }
-
-  _north({ north, drawn }) {
-    return drawn && Number.isFinite(north) ? `<svg class="north" viewBox="-12 -12 24 24" role="img" aria-label="North arrow"><path transform="rotate(${north})" d="M0,-11 L6,8 L0,4 L-6,8 Z"/></svg>N, ` : "";
-  }
-
-  // A closed door or window is worth a green light, no motion is not.
-  _quiet(item) {
-    return item.known && !item.state && this._mode === "sensors" && SENSOR_TYPES[item.type].tone === "open";
-  }
-
-  _drawing(floor, places, { x0, y0, w, h, px, radius }) {
-    const text = (points) => points.map((point) => point.map((value) => value.toFixed(1)).join(",")).join(" ");
-    const ends = ([[x1, y1], [x2, y2]]) => `x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"`;
-    const order = ["on", "motion", "open", "alarm"];
-    const tone = (room) => places.filter((item) => item.tone && (item.room ? item.room === room.name : item.points.length !== 2 && inPolygon(item.at, room.corners)))
-      .map((item) => item.tone).sort((a, b) => order.indexOf(b) - order.indexOf(a))[0] ?? "";
-    // A name goes above the marks of its room or below them, and is left out where it would cover something.
-    const taken = places.filter((item) => item.points.length !== 2).map(({ at: [x, y] }) => ({ left: x - radius, right: x + radius, top: y - radius, bottom: y + radius }));
-    const label = (room) => {
-      const box = boxOf(room.corners);
-      const size = 10.5 * px;
-      const letter = size * 0.56;
-      const [x, middle] = roomMiddle(room.corners);
-      const fits = Math.floor((box.right - box.left + 4 * px) / letter);
-      const name = room.name.length > fits ? `${room.name.slice(0, fits - 1)}…` : room.name;
-      if (name.length < Math.min(5, room.name.length)) return "";
-      const half = (name.length * letter) / 2;
-      const inside = places.filter((item) => item.points.length !== 2 && inPolygon(item.at, room.corners) && Math.abs(item.at[0] - x) < half + radius).map((item) => item.at[1]);
-      const options = inside.length ? [Math.min(...inside) - radius - 4 * px, Math.max(...inside) + radius + size] : [middle + size / 3];
-      const y = options.find((base) => {
-        const area = { left: x - half, right: x + half, top: base - size * 0.75, bottom: base + size * 0.15 };
-        if (area.top < box.top - px || area.bottom > box.bottom + px || taken.some((other) => area.left < other.right && area.right > other.left && area.top < other.bottom && area.bottom > other.top)) return false;
-        return taken.push(area);
-      });
-      return y === undefined ? "" : `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" style="font-size:${size.toFixed(1)}px;stroke-width:${(3 * px).toFixed(1)}px">${escapeHtml(name)}</text>`;
-    };
-    const mark = (item) => {
-      const [x, y] = item.at;
-      const where = [item.room, item.word].filter(Boolean).join(": ");
-      const tip = `data-tip="${escapeHtml(`${item.name}\n${where}`)}"`;
-      const open = `${this._action(item)} ${tip} role="button" tabindex="0" aria-label="${escapeHtml(`${item.name}, ${item.word}`)}"`;
-      if (item.points.length === 2) {
-        return `<g class="mark${item.known ? "" : " gone"}" ${open}><line class="watch" ${ends(item.points)} style="stroke-width:${((item.state ? 7 : 5) * px).toFixed(1)}px${item.color ? `;stroke:${item.color}` : item.known ? "" : ";stroke:var(--muted)"}"/>
-            <circle class="touch" cx="${x}" cy="${y}" r="${(14 * px).toFixed(1)}"/></g>`;
-      }
-      const scale = (radius * 1.25) / 24;
-      const style = item.color ? ` style="fill:${item.color};stroke:${item.color}"` : this._quiet(item) ? ' style="stroke:var(--good)"' : "";
-      return `<g class="mark${item.state ? " lit" : ""}${item.known ? "" : " gone"}" ${open} transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle r="${radius.toFixed(1)}" stroke-width="${(1.5 * px).toFixed(1)}"${style}/>
-          <path transform="scale(${scale.toFixed(3)}) translate(-12 -12)" d="${PLAN_ICONS[item.type] ?? PLAN_ICONS.other}"/></g>`;
-    };
-    return `<svg class="plan" viewBox="${[x0, y0, w, h].map((value) => value.toFixed(1)).join(" ")}" role="group" aria-label="${escapeHtml(`Plan: ${floor.name}`)}">
-        ${floor.image ? `<image href="${escapeHtml(floor.image.url)}" x="0" y="0" width="${floor.image.size[0]}" height="${floor.image.size[1]}"/>` : ""}
-        ${floor.outline.length > 2 ? `<polygon class="walls" points="${text(floor.outline)}"/>` : ""}
-        ${floor.rooms.map((room) => `<polygon class="room ${tone(room)}" points="${text(room.corners)}" stroke-width="${px.toFixed(1)}"${floor.image ? ' style="fill-opacity:0.35"' : ""}/>`).join("")}
-        ${floor.doors.map((points) => `<line class="leaf" ${ends(points)} style="stroke-width:${(5 * px).toFixed(1)}px"/>`).join("")}${floor.windows.map((points) => `<line class="glass" ${ends(points)} style="stroke-width:${(5 * px).toFixed(1)}px"/>`).join("")}
-        ${places.filter((item) => item.points.length === 2).map(mark).join("")}${floor.image ? "" : floor.rooms.map(label).join("")}${places.filter((item) => item.points.length !== 2).map(mark).join("")}</svg>`;
-  }
-
-  // What is on or open now; for sensors also what changed last.
-  _list(active, items, now) {
-    const time = (since) => {
-      if (!Number.isFinite(since)) return "";
-      const minutes = Math.max(0, Math.round((now - since) / 60000));
-      return minutes < 1 ? "just now" : minutes < 60 ? `${minutes} min` : minutes < 1440 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${Math.floor(minutes / 1440)} d`;
-    };
-    const line = (item, ago) => `<div class="check" ${this._action({ ...item, known: false })}><i class="lamp" style="background:${item.color ?? (this._quiet(item) ? "var(--good)" : "var(--muted)")}"></i><span>${escapeHtml(item.name)}</span><b>${item.word}</b>
-        <small>${escapeHtml([item.room, item.floor].filter(Boolean).join(", "))}</small><small class="state">${time(item.since)}${ago && time(item.since) !== "just now" && time(item.since) ? " ago" : ""}</small></div>`;
-    const recent = [...items].filter((item) => item.known && Number.isFinite(item.since)).sort((a, b) => b.since - a.since);
-    if (this._mode === "lights") {
-      return active.length ? `<div class="panel full"><h3>${term("On now", "plan_on")} <span>longest first</span></h3><div class="lines">${[...active].sort((a, b) => a.since - b.since).map((item) => line(item, false)).join("")}</div></div>` : "";
-    }
-    const open = active.filter((item) => item.tone !== "motion");
-    return `<div class="panel half"><h3>Open now <span>${open.length || ""}</span></h3>${open.length ? open.sort((a, b) => a.since - b.since).map((item) => line(item, false)).join("") : '<div class="note">Everything is closed.</div>'}</div>
-      <div class="panel half"><h3>${term("Last changes", "plan_changes")}</h3>${recent.slice(0, 10).map((item) => line(item, true)).join("")}</div>`;
-  }
-}
-
-// --- How often lights and sensors are on -----------------------------------------------------------------
-
-export const ACTIVITY_CARD = "appliances-activity-card";
-
-const ACTIVITY_DAYS = 7;
-const HALF_HOUR = 30 * 60000;
-// Busy motion sensors have long histories: they are read a few at a time.
-const ACTIVITY_BATCH = 15;
-
-// How often and how long something was on, in all and by the hour of the day. samples: [{ t, on }] in order, on is null while unknown.
-// known is the time with a known state (ms), by hour too, so that averages do not count gaps.
-export function activityOf(samples, from, to, hourOf) {
-  const empty = () => new Array(24).fill(0);
-  const result = { starts: 0, time: 0, known: 0, hourStarts: empty(), hourTime: empty(), hourKnown: empty() };
-  samples.forEach(({ t, on }, n) => {
-    const start = Math.max(t, from);
-    const end = Math.min(samples[n + 1]?.t ?? to, to);
-    if (on && t >= from && t < to && samples[n - 1]?.on === false) {
-      result.starts += 1;
-      result.hourStarts[hourOf(t)] += 1;
-    }
-    if (on === null) return;
-    // Half hours, because some time zones are half an hour off.
-    for (let at = start; at < end;) {
-      const next = Math.min(end, (Math.floor(at / HALF_HOUR) + 1) * HALF_HOUR);
-      const hour = hourOf(at);
-      result.known += next - at;
-      result.hourKnown[hour] += next - at;
-      if (on) {
-        result.time += next - at;
-        result.hourTime[hour] += next - at;
-      }
-      at = next;
-    }
-  });
-  return result;
-}
-
-const duration = (minutes) => (minutes < 1 && minutes > 0 ? "under 1 min" : minutes < 60 ? `${Math.round(minutes)} min` : `${Math.floor(Math.round(minutes) / 60)} h ${Math.round(minutes) % 60} min`);
-
-const ACTIVITY_GROUPS = {
-  lights: { title: "Lights in use", color: "#f2a600", often: "Switched on", long: "On", many: "lights on at once" },
-  open: { title: "Doors and windows", color: "var(--warn)", often: "Opened", long: "Open", many: "open at once" },
-  motion: { title: "Motion", color: "var(--l1)", often: "Detected", long: "Active", many: "active at once" },
-  other: { title: "Other", color: "var(--l1)", often: "Turned on", long: "On", many: "on at once" },
-};
-const activityGroup = (mode, type) => (mode === "lights" ? "lights" : type === "motion" ? "motion" : SENSOR_TYPES[type].tone === "open" ? "open" : "other");
-
-const ACTIVITY_STYLE = `
-  .picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
-  .picks > span { font-size: 11px; color: var(--muted); min-width: 52px; }
-  .picks button, .more { font: inherit; font-size: 0.85em; border: 1px solid var(--line); border-radius: 4px; padding: 4px 10px; cursor: pointer; background: none; color: inherit; }
-  .picks button[aria-pressed="true"] { background: var(--l1); border-color: var(--l1); color: #fff; }
-  .use { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; width: 100%; padding: 6px; border: 0; border-radius: 4px; background: none;
-    font: inherit; font-size: 13px; color: inherit; text-align: left; cursor: pointer; }
-  .use[aria-pressed="true"] { background: var(--secondary-background-color); } .use b { font-weight: 500; white-space: nowrap; }
-  .use span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .use small { color: var(--muted); }
-  .use .bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--secondary-background-color); overflow: hidden; } .use .bar i { display: block; height: 100%; border-radius: 3px; }
-  .use[aria-pressed="true"] .bar { background: var(--line); }
-  button:focus-visible { outline: 2px solid var(--l1); outline-offset: 2px; } .more { margin-top: 10px; }
-`;
-
-// How often and how long the lights or sensors of the floor plans were on in the last days: by the hour of the day, and each one.
-export class AppliancesActivityCard extends RecorderCard {
-  get _style() {
-    return ENERGY_STYLE + ACTIVITY_STYLE;
-  }
-
-  getCardSize() {
-    return 8;
-  }
-
-  setConfig(config) {
-    this._read = {};
-    super.setConfig(config);
-  }
-
-  get _mode() {
-    return this._config.mode === "sensors" ? "sensors" : "lights";
-  }
-
-  get _view() {
-    return [this._group, this._measure, this._item, this._all, this._failed];
-  }
-
-  _entities() {
-    const floors = (Array.isArray(this._config.floors) ? this._config.floors : []).map((floor) => planFloor(floor, this._mode));
-    return floors.flatMap((floor) => floor.items.map((item) => {
-      const { entity, name, room, invert, type, found } = readPlanItem(this._hass, this._mode, item);
-      return { entity, name, invert, found, place: [room, floor.name].filter(Boolean).join(", "), group: activityGroup(this._mode, type) };
-    })).filter((item) => item.found);
-  }
-
-  _groups(items) {
-    const groups = Object.keys(ACTIVITY_GROUPS).filter((group) => items.some((item) => item.group === group));
-    return { groups, group: groups.includes(this._group) ? this._group : groups[0] };
-  }
-
-  _listen() {
-    super._listen();
-    this.shadowRoot.addEventListener("click", (event) => {
-      const button = event.target.closest?.("button[data-pick]");
-      if (!button) return;
-      const { pick, value } = button.dataset;
-      if (pick === "group") {
-        this._group = value;
-        this._item = null;
-        this._all = false;
-        // Each group is read when it is first looked at.
-        if (!this._read[value]) this._loadedAt = 0;
-      } else if (pick === "measure") this._measure = value;
-      else if (pick === "all") this._all = !this._all;
-      else this._item = this._item === value ? null : value;
-      this._render();
-      [...this.shadowRoot.querySelectorAll("button[data-pick]")].find((other) => other.dataset.pick === pick && other.dataset.value === value)?.focus();
-    });
-  }
-
-  async _load() {
-    const items = this._entities();
-    const { group } = this._groups(items);
-    if (!group) return;
-    const config = this._config;
-    const now = Date.now();
-    const oldest = now - ACTIVITY_DAYS * DAY;
-    const before = this._read[group];
-    const samples = { ...before?.samples };
-    const wanted = items.filter((item) => item.group === group);
-    const read = async (list, from) => {
-      for (let n = 0; n < list.length; n += ACTIVITY_BATCH) {
-        const batch = list.slice(n, n + ACTIVITY_BATCH);
-        const rows = await this._hass.callWS({
-          type: "history/history_during_period", start_time: new Date(from).toISOString(), end_time: new Date(now).toISOString(),
-          entity_ids: [...new Set(batch.map((item) => item.entity))],
-          include_start_time_state: true, significant_changes_only: false, minimal_response: true, no_attributes: true,
-        });
-        for (const { entity, invert } of batch) {
-          const known = [...(samples[entity] ?? [])];
-          for (const row of rows[entity] ?? []) {
-            const t = (row.lc ?? row.lu) * 1000;
-            const on = OFFLINE.includes(row.s) ? null : (row.s === "on") !== invert;
-            if (known.length && (t <= known.at(-1).t || known.at(-1).on === on)) continue;
-            known.push({ t, on });
-          }
-          while (known.length > 1 && known[1].t <= oldest) known.shift();
-          samples[entity] = known;
-        }
-      }
-    };
-    this._failed = group;
-    // Only what is new since the last time; a minute more, because the recorder writes with a delay.
-    await read(wanted.filter((item) => before?.samples[item.entity]), (before?.to ?? oldest) - 60000);
-    await read(wanted.filter((item) => !before?.samples[item.entity]), oldest);
-    this._failed = null;
-    if (config === this._config) this._read[group] = { samples, to: now };
-  }
-
-  _html(items) {
-    const { groups, group } = this._groups(items);
-    const shell = (content) => `<ha-card class="${this._hass.themes?.darkMode ? "dark" : ""}">
-        <div class="header"><span class="title">${escapeHtml(this._config.title ?? "How often")}</span><span class="model">last ${ACTIVITY_DAYS} days</span></div>${content}</ha-card>`;
-    if (!group) return shell('<div class="note">None of these entities are in Home Assistant.</div>');
-    const { color, often, long, many } = ACTIVITY_GROUPS[group];
-    const measure = this._measure === "long" ? "long" : "often";
-    const button = (pick, value, text, pressed) => `<button data-pick="${pick}" data-value="${value}" aria-pressed="${pressed}">${text}</button>`;
-    const picks = `${groups.length > 1 ? `<div class="picks"><span>Show</span>${groups.map((key) => button("group", key, ACTIVITY_GROUPS[key].title, key === group)).join("")}</div>` : ""}
-        <div class="picks"><span>Measure</span>${button("measure", "often", "How often", measure === "often")}${button("measure", "long", "How long", measure === "long")}</div>`;
-    const history = this._read[group];
-    if (!history) return shell(`${picks}<div class="note">${this._data && this._failed === group ? "The history could not be read. The card needs the Home Assistant recorder and tries again in 5 minutes." : "Loading history…"}</div>`);
-
-    const zone = this._hass.locale?.time_zone === "server" ? this._hass.config?.time_zone : undefined;
-    const hours = new Map();
-    const hourOf = (t) => {
-      const slot = Math.floor(t / HALF_HOUR);
-      if (!hours.has(slot)) hours.set(slot, Math.floor(localTime(slot * HALF_HOUR, zone).minute / 60));
-      return hours.get(slot);
-    };
-    const fmt = numberFormat(this._hass);
-    const from = history.to - ACTIVITY_DAYS * DAY;
-    const all = items.filter((item) => item.group === group).map((item) => {
-      const use = activityOf(history.samples[item.entity] ?? [], from, history.to, hourOf);
-      const perDay = (value) => (use.known ? (value * DAY) / use.known : 0);
-      return { ...item, use, often: perDay(use.starts), long: perDay(use.time) / 60000 };
-    });
-    const known = all.filter((item) => item.use.known);
-    if (!known.length) return shell(`${picks}<div class="note">No history yet.</div>`);
-    const days = Math.max(...known.map((item) => item.use.known)) / DAY;
-    const used = known.filter((item) => item[measure] > 0).sort((a, b) => b[measure] - a[measure] || a.name.localeCompare(b.name));
-    const idle = known.filter((item) => !(item.use.starts || item.use.time));
-    const chosen = known.find((item) => item.entity === this._item);
-    const value = (item) => (measure === "often" ? `${fmt(item.often, item.often < 10 ? 1 : 0)} a day` : `${duration(item.long)} a day`);
-    const most = used[0]?.[measure] || 1;
-    const shown = this._all ? used : used.slice(0, 12);
-    const rows = shown.map((item) => `<button class="use" data-pick="item" data-value="${escapeHtml(item.entity)}" aria-pressed="${item === chosen}"><span>${escapeHtml(item.name)} <small>${escapeHtml(item.place)}</small></span><b>${value(item)}</b>
-        <span class="bar"><i style="width:${Math.max(1, (100 * item[measure]) / most).toFixed(1)}%;background:${color}"></i></span></button>`).join("");
-    const inner = (this._width ?? 1000) - 34;
-    const width = inner >= 1000 ? (inner - 12) / 2 - 26 : Math.max(240, inner - 26);
-    return shell(`${picks}
-        <div class="panels monitor">
-          <div class="panel half"><h3>${term("By hour of the day", "use_hours")} <span>${escapeHtml(chosen?.name ?? "all together")}</span></h3>${this._hours(chosen ? [chosen] : known, { measure, color, width, tall: inner >= 1000, fmt, single: Boolean(chosen), many, often, long })}
-            ${chosen ? `<button class="more" data-pick="item" data-value="${escapeHtml(chosen.entity)}">Show all together</button>` : '<div class="note">Tap a name in the list to see its hours.</div>'}</div>
-          <div class="panel half"><h3>${measure === "often" ? often : long} <span>average per day</span></h3>${rows || '<div class="note">Not used in this time.</div>'}
-            ${used.length > 12 ? `<button class="more" data-pick="all" data-value="all">${this._all ? "Show fewer" : `Show all ${used.length}`}</button>` : ""}</div>
-        </div>${days < ACTIVITY_DAYS - 0.5 ? `<div class="note">Home Assistant has only ${fmt(days, 1)} days of history.</div>` : ""}
-        ${idle.length ? `<div class="note">Never in this time: ${escapeHtml(idle.map((item) => item.name).join(", "))}.</div>` : ""}`);
-  }
-
-  // Twenty-four bars: how many times in an hour, or how many were on, and for one alone the minutes of the hour.
-  _hours(items, { measure, color, width, tall, fmt, single, many, often, long }) {
-    const values = Array.from({ length: 24 }, (_, hour) => items.reduce((sum, { use }) => {
-      if (!use.hourKnown[hour]) return sum;
-      return sum + (measure === "often" ? (use.hourStarts[hour] * HOUR) / use.hourKnown[hour] : ((single ? 60 : 1) * use.hourTime[hour]) / use.hourKnown[hour]);
-    }, 0));
-    const unit = measure === "often" ? "times in the hour, on an average day" : single ? "minutes of the hour, on an average day" : `${many}, on average`;
-    const [left, right, top, bottom] = [38, width, 24, tall ? 400 : 170];
-    const high = Math.max(...values) * 1.1 || 1;
-    const slot = (right - left) / 24;
-    const y = (value) => bottom - ((bottom - top) * value) / high;
-    // Small averages need more than the whole numbers of the axis.
-    const digits = high < 0.5 ? 2 : high < 10 ? 1 : 0;
-    const step = tickStep(high, 4);
-    const ticks = Array.from({ length: Math.floor(high / step) + 1 }, (_, n) => n * step);
-    const axis = ticks.map((tick) => `<path class="axis" d="M${left},${y(tick).toFixed(1)} H${right}"/><text class="small" x="${left - 6}" y="${(y(tick) + 4).toFixed(1)}" text-anchor="end">${fmt(tick, step < 0.1 ? 2 : step < 1 ? 1 : 0)}</text>`).join("");
-    const bars = values.map((value, hour) => {
-      const x = left + hour * slot;
-      const size = bottom - y(value);
-      const bar = size >= 0.5 ? `<path d="M${(x + 1).toFixed(1)},${bottom} v${(-Math.max(0, size - 2)).toFixed(1)} q0,-2 2,-2 h${(slot - 6).toFixed(1)} q2,0 2,2 v${Math.max(0, size - 2).toFixed(1)} Z" style="fill:${color}"/>` : "";
-      const said = measure === "often" ? `${often} ${fmt(value, digits)} times` : single ? `${long} ${duration(value)}` : `${fmt(value, digits)} ${many}`;
-      return `${bar}<rect class="hit" style="fill:transparent" x="${x.toFixed(1)}" y="${top}" width="${slot.toFixed(1)}" height="${bottom - top}" data-tip="${`${hour}:00–${hour + 1}:00\n${said}`}"/>`;
-    }).join("");
-    return `<svg viewBox="0 0 ${width.toFixed(0)} ${bottom + 22}" role="img" aria-label="By hour of the day: ${unit}"><text class="small" x="0" y="12">${unit}</text>${axis}${bars}
-        ${[0, 6, 12, 18].map((hour) => `<text class="small" x="${(left + hour * slot).toFixed(1)}" y="${bottom + 17}">${hour}:00</text>`).join("")}</svg>`;
-  }
-}
-
-// One page for the lights and one for the sensors of the alarm, each only when its floors name some.
-export function floorPlanViews(config) {
-  const { floors, alarm_status: status, tap, lights_title: lightsTitle, alarm_title: alarmTitle, history } = config ?? {};
-  if (!Array.isArray(floors)) return [];
-  const has = (mode) => floors.some((floor) => Object.values(floor?.[mode] ?? {}).some((place) => place !== null && place !== false));
-  const wide = (card) => ({ type: "grid", column_span: 3, cards: [{ ...card, grid_options: FULL }] });
-  const page = (title, path, icon, card) => ({
-    ...view(title, path, icon, [], [
-      wide({ type: `custom:${FLOOR_PLAN_CARD}`, floors, ...card }),
-      history !== false && has(card.mode) && wide({ type: `custom:${ACTIVITY_CARD}`, floors, mode: card.mode }),
-    ].filter(Boolean)), max_columns: 3,
-  });
-  return [
-    has("lights") && page(lightsTitle ?? "Lights", "lights", "mdi:lightbulb-group", defined({ mode: "lights", title: lightsTitle, tap })),
-    (has("sensors") || Object.keys(status ?? {}).length > 0) && page(alarmTitle ?? "Alarm", "alarm", "mdi:shield-home", defined({ mode: "sensors", title: alarmTitle, status })),
-  ].filter(Boolean);
-}
-
 const BUFFER_TARGET_LABEL = "sensor.appliances_buffer_target_label";
 
 // The Hydraulic Card writes the state of `buffer_mode` below the buffer tank, where the hot water tank has its target.
@@ -5514,24 +4895,6 @@ if (typeof customElements !== "undefined") {
       description: "Trends, histogram, heat maps and ranges of the air in all rooms from the recorded history.",
     });
   }
-  if (!customElements.get(FLOOR_PLAN_CARD)) {
-    customElements.define(FLOOR_PLAN_CARD, AppliancesFloorPlanCard);
-    window.customCards = window.customCards ?? [];
-    window.customCards.push({
-      type: FLOOR_PLAN_CARD,
-      name: "Floor plan (lights or alarm sensors)",
-      description: "Lights or alarm sensors on your own floor plans, drawn from the configuration.",
-    });
-  }
-  if (!customElements.get(ACTIVITY_CARD)) {
-    customElements.define(ACTIVITY_CARD, AppliancesActivityCard);
-    window.customCards = window.customCards ?? [];
-    window.customCards.push({
-      type: ACTIVITY_CARD,
-      name: "How often (lights or alarm sensors)",
-      description: "How often and how long the lights or sensors of your floor plans are on, by hour of the day and for each one.",
-    });
-  }
   if (!customElements.get(SUN_CARD)) {
     customElements.define(SUN_CARD, AppliancesSunCard);
     window.customCards = window.customCards ?? [];
@@ -5578,5 +4941,5 @@ if (typeof customElements !== "undefined") {
       },
     );
   }
-  console.info(`%c APPLIANCE-DASHBOARDS %c ${VERSION} `, "background:#03a9f4;color:#fff", "");
+  console.info(`%c DASHBOARD-APPLIANCES %c ${VERSION} `, "background:#03a9f4;color:#fff", "");
 }

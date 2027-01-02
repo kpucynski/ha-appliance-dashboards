@@ -1,6 +1,6 @@
-<img src="https://raw.githubusercontent.com/kpucynski/ha-appliance-dashboards/main/docs/logo.svg" alt="Mandarin" width="96" align="right">
+<img src="https://raw.githubusercontent.com/kpucynski/ha-dashboard-appliances/main/docs/logo.svg" alt="Mandarin" width="96" align="right">
 
-# Karol's Home Appliance Dashboards
+# Karol's Home Appliances Dashboard
 
 A dashboard strategy that builds an **Appliances** dashboard with up to five pages, each led by a drawing of the appliance:
 
@@ -11,6 +11,9 @@ A dashboard strategy that builds an **Appliances** dashboard with up to five pag
 | Air Purification (only when a Particle+ is found) | Thessla Green Particle+ (air purifier) | [ha-thesslagreen](https://github.com/kpucynski/ha-thesslagreen) |
 | Air Quality (only when air sensors are found) | All temperature, humidity, CO₂, VOC and dust sensors and thermostats of the home | any integration |
 | Electrical Energy (only when a Hager meter is found) | Hager energy meter (ECR/ECA) | [ha-hager-energy-meter](https://github.com/kpucynski/ha-hager-energy-meter) |
+
+Lights and alarm sensors on floor plans have their own dashboards: [ha-dashboard-light](https://github.com/kpucynski/ha-dashboard-light)
+and [ha-dashboard-alarm](https://github.com/kpucynski/ha-dashboard-alarm).
 
 The strategy finds the entities through their integrations, not by entity ID, so renamed devices and entities keep
 working. Cards for entities a device does not have, or that are disabled or hidden, are left out; a page whose
@@ -165,30 +168,29 @@ Each page starts with a drawing of the appliance:
 - **Electrical Energy**: the power monitor and the load analysis, 24-hour history of power, current and voltage per phase, frequency
   and power factor, daily energy for 30 days, and the meter's registers (import, export, reactive, per phase and the
   tariffs in use, as far as their sensors are enabled).
-- **Lights** and **Alarm**: all lights, and all door, window and motion sensors, on your own floor plans. Shown only when `floor_plan` is configured.
 
 ## Installation
 
 ### HACS
 
-[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=kpucynski&repository=ha-appliance-dashboards&category=plugin)
+[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=kpucynski&repository=ha-dashboard-appliances&category=plugin)
 
 1. In HACS, open the menu in the top right and select **Custom repositories**.
-2. Add `https://github.com/kpucynski/ha-appliance-dashboards` with type **Dashboard**.
-3. Search for **Karol's Home Appliance Dashboards**, download it, and reload the browser.
+2. Add `https://github.com/kpucynski/ha-dashboard-appliances` with type **Dashboard**.
+3. Search for **Karol's Home Appliances Dashboard**, download it, and reload the browser.
 
 HACS adds the dashboard resource itself. With dashboards in YAML mode, add it by hand:
 
 ```yaml
 lovelace:
   resources:
-    - url: /hacsfiles/ha-appliance-dashboards/appliance-dashboards.js
+    - url: /hacsfiles/ha-dashboard-appliances/dashboard-appliances.js
       type: module
 ```
 
 ### Manual
 
-Copy `dist/appliance-dashboards.js` into `<config>/www/`, then add `/local/appliance-dashboards.js` as a JavaScript
+Copy `dist/dashboard-appliances.js` into `<config>/www/`, then add `/local/dashboard-appliances.js` as a JavaScript
 module under **Settings > Dashboards > Resources**.
 
 ## Creating the dashboard
@@ -301,54 +303,13 @@ listed with a mark when the speed is above them. They only show what your automa
 Home Assistant reports the tilt in percent, not in degrees, so the angle is calculated with `tilt_angles`. Set them to what your blinds do, for
 example `[90, -45]`.
 
-### Lights and alarm on floor plans
+### Lights and alarm
 
-Two pages drawn from `floor_plan`: **Lights** when a floor lists `lights`, **Alarm** when one lists `sensors`. Plans, names, entities and places are
-all in your dashboard configuration; the card brings none of its own.
-
-```yaml
-strategy:
-  type: custom:appliances
-  floor_plan:
-    tap: toggle # a tap on a light switches it; without this line it opens the details
-    lights_title: Lights # names of the pages, optional
-    alarm_title: Alarm
-    alarm_status: # a row of states above the plans: a name, or { name, level: alarm, warning or info }
-      binary_sensor.alarm_armed: Armed
-      binary_sensor.alarm_fire: Fire
-      binary_sensor.alarm_trouble: { name: Trouble, level: warning }
-    floors:
-      - name: Ground floor
-        north: 0 # optional arrow: degrees clockwise from the top of the plan
-        rooms: # corners as x, y, x, y… in any unit, x to the right and y down
-          Living room: [0, 0, 500, 0, 500, 400, 0, 400]
-          Hall: [515, 0, 800, 0, 800, 400, 515, 400]
-        outline: [-25, -25, 825, -25, 825, 425, -25, 425] # optional, drawn behind the rooms as the walls
-        windows: # optional lines: x, y of both ends
-          - [100, -12, 250, -12]
-        doors:
-          - [507, 150, 507, 240]
-        lights:
-          switch.living_ceiling: Living room # somewhere in the room, next to its other lights
-          light.living_lamp: { room: Living room, name: Reading lamp }
-          light.porch: { at: [900, 200], name: Porch } # at this point
-        sensors:
-          binary_sensor.living_window: { at: [100, -12, 250, -12], name: Living room window } # a line: drawn as this window or door
-          binary_sensor.hall_motion: { room: Hall, type: motion }
-          binary_sensor.hall_door: { at: [507, 150, 507, 240], type: door, invert: true } # invert: off means open
-      - name: Garden # a floor without rooms is a list
-        lights:
-          switch.garden_path: { name: Path }
-```
-
-The sensor `type` (`door`, `window`, `gate`, `motion`, `smoke`, `water`, `mail`, `bell` or `other`) comes from the device class or the name; set it where
-that is wrong. Instead of `rooms` a floor can have an `image` with its `size: [width, height]`; places are then in the same unit as the size. Files in
-the `www` folder of Home Assistant can be opened by anyone who knows the address, without a login, so keep a plan you want private as `rooms`.
-
-Below the plans, "How often" shows the last 7 days from the history of Home Assistant: how often and how long each light was on, door or window was
-open, or motion was detected, and a histogram by hour of the day. Tap a name to see its hours alone. `history: false` under `floor_plan` hides it.
-
-The icons of the marks are from [Material Design Icons](https://pictogrammers.com/library/mdi/) (Apache License 2.0).
+The Lights and Alarm pages, with the floor plans (`floor_plan`), moved to dashboards of their own:
+[ha-dashboard-light](https://github.com/kpucynski/ha-dashboard-light) and
+[ha-dashboard-alarm](https://github.com/kpucynski/ha-dashboard-alarm), with the cards in
+[ha-dashboard-floorplan](https://github.com/kpucynski/ha-dashboard-floorplan). This dashboard ignores `floor_plan`:
+move its `floors` to those dashboards (`lights_title` and `alarm_title` become their `title`, `alarm_status` becomes `status`).
 
 ### Electrical energy (Hager)
 
@@ -481,7 +442,7 @@ editable cards, which no longer follow the integrations.
 
 ## Development
 
-`dist/appliance-dashboards.js` is plain JavaScript, loaded as is; there is no build step.
+`dist/dashboard-appliances.js` is plain JavaScript, loaded as is; there is no build step.
 
 ```bash
 npm test
