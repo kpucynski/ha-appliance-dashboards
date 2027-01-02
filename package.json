@@ -1,6 +1,6 @@
 {
-  "name": "ha-appliance-dashboards",
-  "version": "0.8.0",
+  "name": "ha-dashboard-appliances",
+  "version": "0.9.0",
   "private": true,
   "type": "module",
   "scripts": {
