@@ -4,7 +4,7 @@
 // (appliances-air-quality-card, appliances-sun-card, appliances-air-analysis-card), and with a Hager energy meter an electrical energy page
 // (appliances-power-monitor-card, appliances-load-analysis-card), built from the entities of their integrations.
 
-export const VERSION = "0.7.0";
+export const VERSION = "0.8.0";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -2162,6 +2162,7 @@ const TERMS = {
   azimuth: "Compass direction of the sun: 90° is east, 180° south.",
   elevation: "Angle of the sun above the horizon.",
   sun_hours: "When the sun can reach this wall. Trees and other houses are not considered.",
+  use_hours: "An average day of the last week: each bar is one hour.",
   plan_on: "With the time since each was switched on.",
   plan_changes: "Since the last start of Home Assistant.",
   garden: "Sun or shade is that of the house side each stands on.",
@@ -4898,6 +4899,25 @@ const PLAN_STYLE = `
   .place .lamp { width: 10px; height: 10px; }
 `;
 
+// The state of a light or sensor on a plan, its tone and its words.
+function readPlanItem(hass, mode, item) {
+  const state = hass.states[item.entity];
+  const attributes = state?.attributes ?? {};
+  const name = item.name ?? attributes.friendly_name ?? item.entity;
+  const known = Boolean(state) && !OFFLINE.includes(state.state);
+  const since = Date.parse(state?.last_changed);
+  if (mode === "lights") {
+    const on = known && state.state === "on";
+    const level = on && Number.isFinite(attributes.brightness) ? Math.round(attributes.brightness / 2.55) : NaN;
+    const rgb = on && Array.isArray(attributes.rgb_color) && finite(...attributes.rgb_color) ? `rgb(${attributes.rgb_color.join(",")})` : null;
+    return { ...item, name, known, found: Boolean(state), since, state: on, level, type: "light", tone: on ? "on" : "", color: on ? rgb ?? "#f2a600" : null, word: !state ? "Not found" : !known ? "Not available" : on ? (Number.isFinite(level) ? `On, ${level} %` : "On") : "Off" };
+  }
+  const type = SENSOR_TYPES[item.type] ? item.type : sensorType(attributes, `${item.entity.split(".")[1]}_${plain(name)}`);
+  const on = known && (state.state === "on") !== item.invert;
+  const { tone } = SENSOR_TYPES[type];
+  return { ...item, name, known, found: Boolean(state), since, state: on, type, tone: on ? tone : "", color: on ? TONES[tone] : null, word: !state ? "Not found" : !known ? "Not available" : SENSOR_TYPES[type][on ? "on" : "off"] };
+}
+
 // All lights, or all sensors of the alarm, on the plans of the floors. Everything private comes from the configuration.
 export class AppliancesFloorPlanCard extends MeasuredCard {
   get _style() {
@@ -4932,32 +4952,13 @@ export class AppliancesFloorPlanCard extends MeasuredCard {
   _render() {
     if (!this._hass || !this._config) return;
     const floors = (Array.isArray(this._config.floors) ? this._config.floors : []).map((floor) => planFloor(floor, this._mode));
-    const ready = floors.map((floor) => ({ ...floor, items: floor.items.map((item) => this._read(item)) }));
+    const ready = floors.map((floor) => ({ ...floor, items: floor.items.map((item) => readPlanItem(this._hass, this._mode, item)) }));
     const status = this._mode === "sensors" ? alarmStatus(this._hass, this._config.status) : [];
     const minute = this._mode === "sensors" ? Math.floor(Date.now() / 60000) : 0;
     const signature = JSON.stringify([ready.map(({ items }) => items.map(({ state, known, level, color, since }) => [state, known, level, color, since])), status, minute, this._width, this._hass.themes?.darkMode, this._hass.locale]);
     if (signature === this._signature) return;
     this._signature = signature;
     this._paint(this._html(ready, status, Date.now()));
-  }
-
-  // The state of an item, its tone and its words.
-  _read(item) {
-    const state = this._hass.states[item.entity];
-    const attributes = state?.attributes ?? {};
-    const name = item.name ?? attributes.friendly_name ?? item.entity;
-    const known = Boolean(state) && !OFFLINE.includes(state.state);
-    const since = Date.parse(state?.last_changed);
-    if (this._mode === "lights") {
-      const on = known && state.state === "on";
-      const level = on && Number.isFinite(attributes.brightness) ? Math.round(attributes.brightness / 2.55) : NaN;
-      const rgb = on && Array.isArray(attributes.rgb_color) && finite(...attributes.rgb_color) ? `rgb(${attributes.rgb_color.join(",")})` : null;
-      return { ...item, name, known, found: Boolean(state), since, state: on, level, type: "light", tone: on ? "on" : "", color: on ? rgb ?? "#f2a600" : null, word: !state ? "Not found" : !known ? "Not available" : on ? (Number.isFinite(level) ? `On, ${level} %` : "On") : "Off" };
-    }
-    const type = SENSOR_TYPES[item.type] ? item.type : sensorType(attributes, `${item.entity.split(".")[1]}_${plain(name)}`);
-    const on = known && (state.state === "on") !== item.invert;
-    const { tone } = SENSOR_TYPES[type];
-    return { ...item, name, known, found: Boolean(state), since, state: on, type, tone: on ? tone : "", color: on ? TONES[tone] : null, word: !state ? "Not found" : !known ? "Not available" : SENSOR_TYPES[type][on ? "on" : "off"] };
   }
 
   _html(floors, status, now) {
@@ -5109,12 +5110,253 @@ export class AppliancesFloorPlanCard extends MeasuredCard {
   }
 }
 
+// --- How often lights and sensors are on -----------------------------------------------------------------
+
+export const ACTIVITY_CARD = "appliances-activity-card";
+
+const ACTIVITY_DAYS = 7;
+const HALF_HOUR = 30 * 60000;
+// Busy motion sensors have long histories: they are read a few at a time.
+const ACTIVITY_BATCH = 15;
+
+// How often and how long something was on, in all and by the hour of the day. samples: [{ t, on }] in order, on is null while unknown.
+// known is the time with a known state (ms), by hour too, so that averages do not count gaps.
+export function activityOf(samples, from, to, hourOf) {
+  const empty = () => new Array(24).fill(0);
+  const result = { starts: 0, time: 0, known: 0, hourStarts: empty(), hourTime: empty(), hourKnown: empty() };
+  samples.forEach(({ t, on }, n) => {
+    const start = Math.max(t, from);
+    const end = Math.min(samples[n + 1]?.t ?? to, to);
+    if (on && t >= from && t < to && samples[n - 1]?.on === false) {
+      result.starts += 1;
+      result.hourStarts[hourOf(t)] += 1;
+    }
+    if (on === null) return;
+    // Half hours, because some time zones are half an hour off.
+    for (let at = start; at < end;) {
+      const next = Math.min(end, (Math.floor(at / HALF_HOUR) + 1) * HALF_HOUR);
+      const hour = hourOf(at);
+      result.known += next - at;
+      result.hourKnown[hour] += next - at;
+      if (on) {
+        result.time += next - at;
+        result.hourTime[hour] += next - at;
+      }
+      at = next;
+    }
+  });
+  return result;
+}
+
+const duration = (minutes) => (minutes < 1 && minutes > 0 ? "under 1 min" : minutes < 60 ? `${Math.round(minutes)} min` : `${Math.floor(Math.round(minutes) / 60)} h ${Math.round(minutes) % 60} min`);
+
+const ACTIVITY_GROUPS = {
+  lights: { title: "Lights in use", color: "#f2a600", often: "Switched on", long: "On", many: "lights on at once" },
+  open: { title: "Doors and windows", color: "var(--warn)", often: "Opened", long: "Open", many: "open at once" },
+  motion: { title: "Motion", color: "var(--l1)", often: "Detected", long: "Active", many: "active at once" },
+  other: { title: "Other", color: "var(--l1)", often: "Turned on", long: "On", many: "on at once" },
+};
+const activityGroup = (mode, type) => (mode === "lights" ? "lights" : type === "motion" ? "motion" : SENSOR_TYPES[type].tone === "open" ? "open" : "other");
+
+const ACTIVITY_STYLE = `
+  .picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
+  .picks > span { font-size: 11px; color: var(--muted); min-width: 52px; }
+  .picks button, .more { font: inherit; font-size: 0.85em; border: 1px solid var(--line); border-radius: 4px; padding: 4px 10px; cursor: pointer; background: none; color: inherit; }
+  .picks button[aria-pressed="true"] { background: var(--l1); border-color: var(--l1); color: #fff; }
+  .use { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; width: 100%; padding: 6px; border: 0; border-radius: 4px; background: none;
+    font: inherit; font-size: 13px; color: inherit; text-align: left; cursor: pointer; }
+  .use[aria-pressed="true"] { background: var(--secondary-background-color); } .use b { font-weight: 500; white-space: nowrap; }
+  .use span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .use small { color: var(--muted); }
+  .use .bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--secondary-background-color); overflow: hidden; } .use .bar i { display: block; height: 100%; border-radius: 3px; }
+  .use[aria-pressed="true"] .bar { background: var(--line); }
+  button:focus-visible { outline: 2px solid var(--l1); outline-offset: 2px; } .more { margin-top: 10px; }
+`;
+
+// How often and how long the lights or sensors of the floor plans were on in the last days: by the hour of the day, and each one.
+export class AppliancesActivityCard extends RecorderCard {
+  get _style() {
+    return ENERGY_STYLE + ACTIVITY_STYLE;
+  }
+
+  getCardSize() {
+    return 8;
+  }
+
+  setConfig(config) {
+    this._read = {};
+    super.setConfig(config);
+  }
+
+  get _mode() {
+    return this._config.mode === "sensors" ? "sensors" : "lights";
+  }
+
+  get _view() {
+    return [this._group, this._measure, this._item, this._all, this._failed];
+  }
+
+  _entities() {
+    const floors = (Array.isArray(this._config.floors) ? this._config.floors : []).map((floor) => planFloor(floor, this._mode));
+    return floors.flatMap((floor) => floor.items.map((item) => {
+      const { entity, name, room, invert, type, found } = readPlanItem(this._hass, this._mode, item);
+      return { entity, name, invert, found, place: [room, floor.name].filter(Boolean).join(", "), group: activityGroup(this._mode, type) };
+    })).filter((item) => item.found);
+  }
+
+  _groups(items) {
+    const groups = Object.keys(ACTIVITY_GROUPS).filter((group) => items.some((item) => item.group === group));
+    return { groups, group: groups.includes(this._group) ? this._group : groups[0] };
+  }
+
+  _listen() {
+    super._listen();
+    this.shadowRoot.addEventListener("click", (event) => {
+      const button = event.target.closest?.("button[data-pick]");
+      if (!button) return;
+      const { pick, value } = button.dataset;
+      if (pick === "group") {
+        this._group = value;
+        this._item = null;
+        this._all = false;
+        // Each group is read when it is first looked at.
+        if (!this._read[value]) this._loadedAt = 0;
+      } else if (pick === "measure") this._measure = value;
+      else if (pick === "all") this._all = !this._all;
+      else this._item = this._item === value ? null : value;
+      this._render();
+      [...this.shadowRoot.querySelectorAll("button[data-pick]")].find((other) => other.dataset.pick === pick && other.dataset.value === value)?.focus();
+    });
+  }
+
+  async _load() {
+    const items = this._entities();
+    const { group } = this._groups(items);
+    if (!group) return;
+    const config = this._config;
+    const now = Date.now();
+    const oldest = now - ACTIVITY_DAYS * DAY;
+    const before = this._read[group];
+    const samples = { ...before?.samples };
+    const wanted = items.filter((item) => item.group === group);
+    const read = async (list, from) => {
+      for (let n = 0; n < list.length; n += ACTIVITY_BATCH) {
+        const batch = list.slice(n, n + ACTIVITY_BATCH);
+        const rows = await this._hass.callWS({
+          type: "history/history_during_period", start_time: new Date(from).toISOString(), end_time: new Date(now).toISOString(),
+          entity_ids: [...new Set(batch.map((item) => item.entity))],
+          include_start_time_state: true, significant_changes_only: false, minimal_response: true, no_attributes: true,
+        });
+        for (const { entity, invert } of batch) {
+          const known = [...(samples[entity] ?? [])];
+          for (const row of rows[entity] ?? []) {
+            const t = (row.lc ?? row.lu) * 1000;
+            const on = OFFLINE.includes(row.s) ? null : (row.s === "on") !== invert;
+            if (known.length && (t <= known.at(-1).t || known.at(-1).on === on)) continue;
+            known.push({ t, on });
+          }
+          while (known.length > 1 && known[1].t <= oldest) known.shift();
+          samples[entity] = known;
+        }
+      }
+    };
+    this._failed = group;
+    // Only what is new since the last time; a minute more, because the recorder writes with a delay.
+    await read(wanted.filter((item) => before?.samples[item.entity]), (before?.to ?? oldest) - 60000);
+    await read(wanted.filter((item) => !before?.samples[item.entity]), oldest);
+    this._failed = null;
+    if (config === this._config) this._read[group] = { samples, to: now };
+  }
+
+  _html(items) {
+    const { groups, group } = this._groups(items);
+    const shell = (content) => `<ha-card class="${this._hass.themes?.darkMode ? "dark" : ""}">
+        <div class="header"><span class="title">${escapeHtml(this._config.title ?? "How often")}</span><span class="model">last ${ACTIVITY_DAYS} days</span></div>${content}</ha-card>`;
+    if (!group) return shell('<div class="note">None of these entities are in Home Assistant.</div>');
+    const { color, often, long, many } = ACTIVITY_GROUPS[group];
+    const measure = this._measure === "long" ? "long" : "often";
+    const button = (pick, value, text, pressed) => `<button data-pick="${pick}" data-value="${value}" aria-pressed="${pressed}">${text}</button>`;
+    const picks = `${groups.length > 1 ? `<div class="picks"><span>Show</span>${groups.map((key) => button("group", key, ACTIVITY_GROUPS[key].title, key === group)).join("")}</div>` : ""}
+        <div class="picks"><span>Measure</span>${button("measure", "often", "How often", measure === "often")}${button("measure", "long", "How long", measure === "long")}</div>`;
+    const history = this._read[group];
+    if (!history) return shell(`${picks}<div class="note">${this._data && this._failed === group ? "The history could not be read. The card needs the Home Assistant recorder and tries again in 5 minutes." : "Loading history…"}</div>`);
+
+    const zone = this._hass.locale?.time_zone === "server" ? this._hass.config?.time_zone : undefined;
+    const hours = new Map();
+    const hourOf = (t) => {
+      const slot = Math.floor(t / HALF_HOUR);
+      if (!hours.has(slot)) hours.set(slot, Math.floor(localTime(slot * HALF_HOUR, zone).minute / 60));
+      return hours.get(slot);
+    };
+    const fmt = numberFormat(this._hass);
+    const from = history.to - ACTIVITY_DAYS * DAY;
+    const all = items.filter((item) => item.group === group).map((item) => {
+      const use = activityOf(history.samples[item.entity] ?? [], from, history.to, hourOf);
+      const perDay = (value) => (use.known ? (value * DAY) / use.known : 0);
+      return { ...item, use, often: perDay(use.starts), long: perDay(use.time) / 60000 };
+    });
+    const known = all.filter((item) => item.use.known);
+    if (!known.length) return shell(`${picks}<div class="note">No history yet.</div>`);
+    const days = Math.max(...known.map((item) => item.use.known)) / DAY;
+    const used = known.filter((item) => item[measure] > 0).sort((a, b) => b[measure] - a[measure] || a.name.localeCompare(b.name));
+    const idle = known.filter((item) => !(item.use.starts || item.use.time));
+    const chosen = known.find((item) => item.entity === this._item);
+    const value = (item) => (measure === "often" ? `${fmt(item.often, item.often < 10 ? 1 : 0)} a day` : `${duration(item.long)} a day`);
+    const most = used[0]?.[measure] || 1;
+    const shown = this._all ? used : used.slice(0, 12);
+    const rows = shown.map((item) => `<button class="use" data-pick="item" data-value="${escapeHtml(item.entity)}" aria-pressed="${item === chosen}"><span>${escapeHtml(item.name)} <small>${escapeHtml(item.place)}</small></span><b>${value(item)}</b>
+        <span class="bar"><i style="width:${Math.max(1, (100 * item[measure]) / most).toFixed(1)}%;background:${color}"></i></span></button>`).join("");
+    const inner = (this._width ?? 1000) - 34;
+    const width = inner >= 1000 ? (inner - 12) / 2 - 26 : Math.max(240, inner - 26);
+    return shell(`${picks}
+        <div class="panels monitor">
+          <div class="panel half"><h3>${term("By hour of the day", "use_hours")} <span>${escapeHtml(chosen?.name ?? "all together")}</span></h3>${this._hours(chosen ? [chosen] : known, { measure, color, width, tall: inner >= 1000, fmt, single: Boolean(chosen), many, often, long })}
+            ${chosen ? `<button class="more" data-pick="item" data-value="${escapeHtml(chosen.entity)}">Show all together</button>` : '<div class="note">Tap a name in the list to see its hours.</div>'}</div>
+          <div class="panel half"><h3>${measure === "often" ? often : long} <span>average per day</span></h3>${rows || '<div class="note">Not used in this time.</div>'}
+            ${used.length > 12 ? `<button class="more" data-pick="all" data-value="all">${this._all ? "Show fewer" : `Show all ${used.length}`}</button>` : ""}</div>
+        </div>${days < ACTIVITY_DAYS - 0.5 ? `<div class="note">Home Assistant has only ${fmt(days, 1)} days of history.</div>` : ""}
+        ${idle.length ? `<div class="note">Never in this time: ${escapeHtml(idle.map((item) => item.name).join(", "))}.</div>` : ""}`);
+  }
+
+  // Twenty-four bars: how many times in an hour, or how many were on, and for one alone the minutes of the hour.
+  _hours(items, { measure, color, width, tall, fmt, single, many, often, long }) {
+    const values = Array.from({ length: 24 }, (_, hour) => items.reduce((sum, { use }) => {
+      if (!use.hourKnown[hour]) return sum;
+      return sum + (measure === "often" ? (use.hourStarts[hour] * HOUR) / use.hourKnown[hour] : ((single ? 60 : 1) * use.hourTime[hour]) / use.hourKnown[hour]);
+    }, 0));
+    const unit = measure === "often" ? "times in the hour, on an average day" : single ? "minutes of the hour, on an average day" : `${many}, on average`;
+    const [left, right, top, bottom] = [38, width, 24, tall ? 400 : 170];
+    const high = Math.max(...values) * 1.1 || 1;
+    const slot = (right - left) / 24;
+    const y = (value) => bottom - ((bottom - top) * value) / high;
+    // Small averages need more than the whole numbers of the axis.
+    const digits = high < 0.5 ? 2 : high < 10 ? 1 : 0;
+    const step = tickStep(high, 4);
+    const ticks = Array.from({ length: Math.floor(high / step) + 1 }, (_, n) => n * step);
+    const axis = ticks.map((tick) => `<path class="axis" d="M${left},${y(tick).toFixed(1)} H${right}"/><text class="small" x="${left - 6}" y="${(y(tick) + 4).toFixed(1)}" text-anchor="end">${fmt(tick, step < 0.1 ? 2 : step < 1 ? 1 : 0)}</text>`).join("");
+    const bars = values.map((value, hour) => {
+      const x = left + hour * slot;
+      const size = bottom - y(value);
+      const bar = size >= 0.5 ? `<path d="M${(x + 1).toFixed(1)},${bottom} v${(-Math.max(0, size - 2)).toFixed(1)} q0,-2 2,-2 h${(slot - 6).toFixed(1)} q2,0 2,2 v${Math.max(0, size - 2).toFixed(1)} Z" style="fill:${color}"/>` : "";
+      const said = measure === "often" ? `${often} ${fmt(value, digits)} times` : single ? `${long} ${duration(value)}` : `${fmt(value, digits)} ${many}`;
+      return `${bar}<rect class="hit" style="fill:transparent" x="${x.toFixed(1)}" y="${top}" width="${slot.toFixed(1)}" height="${bottom - top}" data-tip="${`${hour}:00–${hour + 1}:00\n${said}`}"/>`;
+    }).join("");
+    return `<svg viewBox="0 0 ${width.toFixed(0)} ${bottom + 22}" role="img" aria-label="By hour of the day: ${unit}"><text class="small" x="0" y="12">${unit}</text>${axis}${bars}
+        ${[0, 6, 12, 18].map((hour) => `<text class="small" x="${(left + hour * slot).toFixed(1)}" y="${bottom + 17}">${hour}:00</text>`).join("")}</svg>`;
+  }
+}
+
 // One page for the lights and one for the sensors of the alarm, each only when its floors name some.
 export function floorPlanViews(config) {
-  const { floors, alarm_status: status, tap, lights_title: lightsTitle, alarm_title: alarmTitle } = config ?? {};
+  const { floors, alarm_status: status, tap, lights_title: lightsTitle, alarm_title: alarmTitle, history } = config ?? {};
   if (!Array.isArray(floors)) return [];
   const has = (mode) => floors.some((floor) => Object.values(floor?.[mode] ?? {}).some((place) => place !== null && place !== false));
-  const page = (title, path, icon, card) => ({ ...view(title, path, icon, [], [{ type: "grid", column_span: 3, cards: [{ type: `custom:${FLOOR_PLAN_CARD}`, floors, ...card, grid_options: FULL }] }]), max_columns: 3 });
+  const wide = (card) => ({ type: "grid", column_span: 3, cards: [{ ...card, grid_options: FULL }] });
+  const page = (title, path, icon, card) => ({
+    ...view(title, path, icon, [], [
+      wide({ type: `custom:${FLOOR_PLAN_CARD}`, floors, ...card }),
+      history !== false && has(card.mode) && wide({ type: `custom:${ACTIVITY_CARD}`, floors, mode: card.mode }),
+    ].filter(Boolean)), max_columns: 3,
+  });
   return [
     has("lights") && page(lightsTitle ?? "Lights", "lights", "mdi:lightbulb-group", defined({ mode: "lights", title: lightsTitle, tap })),
     (has("sensors") || Object.keys(status ?? {}).length > 0) && page(alarmTitle ?? "Alarm", "alarm", "mdi:shield-home", defined({ mode: "sensors", title: alarmTitle, status })),
@@ -5279,6 +5521,15 @@ if (typeof customElements !== "undefined") {
       type: FLOOR_PLAN_CARD,
       name: "Floor plan (lights or alarm sensors)",
       description: "Lights or alarm sensors on your own floor plans, drawn from the configuration.",
+    });
+  }
+  if (!customElements.get(ACTIVITY_CARD)) {
+    customElements.define(ACTIVITY_CARD, AppliancesActivityCard);
+    window.customCards = window.customCards ?? [];
+    window.customCards.push({
+      type: ACTIVITY_CARD,
+      name: "How often (lights or alarm sensors)",
+      description: "How often and how long the lights or sensors of your floor plans are on, by hour of the day and for each one.",
     });
   }
   if (!customElements.get(SUN_CARD)) {

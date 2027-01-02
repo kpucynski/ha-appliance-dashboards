@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
-  windOnWall, windReading, AppliancesFloorPlanCard, alarmStatus, floorPlanViews, inPolygon, planFloor, roomMiddle, spreadInRoom,
+  AppliancesActivityCard, activityOf, windOnWall, windReading, AppliancesFloorPlanCard, alarmStatus, floorPlanViews, inPolygon, planFloor, roomMiddle, spreadInRoom,
   AppliancesHeatingCurveCard,
   AppliancesLoadAnalysisCard,
   AppliancesParticleCard,
@@ -1660,4 +1660,66 @@ test("the plan pages appear only when configured", async () => {
   assert.deepEqual(floorPlanViews(only).map((page) => page.title), ["Lamps"]);
   const { views } = await generateDashboard({ floor_plan: PLAN }, { states: {}, entities: {}, devices: {}, areas: {} });
   assert.ok(views.some((page) => page.path === "lights"));
+});
+
+test("activity counts switching on and time by hour, without gaps", () => {
+  const at = (hour) => hour * 3600000;
+  const hourOf = (t) => Math.floor(t / 3600000) % 24;
+  const use = activityOf([{ t: at(-2), on: true }, { t: at(1), on: false }, { t: at(2.5), on: true }, { t: at(4), on: null }, { t: at(5), on: true }, { t: at(6), on: false }], 0, at(24), hourOf);
+  assert.equal(use.starts, 1);
+  assert.equal(use.time, at(3.5));
+  assert.equal(use.known, at(23));
+  assert.equal(use.hourStarts[2], 1);
+  assert.deepEqual([use.hourTime[2], use.hourTime[3], use.hourKnown[4]], [at(0.5), at(1), 0]);
+  assert.equal(activityOf([], 0, at(24), hourOf).known, 0);
+});
+
+test("the activity card reads each group of sensors once and shows its use", async () => {
+  const states = { "binary_sensor.ct_den": ["off"], "binary_sensor.grenton_m_wicket": ["off"], "binary_sensor.nc": ["on"] };
+  const hass = planHass(states);
+  const asked = [];
+  const now = Date.now() / 1000;
+  hass.callWS = async (message) => {
+    asked.push(message.entity_ids);
+    return Object.fromEntries(message.entity_ids.map((id) => [id, [{ s: "off", lu: now - 8 * 86400 }, { s: "on", lu: now - 86400 }, { s: "off", lu: now - 82800 }, { s: "unavailable", lu: now - 3600 }]]));
+  };
+  const card = new AppliancesActivityCard();
+  card._paint = (html) => { card.html = html; };
+  card.setConfig({ mode: "sensors", floors: PLAN.floors });
+  card.hass = hass;
+  assert.match(card.html, /Loading/);
+  const settle = () => new Promise((resolve) => { setTimeout(resolve, 5); });
+  await settle();
+  assert.deepEqual(asked, [["binary_sensor.ct_den", "binary_sensor.nc"]]);
+  assert.match(card.html, /Doors and windows/);
+  assert.match(card.html, /0\.1 a day/);
+  assert.ok(!/NaN|undefined|Infinity/.test(card.html));
+  card._measure = "long";
+  card._item = "binary_sensor.nc";
+  card._render();
+  assert.match(card.html, /minutes of the hour/);
+  // Off means open for the inverted one: nearly all day.
+  assert.match(card.html, /23 h \d+ min a day/);
+  card._group = "motion";
+  card._loadedAt = 0;
+  card._render();
+  await settle();
+  assert.deepEqual(asked[1], ["binary_sensor.grenton_m_wicket"]);
+  assert.match(card.html, /Detected|active at once/);
+  hass.callWS = async () => { throw new Error("no recorder"); };
+  const broken = new AppliancesActivityCard();
+  broken._paint = (html) => { broken.html = html; };
+  broken.setConfig({ mode: "sensors", floors: PLAN.floors });
+  const warn = console.warn;
+  console.warn = () => {};
+  broken.hass = hass;
+  await settle();
+  console.warn = warn;
+  assert.match(broken.html, /could not be read/);
+});
+
+test("the activity card follows the plans and can be hidden", () => {
+  const cards = (config) => floorPlanViews(config).map((page) => page.sections.length);
+  assert.deepEqual(cards(PLAN), [2, 2]);
+  assert.deepEqual(cards({ ...PLAN, history: false }), [1, 1]);
 });

@@ -345,6 +345,9 @@ The sensor `type` (`door`, `window`, `gate`, `motion`, `smoke`, `water`, `mail`,
 that is wrong. Instead of `rooms` a floor can have an `image` with its `size: [width, height]`; places are then in the same unit as the size. Files in
 the `www` folder of Home Assistant can be opened by anyone who knows the address, without a login, so keep a plan you want private as `rooms`.
 
+Below the plans, "How often" shows the last 7 days from the history of Home Assistant: how often and how long each light was on, door or window was
+open, or motion was detected, and a histogram by hour of the day. Tap a name to see its hours alone. `history: false` under `floor_plan` hides it.
+
 The icons of the marks are from [Material Design Icons](https://pictogrammers.com/library/mdi/) (Apache License 2.0).
 
 ### Electrical energy (Hager)
