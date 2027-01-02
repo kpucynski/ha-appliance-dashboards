@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
+  AppliancesFloorPlanCard, alarmStatus, floorPlanViews, inPolygon, planFloor, roomMiddle, spreadInRoom,
   AppliancesHeatingCurveCard,
   AppliancesLoadAnalysisCard,
   AppliancesParticleCard,
@@ -1243,9 +1244,9 @@ test("rooms come from areas, devices and names; machines and set points are left
     "sensor.a_t": null, "sensor.noroom_t": "Attic", "weather.home": "outdoor", "sensor.diag": { room: "Cellar" }, "sensor.vclu_4": { room: "Odd", kind: "voc" },
   } }));
   assert.ok(!("sensor.a_t" in own) && !("sensor.balcony_t" in own));
-  assert.equal(own["sensor.noroom_t"], "room/Attic/temperature");
+  assert.equal(own["sensor.noroom_t"], "other/Attic/temperature");
   assert.equal(own["weather.home"], "outdoor/Outdoors/temperature");
-  assert.equal(own["sensor.diag"], "room/Cellar/temperature");
+  assert.equal(own["sensor.diag"], "other/Cellar/temperature");
   assert.equal(own["sensor.vclu_4"], "room/Odd/voc");
   assert.ok(Math.abs(airValue(hass, { entity: "weather.home", attribute: "temperature", kind: "temperature" }) - 5) < 1e-9);
 });
@@ -1272,6 +1273,64 @@ test("air grades, dew point and the humidity at a cold corner", () => {
   assert.ok(Math.abs(dewPoint(20, 50) - 9.3) < 0.1 && Math.abs(absoluteHumidity(20, 50) - 8.6) < 0.1);
   assert.ok(Math.abs(cornerHumidity(20, 50, -5) - 80) < 1, String(cornerHumidity(20, 50, -5)));
   assert.ok(Math.abs(cornerHumidity(20, 50, 30) - 50) < 1e-9 && Number.isNaN(cornerHumidity(20, 50, undefined)) && Number.isNaN(dewPoint(20, 0)));
+});
+
+const spareRooms = () => airHome([
+  ["sensor.bed_t", "zha", "a", "temperature", "°C", 21], ["sensor.bed_h", "zha", "a", "humidity", "%", 45],
+  ["sensor.cellar_t", "zha", "b", "temperature", "°C", 9], ["sensor.cellar_h", "zha", "b", "humidity", "%", 88],
+  ["sensor.garage_t", "zha", "c", "temperature", "°C", 12], ["sensor.garage_c", "zha", "c", "carbon_dioxide", "ppm", 1900],
+  ["sensor.hobby_t", "zha", "d", "temperature", "°C", 15],
+], { areas: { bed: "Bedroom", cel: "Wine cellar", gar: "Garage", hob: "Hobby room" }, devices: { a: ["A", "bed"], b: ["B", "cel"], c: ["C", "gar"], d: ["D", "hob"] } });
+
+test("garage, cellar and the like stay out of the comfort of the home", () => {
+  const hass = spareRooms();
+  const otherRooms = { "wine cellar": { temperature: [6, 12] }, "Hobby room": {} };
+  const sensors = airSensors(hass, { otherRooms });
+  assert.deepEqual(placesOf(sensors), {
+    "sensor.bed_t": "room/Bedroom/temperature", "sensor.bed_h": "room/Bedroom/humidity",
+    "sensor.cellar_t": "other/Wine cellar/temperature", "sensor.cellar_h": "other/Wine cellar/humidity",
+    "sensor.garage_t": "other/Garage/temperature", "sensor.garage_c": "other/Garage/co2", "sensor.hobby_t": "other/Hobby room/temperature",
+  });
+  assert.equal(placesOf(airSensors(hass, { otherRooms: { Garage: null } }))["sensor.garage_t"], "room/Garage/temperature");
+  const rows = airRooms(hass, sensors);
+  const summary = airSummary(rows, "temperature");
+  assert.deepEqual([summary.mean, summary.count], [21, 1]);
+  assert.equal(airSummary(rows, "co2"), null);
+  const cellar = rows.find((row) => row.room === "Wine cellar").comfort;
+  assert.equal(airGrade("temperature", 9, cellar).word, "Good");
+  assert.equal(airGrade("temperature", 13, cellar).side, "high");
+  assert.equal(airGrade("humidity", 88, cellar).level, -1);
+
+  const card = new AppliancesAirQualityCard();
+  Object.assign(card, { _hass: hass, _config: {} });
+  const html = card._html(rows);
+  for (const expected of ["All good", "1 rooms", "Other spaces", "Good range: Wine cellar 6 to 12 °C."]) assert.ok(html.includes(expected), expected);
+  assert.ok(html.indexOf(">Garage<") > html.indexOf("Other spaces") && !/undefined|NaN|Infinity/.test(html));
+  const alone = card._html(rows.filter((row) => row.place === "other"));
+  assert.ok(alone.includes("No air sensor of the home") && alone.includes("Other spaces"));
+});
+
+test("the analysis shows a room outside the home alone, on its own scale", () => {
+  const hass = spareRooms();
+  const now = Date.now();
+  const hour = Math.floor(now / HOUR) * HOUR;
+  const steps = (count, step, base) => new Map(Array.from({ length: count }, (_, n) => [hour - (count - n) * step, base + (n % 5) / 5]));
+  const card = new AppliancesAirAnalysisCard();
+  const rows = airSensors(hass, { otherRooms: { "Wine cellar": { temperature: [6, 12] } } })
+    .map((sensor) => ({ ...sensor, hours: steps(168, HOUR, airValue(hass, sensor)), quarters: steps(96, HOUR / 4, airValue(hass, sensor)) }));
+  Object.assign(card, { _hass: hass, _config: {}, _width: 1200, _data: { rows, at: now }, _kind: "temperature" });
+  const home = card._html();
+  assert.ok(home.includes(">Other</") && home.includes('data-value="Garage"'));
+  assert.ok(!home.split('<div class="panels')[1].includes("Garage"));
+  card._room = "Wine cellar";
+  const cellar = card._html();
+  assert.ok(cellar.includes("Time in each class") && cellar.includes("<b>100 %</b>") && !cellar.split('<div class="panels')[1].includes("Bedroom"));
+  card._room = "Garage";
+  const garage = card._html();
+  assert.ok(garage.includes("Distribution") && !garage.includes("Time in each class") && !garage.includes("limit of Good"));
+  card._kind = "co2";
+  assert.ok(card._html().includes("Time in each class"));
+  for (const html of [home, cellar, garage]) assert.ok(!/undefined|NaN|Infinity/.test(html));
 });
 
 test("units are brought to those of the cards", () => {
@@ -1447,10 +1506,118 @@ test("the sun card shows the compass, the sides and the blinds, by day and night
   assert.ok(html("2026-06-21T09:00:00Z").includes("Set the location"));
 });
 
+test("pergolas and screens are a group of their own, on their side of the house", () => {
+  const hass = blindHome();
+  const add = (id, attributes, area_id) => {
+    hass.states[id] = { entity_id: id, state: "open", attributes };
+    hass.entities[id] = { entity_id: id, platform: "mqtt", area_id };
+  };
+  hass.areas.garden = { area_id: "garden", name: "Garden" };
+  add("cover.pergola_east", { friendly_name: "Pergola East", current_position: 60 });
+  add("cover.zip", { friendly_name: "Zip <screen>", current_position: 25, current_tilt_position: 50 }, "garden");
+  add("cover.sail", { friendly_name: "Sail" });
+  const types = (options) => Object.fromEntries(houseBlinds(hass, options).filter(({ type }) => type).map(({ entity, type, side }) => [entity, `${type}/${side}`]));
+  assert.deepEqual(types(), { "cover.pergola_east": "pergola/east", "cover.zip": "screen/undefined" });
+  const overrides = { "cover.zip": "south", "cover.sail": { side: "south", type: "pergola" }, "cover.pergola_east": { side: "east", type: "blind" } };
+  assert.deepEqual(types({ overrides }), { "cover.zip": "screen/south", "cover.sail": "pergola/south" });
+  delete overrides["cover.pergola_east"];
+  const card = new AppliancesSunCard();
+  Object.assign(card, { _hass: hass, _config: {} });
+  const html = (time) => card._html(houseBlinds(hass, { overrides }).map((blind) => ({ ...blind, ...blindReading(hass, blind) })), Date.parse(time));
+  const day = html("2026-06-21T13:00:00Z");
+  const garden = day.slice(day.indexOf("pergolas and screens"));
+  for (const expected of ["60 % open", "25 % open", "East, in the shade", "South, in the sun", "Zip &#60;screen&#62;"]) assert.ok(garden.includes(expected), expected);
+  assert.ok(!day.slice(0, day.indexOf("pergolas and screens")).includes("60 % open"));
+  assert.equal((day.match(/class="pergola/g) ?? []).length, 2);
+  for (const text of [day, html("2026-12-21T23:00:00Z")]) assert.ok(!/undefined|NaN|Infinity/.test(text));
+});
+
 test("the sun card can be configured and hidden", async () => {
   const sunCard = async (config) => (await generateDashboard(config, blindHome())).views.find((view) => view.path === "air-quality").sections.flatMap((section) => section.cards).find((card) => card.type === `custom:${SUN_CARD}`);
   const card = await sunCard({ sun_card: { house_rotation: 15, blinds: { "cover.odd": "west" } } });
   assert.equal(card.house_rotation, 15);
   assert.equal(card.blinds.find((blind) => blind.entity === "cover.odd").side, "west");
   assert.equal(await sunCard({ sun_card: null }), undefined);
+});
+
+const PLAN = {
+  floors: [
+    {
+      name: "Lower", north: 90,
+      rooms: { Den: [[0, 0], [400, 0], [400, 300], [0, 300]], Corner: [400, 0, 800, 0, 800, 100, 500, 100, 500, 300, 400, 300] },
+      outline: [-20, -20, 820, -20, 820, 320, -20, 320], windows: [[50, -10, 150, -10]], doors: [[[400, 100], [400, 180]]],
+      lights: { "light.den": "Den", "switch.den_2": { room: "Den", name: "Reading <lamp>" }, "light.porch": [600, 400], "light.lost": "Nowhere", "light.hidden": null },
+      sensors: { "binary_sensor.ct_den": [50, -10, 150, -10], "binary_sensor.grenton_m_wicket": "Den", "binary_sensor.nc": { room: "Corner", type: "door", invert: true } },
+    },
+    { name: "Outside", lights: { "switch.fence": { name: "Fence" } } },
+  ],
+};
+const planHass = (states) => ({
+  themes: {}, states: Object.fromEntries(Object.entries(states).map(([id, [state, attributes = {}]]) => [id, { entity_id: id, state, attributes, last_changed: "2026-05-01T10:00:00Z" }])),
+});
+const planCard = (config, hass) => {
+  const card = new AppliancesFloorPlanCard();
+  card._paint = (html) => { card.html = html; };
+  card.setConfig(config);
+  card.hass = hass;
+  return card;
+};
+
+test("a floor plan reads rooms, lines and places in both notations", () => {
+  const floor = planFloor(PLAN.floors[0], "lights");
+  assert.deepEqual(floor.rooms[1].corners[3], [500, 100]);
+  assert.deepEqual(floor.doors, [[[400, 100], [400, 180]]]);
+  assert.deepEqual(floor.items.map((item) => item.entity), ["light.den", "switch.den_2", "light.porch", "light.lost"]);
+  assert.equal(planFloor({ name: "Empty", rooms: { Odd: [1, 2, 3] } }, "lights").drawn, false);
+  assert.equal(planFloor(null, "lights").items.length, 0);
+});
+
+test("marks stay inside their room and apart", () => {
+  const corners = planFloor(PLAN.floors[0], "lights").rooms[1].corners;
+  assert.ok(inPolygon(roomMiddle(corners), corners));
+  for (const count of [1, 2, 5, 9]) {
+    const places = spreadInRoom(corners, count, 60);
+    assert.equal(places.length, count);
+    assert.ok(places.every((at) => inPolygon(at, corners)));
+    assert.equal(new Set(places.map(String)).size, count);
+  }
+});
+
+test("the lights page counts, draws and escapes", () => {
+  const states = { "light.den": ["on", { brightness: 128, rgb_color: [1, 2, 3] }], "switch.den_2": ["off"], "light.porch": ["unavailable"], "switch.fence": ["on"] };
+  const { html } = planCard({ mode: "lights", floors: PLAN.floors }, planHass(states));
+  assert.match(html, /2 of 5 on/);
+  assert.match(html, /On, 50 %/);
+  assert.match(html, /rgb\(1,2,3\)/);
+  assert.match(html, /class="room on"/);
+  assert.match(html, /Not found in Home Assistant: light\.lost/);
+  assert.ok(!html.includes("<lamp>"));
+  assert.ok(!/NaN|undefined/.test(html));
+  assert.ok(!html.includes("data-toggle"));
+  const toggling = planCard({ mode: "lights", tap: "toggle", floors: PLAN.floors }, planHass(states)).html;
+  assert.match(toggling, /data-toggle="switch\.fence"/);
+  assert.match(toggling, /data-entity="light\.porch"/);
+});
+
+test("the alarm page tells open, motion and raised alarms apart", () => {
+  const states = { "binary_sensor.ct_den": ["on"], "binary_sensor.grenton_m_wicket": ["on"], "binary_sensor.nc": ["on"], "binary_sensor.o_fire": ["off"], "binary_sensor.o_armed": ["on"] };
+  const config = { mode: "sensors", floors: PLAN.floors, status: { "binary_sensor.o_fire": "Fire", "binary_sensor.o_armed": "Armed" } };
+  const { html } = planCard(config, planHass(states));
+  assert.match(html, /1 open/);
+  assert.match(html, /class="room motion"/);
+  assert.match(html, /aria-label="binary_sensor\.nc, Closed"/);
+  assert.ok(!/NaN|undefined/.test(html));
+  const fire = planCard(config, planHass({ ...states, "binary_sensor.o_fire": ["on"] })).html;
+  assert.match(fire, /var\(--bad\)"><\/i>Fire<\/span>/);
+  assert.deepEqual(alarmStatus(planHass(states), config.status).map((line) => line.level), ["alarm", "info"]);
+});
+
+test("the plan pages appear only when configured", async () => {
+  assert.deepEqual(floorPlanViews(undefined), []);
+  assert.deepEqual(floorPlanViews({ floors: [{ name: "Lower" }] }), []);
+  assert.deepEqual(floorPlanViews(PLAN).map((page) => page.title), ["Lights", "Alarm"]);
+  const only = { ...PLAN, floors: [PLAN.floors[1]], lights_title: "Lamps" };
+  assert.deepEqual(floorPlanViews(only).map((page) => page.title), ["Lamps"]);
+  const { views } = await generateDashboard({ floor_plan: PLAN }, { states: {}, entities: {}, devices: {}, areas: {} });
+  assert.ok(views.some((page) => page.path === "lights"));
 });

@@ -83,7 +83,7 @@ Each page starts with a drawing of the appliance:
 
 - **Sun and blinds** (below it): `custom:appliances-sun-card`. A compass with the house in its middle, the path of the sun today and the sun
   where it stands now; its direction and height, sunrise, highest point and sunset; and for each side of the house whether the sun is on it, at
-  which hours it can be, and its blinds with their position and slat angle. Trees, hills and other houses are not considered.
+  which hours it can be, and its blinds with their position and slat angle. Pergolas and screens in the garden have their own group. Trees, hills and other houses are not considered.
 
 ![Sun and blinds card](docs/sun-card.png)
 
@@ -165,6 +165,7 @@ Each page starts with a drawing of the appliance:
 - **Electrical Energy**: the power monitor and the load analysis, 24-hour history of power, current and voltage per phase, frequency
   and power factor, daily energy for 30 days, and the meter's registers (import, export, reactive, per phase and the
   tariffs in use, as far as their sensors are enabled).
+- **Lights** and **Alarm**: all lights, and all door, window and motion sensors, on your own floor plans. Shown only when `floor_plan` is configured.
 
 ## Installation
 
@@ -213,7 +214,7 @@ Options:
 | `ventilation_card` | | The same for the ventilation card (`title`, `entities`) |
 | `particle_card` | | The same for the air purifier card (`title`, `pm`, `entities`) |
 | `grenton` | | Grenton entity overrides by key (`co2`, `voc`, `water_pressure`, `water_valve`, `dhw_circulation_pump`, `floor_heating`, `thermostats`); `null` leaves one out |
-| `air_card` | | Options for the Air Quality page: `sensors`, `comfort`, `title` ([below](#air-quality)) |
+| `air_card` | | Options for the Air Quality page: `sensors`, `comfort`, `other_rooms`, `title` ([below](#air-quality)) |
 | `sun_card` | | Options for the sun and blinds card: `house_rotation`, `blinds`, `tilt_angles`, `title` ([below](#sun-and-blinds)); `null` hides it |
 | `energy_card` | | Options for the Electrical Energy page: `contracted_power`, `main_fuse`, `nominal_voltage`, `title`, `entities` ([below](#electrical-energy-hager)) |
 | `price_card` | | Options for the energy price card: `title`, `entities` ([below](#energy-prices-pstryk)) |
@@ -249,7 +250,16 @@ strategy:
     comfort: # the range graded Good; these are the defaults
       temperature: [20, 26] # °C
       humidity: [30, 60] # %
+    other_rooms: # outside the comfort of the home, with their own good range
+      Wine cellar: { temperature: [8, 14], humidity: [60, 80] }
+      Hobby room: {} # no range: temperature and humidity get no grade
+      Attic: null # lived in: back to the rooms of the home
 ```
+
+Rooms nobody lives in do not count in the means, grades, comfort diagram and checks of the home. They have their own table, "Other spaces", and
+their own row of buttons on the analysis card, which shows them alone and on their own scale. Rooms with garage, attic, basement, cellar,
+crawl space, shed, barn or greenhouse (or the Polish words) in their name belong there by default, and so does the room of the ventilation unit;
+`other_rooms` adds more rooms, gives one a range, or takes one out with `null`.
 
 The default temperature range spans the heating and cooling seasons of category II of EN 16798-1. Up to 2 °C or 10 % outside the range is Fair, up
 to 4 °C or 20 % Poor; these steps are the card's own. CO₂, VOC and dust use the limits of the ventilation and air purifier drawings. VOC in
@@ -270,12 +280,63 @@ strategy:
       cover.living_room_left: south # or north, east, west
       cover.studio: 250 # or the compass direction it faces: the nearest side is taken
       cover.kitchen: { side: east, name: Kitchen, tilt: sensor.kitchen_slats } # tilt and position: entities with 0-100 %
-      cover.pergola: null # leaves it out
+      cover.terrace_roof: { side: south, type: pergola } # or type: screen
+      cover.attic_window: null # leaves it out
     tilt_angles: [90, 0] # slat angle from flat at 0 % (closed) and 100 % (open) tilt; these are the defaults
 ```
 
+Pergolas and awnings, and covers in an area such as Garden or Terrace, are not window blinds: they have a "Garden" group of their own with the
+side they stand on, and are drawn beside the house on the compass. Names and areas decide; `type` (`pergola`, `screen` or `blind`) corrects it.
+A pergola is drawn with its slats turning from flat at 0 % to upright at 100 %.
+
 Home Assistant reports the tilt in percent, not in degrees, so the angle is calculated with `tilt_angles`. Set them to what your blinds do, for
 example `[90, -45]`.
+
+### Lights and alarm on floor plans
+
+Two pages drawn from `floor_plan`: **Lights** when a floor lists `lights`, **Alarm** when one lists `sensors`. Plans, names, entities and places are
+all in your dashboard configuration; the card brings none of its own.
+
+```yaml
+strategy:
+  type: custom:appliances
+  floor_plan:
+    tap: toggle # a tap on a light switches it; without this line it opens the details
+    lights_title: Lights # names of the pages, optional
+    alarm_title: Alarm
+    alarm_status: # a row of states above the plans: a name, or { name, level: alarm, warning or info }
+      binary_sensor.alarm_armed: Armed
+      binary_sensor.alarm_fire: Fire
+      binary_sensor.alarm_trouble: { name: Trouble, level: warning }
+    floors:
+      - name: Ground floor
+        north: 0 # optional arrow: degrees clockwise from the top of the plan
+        rooms: # corners as x, y, x, y… in any unit, x to the right and y down
+          Living room: [0, 0, 500, 0, 500, 400, 0, 400]
+          Hall: [515, 0, 800, 0, 800, 400, 515, 400]
+        outline: [-25, -25, 825, -25, 825, 425, -25, 425] # optional, drawn behind the rooms as the walls
+        windows: # optional lines: x, y of both ends
+          - [100, -12, 250, -12]
+        doors:
+          - [507, 150, 507, 240]
+        lights:
+          switch.living_ceiling: Living room # somewhere in the room, next to its other lights
+          light.living_lamp: { room: Living room, name: Reading lamp }
+          light.porch: { at: [900, 200], name: Porch } # at this point
+        sensors:
+          binary_sensor.living_window: { at: [100, -12, 250, -12], name: Living room window } # a line: drawn as this window or door
+          binary_sensor.hall_motion: { room: Hall, type: motion }
+          binary_sensor.hall_door: { at: [507, 150, 507, 240], type: door, invert: true } # invert: off means open
+      - name: Garden # a floor without rooms is a list
+        lights:
+          switch.garden_path: { name: Path }
+```
+
+The sensor `type` (`door`, `window`, `gate`, `motion`, `smoke`, `water`, `mail`, `bell` or `other`) comes from the device class or the name; set it where
+that is wrong. Instead of `rooms` a floor can have an `image` with its `size: [width, height]`; places are then in the same unit as the size. Files in
+the `www` folder of Home Assistant can be opened by anyone who knows the address, without a login, so keep a plan you want private as `rooms`.
+
+The icons of the marks are from [Material Design Icons](https://pictogrammers.com/library/mdi/) (Apache License 2.0).
 
 ### Electrical energy (Hager)
 

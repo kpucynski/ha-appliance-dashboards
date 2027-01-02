@@ -4,7 +4,7 @@
 // (appliances-air-quality-card, appliances-sun-card, appliances-air-analysis-card), and with a Hager energy meter an electrical energy page
 // (appliances-power-monitor-card, appliances-load-analysis-card), built from the entities of their integrations.
 
-export const VERSION = "0.5.0";
+export const VERSION = "0.6.0";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -766,8 +766,8 @@ export function purifierView(hass, options = {}) {
 
 // Only with sensors of the air indoors; outdoor ones alone make no page.
 export function airView(hass, { airCard = {}, sunCard = {}, grenton = {} } = {}) {
-  const { sensors: overrides, title, comfort } = airCard ?? {};
-  const sensors = airSensors(hass, { overrides, grenton });
+  const { sensors: overrides, other_rooms: otherRooms, title, comfort } = airCard ?? {};
+  const sensors = airSensors(hass, { overrides, otherRooms, grenton });
   if (!sensors.some((sensor) => sensor.place !== "outdoor")) return null;
   const wide = (type, options) => ({ type: "grid", column_span: 3, cards: [{ type: `custom:${type}`, ...options, ...(comfort && { comfort }), sensors, grid_options: FULL }] });
   const { blinds, ...sunOptions } = sunCard ?? {};
@@ -884,6 +884,7 @@ export async function generateDashboard(config, hass) {
       purifierView(hass, { particleCard: config.particle_card }),
       airView(hass, { airCard: config.air_card, sunCard: config.sun_card, grenton }),
       energyView(hass, { energyCard: config.energy_card, priceCard: config.price_card }),
+      ...floorPlanViews(config.floor_plan),
     ].filter(Boolean),
   };
 }
@@ -2137,6 +2138,7 @@ const TERMS = {
   air_pm25: "Fine dust up to 2.5 µm. Reaches deep into the lungs.",
   air_pm10: "Dust up to 10 µm, such as pollen and road dust.",
   air_rooms: "The lamp shows the grade of each value. Tap a value for its history.",
+  air_others: "Rooms nobody lives in. They do not change the grades and means of the home.",
   dew_point: "Surfaces colder than this get wet.",
   water: "Grams of water in each cubic metre of air.",
   comfort: "The green field is the comfort range. Dots outside it are orange.",
@@ -2159,6 +2161,9 @@ const TERMS = {
   azimuth: "Compass direction of the sun: 90° is east, 180° south.",
   elevation: "Angle of the sun above the horizon.",
   sun_hours: "When the sun can reach this wall. Trees and other houses are not considered.",
+  plan_on: "With the time since each was switched on.",
+  plan_changes: "Since the last start of Home Assistant.",
+  garden: "Sun or shade is that of the house side each stands on.",
   blind_side: "Set the side of these blinds in the dashboard configuration.",
   life_tariff: "Share of each tariff in all energy.",
   life_reactive: "All reactive energy, from coils and from capacitors.",
@@ -3436,6 +3441,8 @@ const AIR_CLASSES = {
 const AIR_OTHER_CLASSES = ["pm1", "pm4", "carbon_monoxide", "nitrogen_dioxide", "nitrogen_monoxide", "nitrous_oxide", "ozone", "sulphur_dioxide", "radon", "aqi"];
 const AIR_PLACES = { extract: "Extract air", supply: "Supply air", outdoor: "Outdoors" };
 const INDOOR = ["room", "extract"];
+// Rooms nobody lives in, by name (some are Polish). They have the place "other" and stay out of the comfort of the home.
+const OTHER_ROOMS = (text) => /^ventilation_unit_room$/.test(text) || words("garage|attic|basement|cellar|crawl_?space|shed|barn|greenhouse|garaz|strych|piwnica|ziemianka|szopa|szklarnia").test(text);
 
 // The integrations of these dashboards measure mostly water and machines: only the air sensors listed here count.
 // Translation key: kind, place, name of the room.
@@ -3488,8 +3495,17 @@ function nameOfRoom(friendly, device) {
 
 // All air sensors of the home as { entity, attribute, kind, place, room }, best source first for each room and kind.
 // overrides, by entity ID: a room name, "outdoor", "supply" or "extract", { room, place, kind }, or null to leave it out.
-export function airSensors(hass, { overrides = {}, grenton = {} } = {}) {
+// otherRooms, by room name: the good range by kind of a room outside the comfort of the home, or null for a part of the home.
+export function airSensors(hass, { overrides = {}, otherRooms, grenton = {} } = {}) {
   const overridden = overrides ?? {};
+  const listed = new Map(Object.entries(otherRooms ?? {}).map(([room, ranges]) => [plain(room) || room, ranges]));
+  // Without a range of its own such a room gets no grade for temperature and humidity: that of the home would be wrong.
+  const other = (room) => {
+    const key = plain(room) || room;
+    if (listed.has(key) ? listed.get(key) === null : !OTHER_ROOMS(key)) return {};
+    const ranges = listed.get(key) ?? {};
+    return { place: "other", comfort: Object.fromEntries(Object.keys(COMFORT).map((kind) => [kind, validRange(ranges[kind]) ? ranges[kind] : false])) };
+  };
   const areas = hass.areas ?? {};
   const areaNames = new Map(Object.values(areas).map((area) => [plain(area.name), area.name]));
   const preferred = new Set(Object.values(areas).flatMap((area) => [area.temperature_entity_id, area.humidity_entity_id]).filter(Boolean));
@@ -3587,10 +3603,11 @@ export function airSensors(hass, { overrides = {}, grenton = {} } = {}) {
     .sort((a, b) => a.rank - b.rank || a.entity.localeCompare(b.entity))
     .flatMap(({ rank, spare, deviceName, derived, ...sensor }) => {
       if (sensor.place in AIR_PLACES) sensor.room = AIR_PLACES[sensor.place];
+      else Object.assign(sensor, other(sensor.room));
       const key = () => `${sensor.place}|${plain(sensor.room) || sensor.room}|${sensor.kind}`;
       if (taken.has(key())) {
         // One reference is enough outside the rooms, and a thermostat adds nothing to the sensor of its room.
-        if (sensor.place !== "room" || spare) return [];
+        if (sensor.place in AIR_PLACES || spare) return [];
         const { room } = sensor;
         sensor.room = `${room} · ${deviceName}`;
         if (taken.has(key())) sensor.room = `${room} · ${derived}`;
@@ -3634,10 +3651,10 @@ const AIR_WORDS = ["Good", "Fair", "Poor", "Very poor"];
 const EAQI_WORDS = ["Good", "Fair", "Moderate", "Poor", "Very poor", "Extremely poor"];
 const NO_GRADE = { level: -1, word: "–", color: "var(--disabled-text-color, #9e9e9e)" };
 
-const comfortRange = (kind, comfort) => {
-  const range = comfort?.[kind];
-  return Array.isArray(range) && finite(...range) && range[0] < range[1] ? range : COMFORT[kind];
-};
+const validRange = (range) => Array.isArray(range) && finite(...range) && range[0] < range[1];
+const comfortRange = (kind, comfort) => (validRange(comfort?.[kind]) ? comfort[kind] : COMFORT[kind]);
+// false in place of a range: no grade.
+const isGraded = (kind, comfort) => !(kind in COMFORT && comfort?.[kind] === false);
 
 // All grades of a quantity, best first.
 export const airScale = (kind) =>
@@ -3646,7 +3663,7 @@ export const airScale = (kind) =>
     : AIR_WORDS.map((word, level) => ({ level, word, color: AIR_COLORS[level] }));
 
 export function airGrade(kind, value, comfort) {
-  if (!Number.isFinite(value)) return NO_GRADE;
+  if (!Number.isFinite(value) || !isGraded(kind, comfort)) return NO_GRADE;
   const scale = airScale(kind);
   const pick = (level) => scale[level === -1 ? scale.length - 1 : level];
   if (COMFORT[kind]) {
@@ -3682,17 +3699,17 @@ export function cornerHumidity(temperature, humidity, outdoor) {
   return Math.min(100, (100 * vapour(temperature, humidity)) / vapour(surface));
 }
 
-// The present readings by room, rooms first, then the ducts and outdoors.
+// The present readings by room, rooms first, then the ducts, outdoors and the rooms outside the home.
 export function airRooms(hass, sensors) {
   const rooms = new Map();
   for (const sensor of sensors) {
     const key = `${sensor.place}|${sensor.room}`;
-    if (!rooms.has(key)) rooms.set(key, { room: sensor.room, place: sensor.place, values: {}, entities: {} });
+    if (!rooms.has(key)) rooms.set(key, { room: sensor.room, place: sensor.place, values: {}, entities: {}, ...(sensor.comfort && { comfort: sensor.comfort }) });
     const row = rooms.get(key);
     row.values[sensor.kind] = airValue(hass, sensor);
     row.entities[sensor.kind] = sensor.entity;
   }
-  const order = ["room", "extract", "supply", "outdoor"];
+  const order = ["room", "extract", "supply", "outdoor", "other"];
   return [...rooms.values()]
     .map((row) => ({ ...row, dew: dewPoint(row.values.temperature, row.values.humidity), water: absoluteHumidity(row.values.temperature, row.values.humidity) }))
     .sort((a, b) => order.indexOf(a.place) - order.indexOf(b.place));
@@ -3779,16 +3796,19 @@ export class AppliancesAirQualityCard extends MeasuredCard {
     this._paint(this._html(rows));
   }
 
-  _html(rows) {
+  _html(all) {
     const fmt = numberFormat(this._hass);
     const { comfort } = this._config;
+    const rows = all.filter((row) => row.place !== "other");
+    const others = all.filter((row) => row.place === "other");
     const kinds = AIR_KEYS.filter((kind) => rows.some((row) => kind in row.entities));
     const summaries = Object.fromEntries(kinds.map((kind) => [kind, airSummary(rows, kind, comfort)]));
     const present = kinds.filter((kind) => summaries[kind]);
     const shell = (chip, content) => `<ha-card class="${this._hass.themes?.darkMode ? "dark" : ""}">
         <div class="header"><span class="title">${escapeHtml(this._config.title ?? "Air quality")}</span>
-          <span class="model">${chip ? `${rows.filter((row) => row.place === "room").length} rooms, ${rows.reduce((sum, row) => sum + Object.keys(row.entities).length, 0)} readings` : ""}</span>${chip}</div>${content}</ha-card>`;
-    if (!present.length) return shell("", '<div class="note">No air sensor reports a value now.</div>');
+          <span class="model">${chip ? `${rows.filter((row) => row.place === "room").length} rooms, ${all.reduce((sum, row) => sum + Object.keys(row.entities).length, 0)} readings` : ""}</span>${chip}</div>${content}</ha-card>`;
+    const apart = others.length ? this._others(others, fmt) : "";
+    if (!present.length) return shell("", `<div class="note">No air sensor${apart ? " of the home" : ""} reports a value now.</div>${apart && `<div class="panels monitor">${apart}</div>`}`);
     // Each scale has its own number of steps, so they are compared by the share of the way to the worst one.
     const worst = present
       .map((kind) => ({ kind, ...summaries[kind].worst }))
@@ -3804,6 +3824,7 @@ export class AppliancesAirQualityCard extends MeasuredCard {
         <div class="kpis">${present.map((kind) => this._kpi(kind, summaries[kind], outdoor, fmt)).join("")}</div>
         <div class="panels monitor">
           ${this._table(rows, rooms, kinds, fmt)}
+          ${apart}
           ${points.length ? this._comfort(points, half, fmt) : ""}
           ${this._checks(rooms, present, summaries, outdoor, points.length ? "half" : "full", fmt)}
         </div>`);
@@ -3824,26 +3845,36 @@ export class AppliancesAirQualityCard extends MeasuredCard {
         <span>${escapeHtml(detail)}</span>${Number.isFinite(out) ? `<span>outdoors ${fmt(out, digits)} ${unit}</span>` : ""}</div>`;
   }
 
-  _table(rows, rooms, kinds, fmt) {
+  // Garage, cellar and the like: shown with their own ranges, without a part in the figures above.
+  _others(rows, fmt) {
+    const kinds = AIR_KEYS.filter((kind) => rows.some((row) => kind in row.entities));
+    const ranges = rows.flatMap((row) => Object.keys(COMFORT)
+      .filter((kind) => kind in row.entities && row.comfort?.[kind])
+      .map((kind) => `${row.room} ${row.comfort[kind].map((value) => fmt(value)).join(" to ")} ${AIR_KINDS[kind].unit}`));
+    return this._table(rows, [], kinds, fmt, term("Other spaces", "air_others"), "not counted in the home",
+      ranges.length ? `Good range: ${ranges.join("; ")}.` : "");
+  }
+
+  _table(rows, rooms, kinds, fmt, title = term("Rooms", "air_rooms"), about = "present readings", note = "") {
     const dew = rows.some((row) => Number.isFinite(row.dew));
     const cell = (row, kind) => {
       const value = row.values[kind];
       if (!(kind in row.entities)) return "<td></td>";
       // Comfort is a matter of rooms: ducts and outdoors get no grade for temperature and humidity.
-      const grade = kind in COMFORT && row.place !== "room" && row.place !== "extract" ? null : airGrade(kind, value, this._config.comfort);
+      const grade = kind in COMFORT && ["supply", "outdoor"].includes(row.place) || !isGraded(kind, row.comfort) ? null : airGrade(kind, value, row.comfort ?? this._config.comfort);
       return `<td class="value" data-entity="${escapeHtml(row.entities[kind])}"${grade && grade.level >= 0 ? ` data-tip="${gradeText(grade)}"` : ""}>${
         grade ? `<i class="lamp" style="background:${grade.color}"></i>` : ""}${fmt(value, AIR_KINDS[kind].digits)}</td>`;
     };
     const line = (row) => {
       const index = rooms.find((room) => room.room === row.room && room.place === row.place)?.index;
-      return `<tr class="${INDOOR.includes(row.place) ? "" : "apart"}"><td><span class="index">${index ?? ""}</span>${escapeHtml(row.room)}</td>
+      return `<tr class="${[...INDOOR, "other"].includes(row.place) ? "" : "apart"}"><td>${rooms.length ? `<span class="index">${index ?? ""}</span>` : ""}${escapeHtml(row.room)}</td>
           ${kinds.map((kind) => cell(row, kind)).join("")}${dew ? `<td>${Number.isFinite(row.dew) ? fmt(row.dew, 1) : ""}</td><td>${Number.isFinite(row.water) ? fmt(row.water, 1) : ""}</td>` : ""}</tr>`;
     };
-    return `<div class="panel rooms"><h3>${term("Rooms", "air_rooms")} <span>present readings</span></h3>
+    return `<div class="panel rooms"><h3>${title} <span>${about}</span></h3>
         <div class="table"><table>
           <tr><th>Room</th>${kinds.map((kind) => `<th>${kindTerm(kind)}<br>${AIR_KINDS[kind].unit}</th>`).join("")}${dew ? `<th>${term("Dew point", "dew_point")}<br>°C</th><th>${term("Water", "water")}<br>g/m³</th>` : ""}</tr>
           ${rows.map(line).join("")}
-        </table></div></div>`;
+        </table></div>${note && `<div class="note">${escapeHtml(note)}</div>`}</div>`;
   }
 
   _comfort(points, width, fmt) {
@@ -4095,17 +4126,21 @@ export class AppliancesAirAnalysisCard extends RecorderCard {
     if (!this._data) return shell('<div class="note">Loading history…</div>');
     if (this._data.error) return shell('<div class="note">The history could not be read. The card needs the Home Assistant recorder and tries again in 5 minutes.</div>');
     const all = this._data.rows.filter((series) => series.hours.size || series.quarters.size);
-    const kinds = AIR_KEYS.filter((kind) => indoorFirst(all.filter((series) => series.kind === kind)).length);
+    const kinds = AIR_KEYS.filter((kind) => indoorFirst(all.filter((series) => series.kind === kind)).length || all.some((series) => series.kind === kind && series.place === "other"));
     if (!kinds.length) return shell('<div class="note">No history yet. Home Assistant records the first values within an hour.</div>');
     const kind = kinds.includes(this._kind) ? this._kind : kinds[0];
-    const series = indoorFirst(all.filter((item) => item.kind === kind));
+    const home = indoorFirst(all.filter((item) => item.kind === kind));
+    // A room outside the home is shown alone, on its own scale.
+    const others = all.filter((item) => item.kind === kind && item.place === "other");
+    const apart = others.find((item) => item.room === this._room) ?? (home.length ? undefined : others[0]);
+    const series = apart ? [apart] : home;
     const outdoor = all.find((item) => item.kind === kind && item.place === "outdoor");
     const room = series.find((item) => item.room === this._room);
 
     const zone = this._hass.locale?.time_zone === "server" ? this._hass.config?.time_zone : undefined;
     const language = this._hass.locale?.language ?? "en";
     const dayName = (date, options) => new Intl.DateTimeFormat(language, { timeZone: "UTC", ...options }).format(Date.parse(`${date}T12:00:00Z`));
-    const context = { kind, ...AIR_KINDS[kind], zone, dayName, fmt: numberFormat(this._hass), comfort: this._config.comfort, now: this._data.at };
+    const context = { kind, ...AIR_KINDS[kind], zone, dayName, fmt: numberFormat(this._hass), comfort: apart ? apart.comfort : this._config.comfort, now: this._data.at };
     const button = (pick, value, text, pressed) => `<button data-pick="${pick}" data-value="${escapeHtml(value)}" aria-pressed="${pressed}">${escapeHtml(text)}</button>`;
     const inner = (this._width ?? 1000) - 34;
     const wide = Math.max(260, inner - 26);
@@ -4116,7 +4151,8 @@ export class AppliancesAirAnalysisCard extends RecorderCard {
     const week = (item) => [...item.hours].filter(([start]) => start >= context.now - 7 * DAY).map(([, value]) => value);
     return shell(`
         <div class="picks"><span>Quantity</span>${kinds.map((key) => button("kind", key, AIR_KINDS[key].name, key === kind)).join("")}</div>
-        ${series.length > 1 ? `<div class="picks"><span>Room</span>${button("room", "", "All rooms", !room)}${series.map((item) => button("room", item.room, item.room, item === room)).join("")}</div>` : ""}
+        ${home.length + others.length > 1 ? `<div class="picks"><span>Room</span>${home.length > 1 ? button("room", "", "All rooms", !room) : ""}${home.map((item) => button("room", item.room, item.room, item === room || home.length === 1 && !apart)).join("")}</div>` : ""}
+        ${others.length && home.length + others.length > 1 ? `<div class="picks"><span>${term("Other", "air_others")}</span>${others.map((item) => button("room", item.room, item.room, item === apart)).join("")}</div>` : ""}
         <div class="panels analysis">
           ${this._trend(series, room, outdoor, wide, context)}
           ${this._distribution(subject.flatMap(week), room?.room ?? (series.length > 1 ? "all rooms" : series[0].room), half, context)}
@@ -4154,7 +4190,8 @@ export class AppliancesAirAnalysisCard extends RecorderCard {
     const band = series.length > 1
       ? runs(rows.map((row) => [row.start, row])).map((run) => `<path class="band" d="M${run.map(([start, row]) => at([start, row.high.value])).join(" L")} L${[...run].reverse().map(([start, row]) => at([start, row.low.value])).join(" L")} Z"/>`).join("")
       : "";
-    const limits = kind in COMFORT ? comfortRange(kind, comfort) : [kind === "pm25" ? 5 : kind === "pm10" ? 15 : AIR_LIMITS[kind][0]];
+    const graded = isGraded(kind, comfort);
+    const limits = !graded ? [] : kind in COMFORT ? comfortRange(kind, comfort) : [kind === "pm25" ? 5 : kind === "pm10" ? 15 : AIR_LIMITS[kind][0]];
     const slot = x(first + QUARTER) - x(first);
     const everyHours = width < 500 ? 6 : 3;
     const hits = rows.map((row) => {
@@ -4173,7 +4210,7 @@ export class AppliancesAirAnalysisCard extends RecorderCard {
     const key = (color, text) => `<span><i class="key" style="background:${color}"></i>${text}</span>`;
     return `<div class="panel wide"><h3>${kindTerm(kind)} <span>last 24 h, 15-minute means in ${unit}</span></h3>
         <div class="legend">${series.length > 1 ? key("color-mix(in srgb, var(--muted) 30%, transparent)", "Lowest to highest room") + key("var(--primary-text-color)", "Mean of the rooms") : ""}
-          ${room ? key("var(--l1)", escapeHtml(room.room)) : ""}${drawOutdoor ? key("var(--l2)", "Outdoors") : ""}<span>${term("Dashed: limit of Good", "air_limit")}</span></div>
+          ${room ? key("var(--l1)", escapeHtml(room.room)) : ""}${drawOutdoor ? key("var(--l2)", "Outdoors") : ""}${graded ? `<span>${term("Dashed: limit of Good", "air_limit")}</span>` : ""}</div>
         <svg viewBox="0 0 ${width} 232" role="img" aria-label="${AIR_KINDS[kind].name} in the last 24 hours">
           ${yAxis(low, high, y, left, right, fmt)}${band}
           ${limits.filter((value) => value > low && value < high).map((value) => `<path class="limit guide" d="M${left},${y(value).toFixed(1)} H${right}"/>`).join("")}
@@ -4197,14 +4234,14 @@ export class AppliancesAirAnalysisCard extends RecorderCard {
     const marks = bins.map((bin, n) => {
       const grade = airGrade(kind, (bin.from + bin.to) / 2, comfort);
       const x = left + n * slot + (slot - bar) / 2;
-      const tip = `${fmt(bin.from, places)} to ${fmt(bin.to, places)} ${unit}\n${fmt(100 * bin.share, 1)} % of the hours\n${gradeText(grade)}`;
+      const tip = `${fmt(bin.from, places)} to ${fmt(bin.to, places)} ${unit}\n${fmt(100 * bin.share, 1)} % of the hours${grade.level >= 0 ? `\n${gradeText(grade)}` : ""}`;
       return `${bin.count ? `<rect x="${x.toFixed(1)}" y="${y(100 * bin.share).toFixed(1)}" width="${bar.toFixed(1)}" height="${(bottom - y(100 * bin.share)).toFixed(1)}" rx="2" fill="${grade.color}"/>` : ""}
         ${n % every === 0 ? `<text class="small" x="${(left + n * slot).toFixed(1)}" y="${bottom + 16}" text-anchor="middle">${fmt(bin.from, places)}</text>` : ""}
         <rect class="hit" x="${(left + n * slot).toFixed(1)}" y="${top}" width="${slot.toFixed(1)}" height="${bottom - top}" data-tip="${escapeHtml(tip)}"/>`;
     });
     const figure = (label, key, value) => `<div><span>${term(label, key)}</span><b>${fmt(value, digits)} <small>${unit}</small></b></div>`;
     return `<div class="panel"><h3>${term("Distribution", "distribution")} <span>${escapeHtml(name)}, % of the hours of 7 days</span></h3>
-        ${this._gradeLegend(kind)}
+        ${isGraded(kind, comfort) ? this._gradeLegend(kind) : ""}
         <svg viewBox="0 0 ${width} 192" role="img" aria-label="Histogram of ${AIR_KINDS[kind].name} over 7 days">${yAxis(0, high, y, left, right, fmt)}${marks.join("")}</svg>
         <div class="stats">${figure("Lowest 5 %", "p5", quantile(sorted, 0.05))}${figure("Median", "median", quantile(sorted, 0.5))}${figure("Highest 5 %", "p95", quantile(sorted, 0.95))}</div></div>`;
   }
@@ -4280,7 +4317,8 @@ export class AppliancesAirAnalysisCard extends RecorderCard {
     const step = tickStep(high - low, Math.max(2, (right - left) / 60));
     const ticks = [];
     for (let n = Math.ceil(low / step); n * step <= high; n += 1) ticks.push(n * step);
-    const range = kind in COMFORT ? comfortRange(kind, comfort) : [-Infinity, kind === "pm25" ? 5 : kind === "pm10" ? 15 : AIR_LIMITS[kind][0]];
+    const graded = isGraded(kind, comfort);
+    const range = !graded ? [0, 0] : kind in COMFORT ? comfortRange(kind, comfort) : [-Infinity, kind === "pm25" ? 5 : kind === "pm10" ? 15 : AIR_LIMITS[kind][0]];
     const longest = Math.floor(labelWidth / 6.4);
     const rows = figures.map(({ room, entity, marks, now }, n) => {
       const y = n * row + row / 2;
@@ -4292,7 +4330,7 @@ export class AppliancesAirAnalysisCard extends RecorderCard {
         <rect class="hit" x="0" y="${n * row}" width="${width}" height="${row}" data-entity="${escapeHtml(entity)}" data-tip="${escapeHtml(tip)}"/>`;
     });
     return `<div class="panel"><h3>${term("Range by room", "air_range")} <span>7 days, in ${unit}</span></h3>
-        <div class="legend"><span><i class="key" style="background:color-mix(in srgb, var(--l1) 45%, transparent)"></i>${term("Middle half", "air_half")}</span><span>${term("Line: 90 % of the time", "air_most")}</span><span><i class="key" style="background:var(--l2);border-radius:50%"></i>Now</span><span><i class="key" style="background:color-mix(in srgb, var(--good) 15%, transparent)"></i>Good</span></div>
+        <div class="legend"><span><i class="key" style="background:color-mix(in srgb, var(--l1) 45%, transparent)"></i>${term("Middle half", "air_half")}</span><span>${term("Line: 90 % of the time", "air_most")}</span><span><i class="key" style="background:var(--l2);border-radius:50%"></i>Now</span>${graded ? '<span><i class="key" style="background:color-mix(in srgb, var(--good) 15%, transparent)"></i>Good</span>' : ""}</div>
         <svg viewBox="0 0 ${width} ${bottom + 20}" role="img" aria-label="Range of ${AIR_KINDS[kind].name} in each room over 7 days">
           ${clamp(range[1]) > clamp(range[0]) ? `<rect class="comfort" x="${clamp(range[0]).toFixed(1)}" y="0" width="${(clamp(range[1]) - clamp(range[0])).toFixed(1)}" height="${bottom}"/>` : ""}
           ${ticks.map((tick) => `<path class="axis" d="M${x(tick).toFixed(1)},0 V${bottom}"/><text class="small" x="${x(tick).toFixed(1)}" y="${bottom + 16}" text-anchor="middle">${fmt(tick, step < 1 ? 1 : 0)}</text>`).join("")}
@@ -4301,6 +4339,7 @@ export class AppliancesAirAnalysisCard extends RecorderCard {
   }
 
   _classes(rooms, { kind, fmt, comfort }) {
+    if (!isGraded(kind, comfort)) return "";
     const rows = rooms.filter((room) => room.values.length).map(({ room, values }) => {
       const counts = airScale(kind).map((grade) => ({ ...grade, share: (100 * values.filter((value) => airGrade(kind, value, comfort).level === grade.level).length) / values.length }));
       return { room, counts };
@@ -4373,13 +4412,17 @@ const SIDE_WORDS = {
   south: words("south(?:ern)?|poludnie|poludniow[aey]"), west: words("west(?:ern)?|zachod|zachodni[aey]?"),
 };
 const NOT_BLIND = words("gate|garage|door|brama|bramy|garaz|garazowa|furtka|drzwi|damper|valve");
+// Covers in the garden: a roof of slats, or a fabric that comes down from a pergola. Some words are Polish.
+const PERGOLA_NAME = words("pergola|pergoli|pergole|louv(?:er|re)d_roof");
+const SCREEN_NAME = words("awning|markiza|markizy");
+const COVER_TYPES = ["blind", "pergola", "screen"];
 const NOT_BLIND_CLASSES = ["garage", "gate", "door", "damper"];
 
 // The facing of each side of the house, whose north side is turned by some degrees clockwise.
 export const houseWalls = (rotation = 0) => Object.fromEntries(SIDES.map((side, n) => [side, turn(n * 90 + (Number(rotation) || 0))]));
 
-// The blinds as { entity, name, side }. overrides, by entity ID: a side, a compass direction in degrees,
-// { side, name, position, tilt } (the last two are entities for covers that do not report them), or null to leave one out.
+// The blinds as { entity, name, side }, those in the garden with a type. overrides, by entity ID: a side, a compass direction in degrees,
+// { side, name, type, position, tilt } (the last two are entities for covers that do not report them), or null to leave one out.
 export function houseBlinds(hass, { overrides, rotation } = {}) {
   const set = overrides ?? {};
   const walls = houseWalls(rotation);
@@ -4400,7 +4443,10 @@ export function houseBlinds(hass, { overrides, rotation } = {}) {
     const named = SIDES.filter((side) => SIDE_WORDS[side].test(text));
     const direction = wanted.side ?? (named.length === 1 ? named[0] : undefined);
     const side = SIDES.includes(direction) ? direction : Number.isFinite(direction) ? nearest(direction) : undefined;
-    blinds.push({ entity: id, name: wanted.name ?? friendly, ...(side && { side }), ...(wanted.position && { position: wanted.position }), ...(wanted.tilt && { tilt: wanted.tilt }) });
+    const area = hass.areas?.[hass.entities?.[id]?.area_id ?? hass.devices?.[hass.entities?.[id]?.device_id]?.area_id]?.name;
+    const guess = PERGOLA_NAME.test(text) ? "pergola" : attributes.device_class === "awning" || SCREEN_NAME.test(text) || OUTDOOR_AREA.test(plain(area)) ? "screen" : "blind";
+    const type = COVER_TYPES.includes(wanted.type) ? wanted.type : guess;
+    blinds.push({ entity: id, name: wanted.name ?? friendly, ...(side && { side }), ...(type !== "blind" && { type }), ...(wanted.position && { position: wanted.position }), ...(wanted.tilt && { tilt: wanted.tilt }) });
   }
   return blinds.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 }
@@ -4450,6 +4496,9 @@ const SUN_STYLE = `
   .frame { fill: none; stroke: var(--muted); stroke-width: 2; } .cover { fill: var(--muted); opacity: 0.35; }
   .slat { stroke: var(--primary-text-color); stroke-width: 2; stroke-linecap: round; opacity: 0.75; }
   .profile { fill: none; stroke: var(--line); }
+  .post { fill: none; stroke: var(--muted); stroke-width: 3; stroke-linecap: round; } .cover.screen { opacity: 0.6; }
+  .pergola { fill: var(--muted); fill-opacity: 0.25; stroke: var(--muted); stroke-dasharray: 3 2; } .pergola.lit { fill: var(--sun); stroke: var(--sun); }
+  .screen-line { stroke: var(--primary-text-color); stroke-width: 3; }
   .monitor > .compass { grid-column: 1 / -1; }
   @container (min-width: 1000px) { .monitor > .compass { grid-column: span 6; } }
 `;
@@ -4481,7 +4530,8 @@ export class AppliancesSunCard extends MeasuredCard {
     this._paint(this._html(blinds, now));
   }
 
-  _html(blinds, now) {
+  _html(all, now) {
+    const blinds = all.filter((cover) => !cover.type);
     const { latitude, longitude, time_zone: home } = this._hass.config ?? {};
     const shell = (chip, content) => `<ha-card class="${this._hass.themes?.darkMode ? "dark" : ""}">
         <div class="header"><span class="title">${escapeHtml(this._config.title ?? "Sun and blinds")}</span><span class="model"></span>${chip}</div>${content}</ha-card>`;
@@ -4500,10 +4550,11 @@ export class AppliancesSunCard extends MeasuredCard {
     const check = (name, value, detail = "", state = "") => `<div class="check"><i class="lamp" style="visibility:hidden"></i><span>${name}</span><b>${value}</b><small>${detail}</small><small class="state">${state}</small></div>`;
     const inner = (this._width ?? 1000) - 34;
     const half = inner >= 620 && inner < 1000 ? inner - 26 : inner >= 1000 ? (inner - 12) / 2 - 26 : Math.max(260, inner - 26);
+    const garden = all.filter((cover) => cover.type);
     const loose = blinds.filter((blind) => !blind.side);
     return shell(`<span class="chip"${entity}><i class="lamp" style="background:${up ? "var(--sun)" : "var(--muted)"}"></i>${up ? `Sun on the ${sunny.join(" and ")} ${sunny.length > 1 ? "sides" : "side"}` : "Sun is down"}</span>`, `
         <div class="panels monitor">
-          <div class="panel compass"><h3>${term("Sun and house", "sun_compass")} <span>north is up</span></h3>${this._compass(sun, day, walls, lit, up, clock, fmt)}</div>
+          <div class="panel compass"><h3>${term("Sun and house", "sun_compass")} <span>north is up</span></h3>${this._compass(sun, day, walls, lit, up, garden, clock, fmt)}</div>
           <div class="panel compass"><h3>${term("Sun today", "sun_today")} <span>${clock(now)}</span></h3>
             ${check(term("Direction", "azimuth"), `${fmt(sun.azimuth)}° ${compassPoint(sun.azimuth)}`)}
             ${check(term("Height", "elevation"), `${fmt(sun.elevation, 1)}°`, up ? "above the horizon" : "below the horizon", `highest today ${fmt(day.noon.elevation, 1)}°`)}
@@ -4512,8 +4563,28 @@ export class AppliancesSunCard extends MeasuredCard {
             ${this._height(sun, day, now, up, half, clock, fmt)}
           </div>
           ${SIDES.map((side) => this._side(side, walls[side], lit[side], sun, day.spans[side], blinds.filter((blind) => blind.side === side), clock, fmt)).join("")}
+          ${garden.length ? `<div class="panel full"><h3>${term("Garden", "garden")} <span>pergolas and screens</span></h3><div class="blinds">${garden.map((cover) => this._gardenCover(cover, lit[cover.side], up, fmt)).join("")}</div></div>` : ""}
           ${loose.length ? `<div class="panel full"><h3>${term("Blinds without a side", "blind_side")}</h3><div class="blinds">${loose.map((blind) => this._blind(blind, false, fmt)).join("")}</div></div>` : ""}
         </div>`);
+  }
+
+  // A pergola from the side with its slats, or a screen from the front; the side of the house decides on sun or shade.
+  _gardenCover({ entity, name, side, type, position, exact, moving }, lit, up, fmt) {
+    const known = Number.isFinite(position);
+    const share = known ? position / 100 : 0;
+    const turned = share * 90 * RAD;
+    const slats = Array.from({ length: 7 }, (_, n) => {
+      const [x, dx, dy] = [14 + n * 12.7, 6 * Math.cos(turned), 6 * Math.sin(turned)];
+      return `<path class="slat" d="M${(x - dx).toFixed(1)},${(12 + dy).toFixed(1)} L${(x + dx).toFixed(1)},${(12 - dy).toFixed(1)}"/>`;
+    }).join("");
+    const drawing = type === "pergola"
+      ? `<rect class="pane${lit ? " lit" : ""}" x="6" y="21" width="92" height="56"/><path class="post" d="M6,21 H98 M8,21 V77 M96,21 V77"/>${known ? slats : ""}`
+      : `<rect class="pane${lit ? " lit" : ""}" x="6" y="8" width="92" height="69"/>${known && share < 1 ? `<rect class="cover screen" x="8" y="8" width="88" height="${(69 * (1 - share)).toFixed(1)}"/>` : ""}<path class="post" d="M6,6 H98 M8,6 V77 M96,6 V77"/>`;
+    const state = !known ? "–" : exact ? `${fmt(position)} % open` : position ? "Open" : "Closed";
+    const place = side ? `${SIDE_NAMES[side]}, ${up ? (lit ? "in the sun" : "in the shade") : "sun is down"}` : "Side not set";
+    return `<div class="blind" data-entity="${escapeHtml(entity)}" data-tip="${escapeHtml([name, state, place, moving && `Now ${moving}`].filter(Boolean).join("\n"))}">
+        <svg viewBox="0 0 104 78" aria-hidden="true">${drawing}</svg>
+        <span>${escapeHtml(name)}</span><b>${state}</b><small>${place}</small>${moving ? `<small>${moving}</small>` : ""}</div>`;
   }
 
   // The height of the sun over the day.
@@ -4532,7 +4603,7 @@ export class AppliancesSunCard extends MeasuredCard {
   }
 
   // Sky seen from above: the horizon is the outer ring, straight up is the middle.
-  _compass(sun, day, walls, lit, up, clock, fmt) {
+  _compass(sun, day, walls, lit, up, garden, clock, fmt) {
     const [c, radius] = [200, 150];
     const at = (azimuth, r) => [c + r * Math.sin(azimuth * RAD), c - r * Math.cos(azimuth * RAD)];
     const text = (values) => values.map((value) => value.toFixed(1)).join(",");
@@ -4555,12 +4626,23 @@ export class AppliancesSunCard extends MeasuredCard {
     }).join("");
     const half = 30;
     const corners = { north: [-half, -half, half, -half], east: [half, -half, half, half], south: [half, half, -half, half], west: [-half, half, -half, -half] };
+    // Pergolas stand against their side of the house, screens as a line at the outer edge.
+    const outside = SIDES.map((side, n) => {
+      const here = garden.filter((cover) => cover.side === side);
+      const pergolas = here.filter((cover) => cover.type === "pergola");
+      const width = (2 * half) / Math.max(1, pergolas.length);
+      const tip = (cover) => escapeHtml(`${cover.name}\n${SIDE_NAMES[side]} side`);
+      const roofs = pergolas.map((cover, k) => `<rect class="pergola${lit[side] ? " lit" : ""}" x="${(-half + k * width + 2).toFixed(1)}" y="${-half - 19}" width="${(width - 4).toFixed(1)}" height="15" data-tip="${tip(cover)}"/>`);
+      const screens = here.filter((cover) => cover.type === "screen").map((cover) => `<path class="screen-line" d="M${-half},${-half - 23} H${half}" data-tip="${tip(cover)}"/>`);
+      return here.length ? `<g transform="rotate(${n * 90})">${roofs.join("")}${screens.join("")}</g>` : "";
+    }).join("");
     const house = `<g transform="translate(${c} ${c}) rotate(${walls.north.toFixed(1)})"><rect class="house-body" x="${-half}" y="${-half}" width="${2 * half}" height="${2 * half}"/>
         <path class="roof" d="M${-half},${-half} L${half},${half} M${half},${-half} L${-half},${half}"/>
-        ${SIDES.map((side) => `<path class="wall${lit[side] ? " lit" : ""}" d="M${corners[side].slice(0, 2)} L${corners[side].slice(2)}" data-tip="${SIDE_NAMES[side]} side, faces ${fmt(walls[side])}°\n${lit[side] ? "In the sun" : "In the shade"}"/>`).join("")}</g>`;
+        ${SIDES.map((side) => `<path class="wall${lit[side] ? " lit" : ""}" d="M${corners[side].slice(0, 2)} L${corners[side].slice(2)}" data-tip="${SIDE_NAMES[side]} side, faces ${fmt(walls[side])}°\n${lit[side] ? "In the sun" : "In the shade"}"/>`).join("")}${outside}</g>`;
     const [x, y] = up ? sky(sun) : at(sun.azimuth, radius);
     const distance = Math.hypot(x - c, y - c);
-    const ray = up && distance > 70 ? `<path class="ray" d="M${text([x, y])} L${text([c + ((x - c) * 50) / distance, c + ((y - c) * 50) / distance])}"/>` : "";
+    const reach = garden.some((cover) => cover.side) ? 58 : 50;
+    const ray = up && distance > reach + 20 ? `<path class="ray" d="M${text([x, y])} L${text([c + ((x - c) * reach) / distance, c + ((y - c) * reach) / distance])}"/>` : "";
     return `<svg viewBox="0 0 400 400" role="img" aria-label="Sun at ${fmt(sun.azimuth)} degrees, ${fmt(sun.elevation)} degrees high, over the house on a compass">
         <circle class="sky" cx="${c}" cy="${c}" r="${radius}"/>${[0, 30, 60].map((height) => `<circle class="ring" cx="${c}" cy="${c}" r="${(radius * (90 - height)) / 90}"/>`).join("")}
         ${[30, 60].map((height) => `<text class="small" x="${c + 3}" y="${(c - (radius * (90 - height)) / 90 - 3).toFixed(1)}">${height}°</text>`).join("")}
@@ -4600,6 +4682,380 @@ export class AppliancesSunCard extends MeasuredCard {
           <rect class="frame" x="1" y="1" width="${width}" height="${height}" rx="2"/>${profile}</svg>
         <span>${escapeHtml(name)}</span><b>${state}</b>${hasTilt ? `<small>slats ${fmt(angle)}°</small>` : ""}${moving ? `<small>${moving}</small>` : ""}</div>`;
   }
+}
+
+// --- Floor plans -----------------------------------------------------------------------------------------
+
+export const FLOOR_PLAN_CARD = "appliances-floor-plan-card";
+
+// Paths from Material Design Icons (pictogrammers.com, Apache License 2.0), 24 x 24.
+const PLAN_ICONS = {
+  light: "M12,2A7,7 0 0,0 5,9C5,11.38 6.19,13.47 8,14.74V17A1,1 0 0,0 9,18H15A1,1 0 0,0 16,17V14.74C17.81,13.47 19,11.38 19,9A7,7 0 0,0 12,2M9,21A1,1 0 0,0 10,22H14A1,1 0 0,0 15,21V20H9V21Z",
+  door: "M16,11H18V13H16V11M12,3H19C20.11,3 21,3.89 21,5V19H22V21H2V19H10V5C10,3.89 10.89,3 12,3M12,5V19H19V5H12Z",
+  window: "M21 20V2H3V20H1V23H23V20M19 4V11H13V4M5 4H11V11H5M5 20V13H11V20M13 20V13H19V20Z",
+  gate: "M9 6V11H7V7H5V11H3V9H1V21H3V19H5V21H7V19H9V21H11V19H13V21H15V19H17V21H19V19H21V21H23V9H21V11H19V7H17V11H15V6H13V11H11V6H9M3 13H5V17H3V13M7 13H9V17H7V13M11 13H13V17H11V13M15 13H17V17H15V13M19 13H21V17H19V13Z",
+  motion: "M10,0.2C9,0.2 8.2,1 8.2,2C8.2,3 9,3.8 10,3.8C11,3.8 11.8,3 11.8,2C11.8,1 11,0.2 10,0.2M15.67,1A7.33,7.33 0 0,0 23,8.33V7A6,6 0 0,1 17,1H15.67M18.33,1C18.33,3.58 20.42,5.67 23,5.67V4.33C21.16,4.33 19.67,2.84 19.67,1H18.33M21,1A2,2 0 0,0 23,3V1H21M7.92,4.03C7.75,4.03 7.58,4.06 7.42,4.11L2,5.8V11H3.8V7.33L5.91,6.67L2,22H3.8L6.67,13.89L9,17V22H10.8V15.59L8.31,11.05L9.04,8.18L10.12,10H15V8.2H11.38L9.38,4.87C9.08,4.37 8.54,4.03 7.92,4.03Z",
+  smoke: "M12,18A6,6 0 0,0 18,12C18,8.68 15.31,6 12,6C8.68,6 6,8.68 6,12A6,6 0 0,0 12,18M19,3A2,2 0 0,1 21,5V19A2,2 0 0,1 19,21H5C3.89,21 3,20.1 3,19V5C3,3.89 3.89,3 5,3H19M8,12A4,4 0 0,1 12,8A4,4 0 0,1 16,12A4,4 0 0,1 12,16A4,4 0 0,1 8,12Z",
+  water: "M12,20A6,6 0 0,1 6,14C6,10 12,3.25 12,3.25C12,3.25 18,10 18,14A6,6 0 0,1 12,20Z",
+  mail: "M20,8L12,13L4,8V6L12,11L20,6M20,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V6C22,4.89 21.1,4 20,4Z",
+  bell: "M21,19V20H3V19L5,17V11C5,7.9 7.03,5.17 10,4.29C10,4.19 10,4.1 10,4A2,2 0 0,1 12,2A2,2 0 0,1 14,4C14,4.1 14,4.19 14,4.29C16.97,5.17 19,7.9 19,11V17L21,19M14,21A2,2 0 0,1 12,23A2,2 0 0,1 10,21",
+  other: "M12,1L3,5V11C3,16.55 6.84,21.74 12,23C17.16,21.74 21,16.55 21,11V5M11,7H13V13H11M11,15H13V17H11",
+};
+// What a sensor on the plan says while it is on and off, and how loud: an open window is no alarm.
+const SENSOR_TYPES = {
+  door: { on: "Open", off: "Closed", tone: "open" }, window: { on: "Open", off: "Closed", tone: "open" }, gate: { on: "Open", off: "Closed", tone: "open" },
+  motion: { on: "Motion", off: "No motion", tone: "motion" }, smoke: { on: "Smoke", off: "No smoke", tone: "alarm" }, water: { on: "Leak", off: "Dry", tone: "alarm" },
+  mail: { on: "Mail", off: "Empty", tone: "motion" }, bell: { on: "Ringing", off: "Quiet", tone: "motion" }, other: { on: "On", off: "Off", tone: "motion" },
+};
+const SENSOR_CLASSES = {
+  door: "door", window: "window", opening: "door", garage_door: "gate", motion: "motion", occupancy: "motion", presence: "motion", moving: "motion",
+  smoke: "smoke", gas: "smoke", carbon_monoxide: "smoke", heat: "smoke", moisture: "water", tamper: "other", vibration: "other", safety: "other", problem: "other",
+};
+// By name where there is no device class. CT_ and, in front, M_ are the contacts and motion sensors of a Grenton project; some words are Polish.
+const SENSOR_WORDS = [
+  ["mail", "mailbox|skrzynka"], ["bell", "doorbell|dzwonek"], ["window", "window|okno"], ["gate", "gate|wicket|brama|furtka"], ["door", "door|hatch|ct|contact|drzwi|kontaktron"],
+  ["smoke", "smoke|fire|gas|dym|czad"], ["water", "leak|flood|zalanie"], ["motion", "motion|pir|presence|occupancy|ruch|czujka"],
+].map(([type, list]) => [type, words(list)]);
+const sensorType = (attributes, text) => SENSOR_CLASSES[attributes.device_class] ?? (/^(grenton_)?m_/.test(text) ? "motion" : undefined) ?? SENSOR_WORDS.find(([, pattern]) => pattern.test(text))?.[0] ?? "other";
+
+const numbers = (list) => (Array.isArray(list) ? list.flat(2).map(Number) : []);
+// Corners or line ends, given as one list of numbers or as a list of pairs.
+const pairs = (list) => {
+  const flat = numbers(list);
+  return flat.length % 2 || !finite(...flat) ? [] : Array.from({ length: flat.length / 2 }, (_, n) => [flat[2 * n], flat[2 * n + 1]]);
+};
+
+// Ray casting: is a point in the polygon?
+export const inPolygon = ([x, y], corners) => corners.reduce((inside, [ax, ay], n) => {
+  const [bx, by] = corners[(n + corners.length - 1) % corners.length];
+  return ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !inside : inside;
+}, false);
+
+const toEdge = ([x, y], corners) => Math.min(...corners.map(([ax, ay], n) => {
+  const [bx, by] = corners[(n + 1) % corners.length];
+  const along = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2 || 1)));
+  return Math.hypot(x - ax - along * (bx - ax), y - ay - along * (by - ay));
+}));
+
+const boxOf = (points) => {
+  const [xs, ys] = [points.map(([x]) => x), points.map(([, y]) => y)];
+  return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+};
+
+// The point of a room farthest from its walls: the middle of an L-shaped room may lie outside of it.
+export function roomMiddle(corners) {
+  const { left, right, top, bottom } = boxOf(corners);
+  const middle = [(left + right) / 2, (top + bottom) / 2];
+  let best = { at: middle, free: -1 };
+  for (let n = 1; n < 24; n += 1) {
+    for (let k = 1; k < 24; k += 1) {
+      const at = [left + ((right - left) * n) / 24, top + ((bottom - top) * k) / 24];
+      if (!inPolygon(at, corners)) continue;
+      // In a long room every point of the middle line is as free: take the one nearest to the centre.
+      const free = toEdge(at, corners) - 0.05 * Math.hypot(at[0] - middle[0], at[1] - middle[1]);
+      if (free > best.free) best = { at, free };
+    }
+  }
+  return best.at;
+}
+
+// Places for some marks in a room, in rows around its middle; closer together when the room is small.
+export function spreadInRoom(corners, count, gap) {
+  const [cx, cy] = roomMiddle(corners);
+  const box = boxOf(corners);
+  for (let step = gap; step > gap / 6; step *= 0.85) {
+    const options = [];
+    for (const shift of count % 2 ? [0, 0.5] : [0.5, 0]) {
+      const free = [];
+      for (let y = cy - Math.ceil((cy - box.top) / step) * step; y <= box.bottom; y += step) {
+        for (let x = cx + (shift - Math.ceil((cx - box.left) / step) - 1) * step; x <= box.right; x += step) {
+          if (inPolygon([x, y], corners) && toEdge([x, y], corners) >= step * 0.45) free.push([x, y]);
+        }
+      }
+      if (free.length < count) continue;
+      // Wide rows look calmer than tall ones.
+      const far = ([x, y]) => Math.hypot(x - cx, 1.4 * (y - cy));
+      const chosen = free.sort((a, b) => far(a) - far(b)).slice(0, count);
+      options.push({ chosen, size: far(chosen.at(-1)) });
+    }
+    if (options.length) return options.sort((a, b) => a.size - b.size)[0].chosen.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+  }
+  return Array.from({ length: count }, () => [cx, cy]);
+}
+
+// One floor of the configuration made ready to draw: { name, rooms, outline, windows, doors, items, drawn }.
+// An item is placed by a room name, a point [x, y], a line [x1, y1, x2, y2], or { at | room, name, type, invert }.
+export function planFloor(floor, mode) {
+  const rooms = Object.entries(floor?.rooms ?? {}).map(([name, corners]) => ({ name, corners: pairs(corners) })).filter(({ corners }) => corners.length > 2);
+  const line = (list) => (Array.isArray(list) ? list : []).map(pairs).filter((points) => points.length === 2);
+  const image = floor?.image && numbers(floor.size).length === 2 && finite(...numbers(floor.size)) ? { url: String(floor.image), size: numbers(floor.size) } : null;
+  const items = Object.entries(floor?.[mode] ?? {}).filter(([, place]) => place !== null && place !== false).map(([entity, place]) => {
+    const own = typeof place === "object" && !Array.isArray(place) ? place : Array.isArray(place) ? { at: place } : { room: typeof place === "string" ? place : undefined };
+    const points = pairs(own.at);
+    const room = rooms.find(({ name }) => name === own.room);
+    return { entity, name: own.name, type: own.type, invert: Boolean(own.invert), room: own.room, points: points.length === 1 || points.length === 2 ? points : [], corners: room?.corners };
+  });
+  return { name: floor?.name ?? "", north: Number(floor?.north), rooms, image, outline: pairs(floor?.outline), windows: line(floor?.windows), doors: line(floor?.doors), items, drawn: Boolean(rooms.length || image) };
+}
+
+// The status lines of an alarm, by entity ID: a name or { name, level: alarm | warning | info }.
+export function alarmStatus(hass, config) {
+  return Object.entries(config ?? {}).filter(([, own]) => own !== null).map(([entity, own]) => {
+    const { name, level } = typeof own === "object" ? own : { name: typeof own === "string" ? own : undefined };
+    const text = `${entity.split(".")[1]}_${plain(name)}`;
+    const guess = /(^|_)(armed|arm|uzbrojony|uzbrojenie)(_|$)/.test(text) ? "info" : /(^|_)(fault|trouble|battery|tamper|awaria|sabotaz)(_|$)/.test(text) ? "warning" : "alarm";
+    const state = hass.states[entity];
+    return { entity, name: name ?? state?.attributes?.friendly_name ?? entity, level: ["alarm", "warning", "info"].includes(level) ? level : guess, known: Boolean(state) && !OFFLINE.includes(state.state), on: state?.state === "on" };
+  });
+}
+
+const OFFLINE = ["unavailable", "unknown"];
+const TONES = { open: "var(--warn)", motion: "var(--l1)", alarm: "var(--bad)" };
+
+const PLAN_STYLE = `
+  .plan .walls { fill: color-mix(in srgb, var(--primary-text-color) 55%, var(--card-background-color, #fff)); }
+  .plan .room { fill: var(--card-background-color, #fff); stroke: var(--line); }
+  .plan .room.on { fill: color-mix(in srgb, #f2a600 22%, var(--card-background-color, #fff)); }
+  .plan .room.open { fill: color-mix(in srgb, var(--warn) 16%, var(--card-background-color, #fff)); }
+  .plan .room.motion { fill: color-mix(in srgb, var(--l1) 16%, var(--card-background-color, #fff)); }
+  .plan .room.alarm { fill: color-mix(in srgb, var(--bad) 28%, var(--card-background-color, #fff)); }
+  .plan line { stroke-linecap: butt; } .plan .glass { stroke: #8fc1e6; } .plan .leaf { stroke: var(--card-background-color, #fff); }
+  .plan .watch { stroke: var(--good); } .plan .mark circle { fill: var(--secondary-background-color, #eee); stroke: var(--muted); }
+  .plan .mark path, .plan .mark .sign { fill: var(--muted); } .plan .mark.lit path { fill: #fff; } .plan .mark.gone { opacity: 0.45; } .plan .mark.gone circle { stroke-dasharray: 3 3; }
+  .plan .mark .touch { fill: transparent; stroke: none; }
+  .plan .mark:focus-visible { outline: none; } .plan .mark:focus-visible circle { stroke: var(--primary-text-color); stroke-width: 3; }
+  .plan text { fill: var(--muted); paint-order: stroke; stroke: var(--card-background-color, #fff); stroke-linejoin: round; pointer-events: none; }
+  .north { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; margin-right: 3px; } .north path { fill: var(--bad); }
+  .check b { text-align: right; }
+  .lines { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 0 28px; }
+  .lines .check:first-of-type { border-top: 1px solid var(--line); padding-top: 7px; }
+  .places { display: flex; flex-wrap: wrap; gap: 8px; }
+  .place { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; font-size: 13px; cursor: pointer; }
+  .place small { color: var(--muted); } .place.gone { opacity: 0.5; }
+  .place .lamp { width: 10px; height: 10px; }
+`;
+
+// All lights, or all sensors of the alarm, on the plans of the floors. Everything private comes from the configuration.
+export class AppliancesFloorPlanCard extends MeasuredCard {
+  get _style() {
+    return ENERGY_STYLE + PLAN_STYLE;
+  }
+
+  getCardSize() {
+    return 14;
+  }
+
+  get _mode() {
+    return this._config.mode === "sensors" ? "sensors" : "lights";
+  }
+
+  _listen() {
+    // Before the listeners that open the details of an entity.
+    this.shadowRoot.addEventListener("click", (event) => {
+      const entity = event.target.closest?.("[data-toggle]")?.dataset.toggle;
+      if (!entity) return;
+      event.stopImmediatePropagation();
+      this._hass.callService("homeassistant", "toggle", { entity_id: entity });
+    });
+    this.shadowRoot.addEventListener("keydown", (event) => {
+      const button = event.key === "Enter" || event.key === " " ? event.target.closest?.('[role="button"]') : null;
+      if (!button) return;
+      event.preventDefault();
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+    });
+    super._listen();
+  }
+
+  _render() {
+    if (!this._hass || !this._config) return;
+    const floors = (Array.isArray(this._config.floors) ? this._config.floors : []).map((floor) => planFloor(floor, this._mode));
+    const ready = floors.map((floor) => ({ ...floor, items: floor.items.map((item) => this._read(item)) }));
+    const status = this._mode === "sensors" ? alarmStatus(this._hass, this._config.status) : [];
+    const minute = this._mode === "sensors" ? Math.floor(Date.now() / 60000) : 0;
+    const signature = JSON.stringify([ready.map(({ items }) => items.map(({ state, known, level, color, since }) => [state, known, level, color, since])), status, minute, this._width, this._hass.themes?.darkMode, this._hass.locale]);
+    if (signature === this._signature) return;
+    this._signature = signature;
+    this._paint(this._html(ready, status, Date.now()));
+  }
+
+  // The state of an item, its tone and its words.
+  _read(item) {
+    const state = this._hass.states[item.entity];
+    const attributes = state?.attributes ?? {};
+    const name = item.name ?? attributes.friendly_name ?? item.entity;
+    const known = Boolean(state) && !OFFLINE.includes(state.state);
+    const since = Date.parse(state?.last_changed);
+    if (this._mode === "lights") {
+      const on = known && state.state === "on";
+      const level = on && Number.isFinite(attributes.brightness) ? Math.round(attributes.brightness / 2.55) : NaN;
+      const rgb = on && Array.isArray(attributes.rgb_color) && finite(...attributes.rgb_color) ? `rgb(${attributes.rgb_color.join(",")})` : null;
+      return { ...item, name, known, found: Boolean(state), since, state: on, level, type: "light", tone: on ? "on" : "", color: on ? rgb ?? "#f2a600" : null, word: !state ? "Not found" : !known ? "Not available" : on ? (Number.isFinite(level) ? `On, ${level} %` : "On") : "Off" };
+    }
+    const type = SENSOR_TYPES[item.type] ? item.type : sensorType(attributes, `${item.entity.split(".")[1]}_${plain(name)}`);
+    const on = known && (state.state === "on") !== item.invert;
+    const { tone } = SENSOR_TYPES[type];
+    return { ...item, name, known, found: Boolean(state), since, state: on, type, tone: on ? tone : "", color: on ? TONES[tone] : null, word: !state ? "Not found" : !known ? "Not available" : SENSOR_TYPES[type][on ? "on" : "off"] };
+  }
+
+  _html(floors, status, now) {
+    const lights = this._mode === "lights";
+    const items = floors.flatMap((floor) => floor.items.map((item) => ({ ...item, floor: floor.name })));
+    const shell = (chip, content) => `<ha-card class="${this._hass.themes?.darkMode ? "dark" : ""}">
+        <div class="header"><span class="title">${escapeHtml(this._config.title ?? (lights ? "Lights" : "Alarm sensors"))}</span><span class="model"></span>${chip}</div>${content}</ha-card>`;
+    if (!items.length) return shell("", `<div class="note">Add floors with ${lights ? "lights" : "sensors"} to floor_plan in the dashboard configuration.</div>`);
+    const active = items.filter((item) => item.state);
+    const count = (tone) => active.filter((item) => item.tone === tone).length;
+    const missing = items.filter((item) => !item.found);
+    const away = items.filter((item) => item.found && !item.known);
+    const raised = [...status.filter((line) => line.on && line.level === "alarm").map((line) => line.name), ...active.filter((item) => item.tone === "alarm").map((item) => item.name)];
+    const chip = (color, text) => `<span class="chip"><i class="lamp" style="background:${color}"></i>${escapeHtml(text)}</span>`;
+    const head = lights
+      ? chip(active.length ? "#f2a600" : "var(--muted)", active.length ? `${active.length} of ${items.length} on` : "All off")
+      : raised.length ? chip("var(--bad)", raised.join(", ")) : chip(count("open") ? "var(--warn)" : "var(--good)", count("open") ? `${count("open")} open` : "All closed");
+    const inner = (this._width ?? 1000) - 34;
+    const drawn = floors.filter((floor) => floor.drawn).length;
+    const half = inner >= 1000 && drawn > 1;
+    const width = half ? (inner - 12) / 2 - 26 : Math.max(240, inner - 26);
+    const key = (color, text) => `<span><i class="key" style="background:${color};border-radius:50%"></i>${text}</span>`;
+    const legend = lights ? "" : `<div class="legend" style="margin-bottom:10px">${key("var(--good)", "Closed")}${key("var(--warn)", "Open")}${key("var(--l1)", "Motion")}${key("var(--bad)", "Alarm")}</div>`;
+    const notes = [
+      missing.length && `Not found in Home Assistant: ${missing.map((item) => item.entity).join(", ")}.`,
+      away.length && `Not available: ${away.map((item) => item.name).join(", ")}.`,
+    ].filter(Boolean);
+    return shell(head, `${this._status(status)}${legend}
+        <div class="panels monitor">
+          ${floors.filter((floor) => floor.items.length || floor.drawn).map((floor) => this._floor(floor, width, half ? "half" : "full")).join("")}
+          ${this._list(active, items, now)}
+        </div>${notes.map((note) => `<div class="note">${escapeHtml(note)}</div>`).join("")}`);
+  }
+
+  _status(status) {
+    if (!status.length) return "";
+    const color = { alarm: "var(--bad)", warning: "var(--warn)", info: "var(--l1)" };
+    return `<div class="places" style="margin-bottom:12px">${status.map(({ entity, name, level, known, on }) => `<span class="place${known ? "" : " gone"}" data-entity="${escapeHtml(entity)}"><i class="lamp" style="background:${on ? color[level] : known && level !== "info" ? "var(--good)" : "var(--muted)"}"></i>${escapeHtml(name)} <small>${!known ? "–" : on ? (level === "alarm" ? "Alarm" : "Yes") : level === "alarm" ? "OK" : "No"}</small></span>`).join("")}</div>`;
+  }
+
+  // Lights can be switched with a tap on request; everything else opens its details.
+  _action(item) {
+    const toggles = this._mode === "lights" && this._config.tap === "toggle" && item.known;
+    return `${toggles ? "data-toggle" : "data-entity"}="${escapeHtml(item.entity)}"`;
+  }
+
+  _floor(floor, width, cls) {
+    const on = floor.items.filter((item) => item.state).length;
+    const about = this._mode === "lights" ? `${on} of ${floor.items.length} on` : `${floor.items.length} sensors, ${on} active`;
+    const places = [];
+    const loose = [];
+    let drawing = "";
+    if (floor.drawn) {
+      const given = floor.items.flatMap((item) => item.points);
+      const { left, right, top, bottom } = boxOf([
+        ...floor.rooms.flatMap((room) => room.corners), ...floor.outline, ...given,
+        ...(floor.image ? [[0, 0], floor.image.size] : []),
+      ]);
+      // The margin is the radius of a mark, so that one at the edge is whole.
+      const px = Math.max(right - left, 1) / Math.max(1, width - 32);
+      const [x0, y0, w, h] = [left - 16 * px, top - 16 * px, right - left + 32 * px, bottom - top + 32 * px];
+      const radius = (width < 480 ? 10 : 12) * px;
+      const byRoom = new Map();
+      for (const item of floor.items) {
+        if (item.points.length) places.push({ ...item, at: item.points.length === 2 ? [(item.points[0][0] + item.points[1][0]) / 2, (item.points[0][1] + item.points[1][1]) / 2] : item.points[0] });
+        else if (item.corners) byRoom.set(item.corners, [...(byRoom.get(item.corners) ?? []), item]);
+        else loose.push(item);
+      }
+      for (const [corners, list] of byRoom) spreadInRoom(corners, list.length, 2.5 * radius).forEach((at, n) => places.push({ ...list[n], at }));
+      drawing = this._drawing(floor, places, { x0, y0, w, h, px, radius });
+    } else loose.push(...floor.items);
+    return `<div class="panel ${floor.drawn ? cls : "full"}"><h3><i class="plain">${escapeHtml(floor.name)}</i> <span>${this._north(floor)}${about}</span></h3>${drawing}
+        ${loose.length ? `<div class="places"${floor.drawn ? ' style="margin-top:12px"' : ""}>${loose.map((item) => `<span class="place${item.known ? "" : " gone"}" ${this._action(item)} role="button" tabindex="0"><i class="lamp" style="background:${item.color ?? (this._quiet(item) ? "var(--good)" : "var(--muted)")}"></i>${escapeHtml(item.name)} <small>${item.word}</small></span>`).join("")}</div>` : ""}</div>`;
+  }
+
+  _north({ north, drawn }) {
+    return drawn && Number.isFinite(north) ? `<svg class="north" viewBox="-12 -12 24 24" role="img" aria-label="North arrow"><path transform="rotate(${north})" d="M0,-11 L6,8 L0,4 L-6,8 Z"/></svg>N, ` : "";
+  }
+
+  // A closed door or window is worth a green light, no motion is not.
+  _quiet(item) {
+    return item.known && !item.state && this._mode === "sensors" && SENSOR_TYPES[item.type].tone === "open";
+  }
+
+  _drawing(floor, places, { x0, y0, w, h, px, radius }) {
+    const text = (points) => points.map((point) => point.map((value) => value.toFixed(1)).join(",")).join(" ");
+    const ends = ([[x1, y1], [x2, y2]]) => `x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"`;
+    const order = ["on", "motion", "open", "alarm"];
+    const tone = (room) => places.filter((item) => item.tone && (item.room ? item.room === room.name : item.points.length !== 2 && inPolygon(item.at, room.corners)))
+      .map((item) => item.tone).sort((a, b) => order.indexOf(b) - order.indexOf(a))[0] ?? "";
+    // A name goes above the marks of its room or below them, and is left out where it would cover something.
+    const taken = places.filter((item) => item.points.length !== 2).map(({ at: [x, y] }) => ({ left: x - radius, right: x + radius, top: y - radius, bottom: y + radius }));
+    const label = (room) => {
+      const box = boxOf(room.corners);
+      const size = 10.5 * px;
+      const letter = size * 0.56;
+      const [x, middle] = roomMiddle(room.corners);
+      const fits = Math.floor((box.right - box.left + 4 * px) / letter);
+      const name = room.name.length > fits ? `${room.name.slice(0, fits - 1)}…` : room.name;
+      if (name.length < Math.min(5, room.name.length)) return "";
+      const half = (name.length * letter) / 2;
+      const inside = places.filter((item) => item.points.length !== 2 && inPolygon(item.at, room.corners) && Math.abs(item.at[0] - x) < half + radius).map((item) => item.at[1]);
+      const options = inside.length ? [Math.min(...inside) - radius - 4 * px, Math.max(...inside) + radius + size] : [middle + size / 3];
+      const y = options.find((base) => {
+        const area = { left: x - half, right: x + half, top: base - size * 0.75, bottom: base + size * 0.15 };
+        if (area.top < box.top - px || area.bottom > box.bottom + px || taken.some((other) => area.left < other.right && area.right > other.left && area.top < other.bottom && area.bottom > other.top)) return false;
+        return taken.push(area);
+      });
+      return y === undefined ? "" : `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" style="font-size:${size.toFixed(1)}px;stroke-width:${(3 * px).toFixed(1)}px">${escapeHtml(name)}</text>`;
+    };
+    const mark = (item) => {
+      const [x, y] = item.at;
+      const where = [item.room, item.word].filter(Boolean).join(": ");
+      const tip = `data-tip="${escapeHtml(`${item.name}\n${where}`)}"`;
+      const open = `${this._action(item)} ${tip} role="button" tabindex="0" aria-label="${escapeHtml(`${item.name}, ${item.word}`)}"`;
+      if (item.points.length === 2) {
+        return `<g class="mark${item.known ? "" : " gone"}" ${open}><line class="watch" ${ends(item.points)} style="stroke-width:${((item.state ? 7 : 5) * px).toFixed(1)}px${item.color ? `;stroke:${item.color}` : item.known ? "" : ";stroke:var(--muted)"}"/>
+            <circle class="touch" cx="${x}" cy="${y}" r="${(14 * px).toFixed(1)}"/></g>`;
+      }
+      const scale = (radius * 1.25) / 24;
+      const style = item.color ? ` style="fill:${item.color};stroke:${item.color}"` : this._quiet(item) ? ' style="stroke:var(--good)"' : "";
+      return `<g class="mark${item.state ? " lit" : ""}${item.known ? "" : " gone"}" ${open} transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle r="${radius.toFixed(1)}" stroke-width="${(1.5 * px).toFixed(1)}"${style}/>
+          <path transform="scale(${scale.toFixed(3)}) translate(-12 -12)" d="${PLAN_ICONS[item.type] ?? PLAN_ICONS.other}"/></g>`;
+    };
+    return `<svg class="plan" viewBox="${[x0, y0, w, h].map((value) => value.toFixed(1)).join(" ")}" role="group" aria-label="${escapeHtml(`Plan: ${floor.name}`)}">
+        ${floor.image ? `<image href="${escapeHtml(floor.image.url)}" x="0" y="0" width="${floor.image.size[0]}" height="${floor.image.size[1]}"/>` : ""}
+        ${floor.outline.length > 2 ? `<polygon class="walls" points="${text(floor.outline)}"/>` : ""}
+        ${floor.rooms.map((room) => `<polygon class="room ${tone(room)}" points="${text(room.corners)}" stroke-width="${px.toFixed(1)}"${floor.image ? ' style="fill-opacity:0.35"' : ""}/>`).join("")}
+        ${floor.doors.map((points) => `<line class="leaf" ${ends(points)} style="stroke-width:${(5 * px).toFixed(1)}px"/>`).join("")}${floor.windows.map((points) => `<line class="glass" ${ends(points)} style="stroke-width:${(5 * px).toFixed(1)}px"/>`).join("")}
+        ${places.filter((item) => item.points.length === 2).map(mark).join("")}${floor.image ? "" : floor.rooms.map(label).join("")}${places.filter((item) => item.points.length !== 2).map(mark).join("")}</svg>`;
+  }
+
+  // What is on or open now; for sensors also what changed last.
+  _list(active, items, now) {
+    const time = (since) => {
+      if (!Number.isFinite(since)) return "";
+      const minutes = Math.max(0, Math.round((now - since) / 60000));
+      return minutes < 1 ? "just now" : minutes < 60 ? `${minutes} min` : minutes < 1440 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${Math.floor(minutes / 1440)} d`;
+    };
+    const line = (item, ago) => `<div class="check" ${this._action({ ...item, known: false })}><i class="lamp" style="background:${item.color ?? (this._quiet(item) ? "var(--good)" : "var(--muted)")}"></i><span>${escapeHtml(item.name)}</span><b>${item.word}</b>
+        <small>${escapeHtml([item.room, item.floor].filter(Boolean).join(", "))}</small><small class="state">${time(item.since)}${ago && time(item.since) !== "just now" && time(item.since) ? " ago" : ""}</small></div>`;
+    const recent = [...items].filter((item) => item.known && Number.isFinite(item.since)).sort((a, b) => b.since - a.since);
+    if (this._mode === "lights") {
+      return active.length ? `<div class="panel full"><h3>${term("On now", "plan_on")} <span>longest first</span></h3><div class="lines">${[...active].sort((a, b) => a.since - b.since).map((item) => line(item, false)).join("")}</div></div>` : "";
+    }
+    const open = active.filter((item) => item.tone !== "motion");
+    return `<div class="panel half"><h3>Open now <span>${open.length || ""}</span></h3>${open.length ? open.sort((a, b) => a.since - b.since).map((item) => line(item, false)).join("") : '<div class="note">Everything is closed.</div>'}</div>
+      <div class="panel half"><h3>${term("Last changes", "plan_changes")}</h3>${recent.slice(0, 10).map((item) => line(item, true)).join("")}</div>`;
+  }
+}
+
+// One page for the lights and one for the sensors of the alarm, each only when its floors name some.
+export function floorPlanViews(config) {
+  const { floors, alarm_status: status, tap, lights_title: lightsTitle, alarm_title: alarmTitle } = config ?? {};
+  if (!Array.isArray(floors)) return [];
+  const has = (mode) => floors.some((floor) => Object.values(floor?.[mode] ?? {}).some((place) => place !== null && place !== false));
+  const page = (title, path, icon, card) => ({ ...view(title, path, icon, [], [{ type: "grid", column_span: 3, cards: [{ type: `custom:${FLOOR_PLAN_CARD}`, floors, ...card, grid_options: FULL }] }]), max_columns: 3 });
+  return [
+    has("lights") && page(lightsTitle ?? "Lights", "lights", "mdi:lightbulb-group", defined({ mode: "lights", title: lightsTitle, tap })),
+    (has("sensors") || Object.keys(status ?? {}).length > 0) && page(alarmTitle ?? "Alarm", "alarm", "mdi:shield-home", defined({ mode: "sensors", title: alarmTitle, status })),
+  ].filter(Boolean);
 }
 
 const BUFFER_TARGET_LABEL = "sensor.appliances_buffer_target_label";
@@ -4751,6 +5207,15 @@ if (typeof customElements !== "undefined") {
       type: AIR_ANALYSIS_CARD,
       name: "Air analysis (whole home)",
       description: "Trends, histogram, heat maps and ranges of the air in all rooms from the recorded history.",
+    });
+  }
+  if (!customElements.get(FLOOR_PLAN_CARD)) {
+    customElements.define(FLOOR_PLAN_CARD, AppliancesFloorPlanCard);
+    window.customCards = window.customCards ?? [];
+    window.customCards.push({
+      type: FLOOR_PLAN_CARD,
+      name: "Floor plan (lights or alarm sensors)",
+      description: "Lights or alarm sensors on your own floor plans, drawn from the configuration.",
     });
   }
   if (!customElements.get(SUN_CARD)) {
