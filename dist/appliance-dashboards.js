@@ -4828,6 +4828,7 @@ const PLAN_STYLE = `
   .north { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; margin-right: 3px; } .north path { fill: var(--bad); }
   .check b { text-align: right; }
   .lines { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 0 28px; }
+  .lines .check:first-of-type { border-top: 1px solid var(--line); padding-top: 7px; }
   .places { display: flex; flex-wrap: wrap; gap: 8px; }
   .place { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; font-size: 13px; cursor: pointer; }
   .place small { color: var(--muted); } .place.gone { opacity: 0.5; }
