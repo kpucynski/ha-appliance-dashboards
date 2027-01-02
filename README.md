@@ -282,12 +282,21 @@ strategy:
       cover.kitchen: { side: east, name: Kitchen, tilt: sensor.kitchen_slats } # tilt and position: entities with 0-100 %
       cover.terrace_roof: { side: south, type: pergola } # or type: screen
       cover.attic_window: null # leaves it out
+    wind: # found by itself from a weather entity; null hides it
+      entity: weather.home # or speed: and direction: with the sensors of a wind gauge
+      unit: m/s # or km/h, mph, kn, ft/s; without it, the unit of the entity
+      limits: # what your home does above a speed, in the unit shown
+        8: Awning closes
+        15: All blinds up
     tilt_angles: [90, 0] # slat angle from flat at 0 % (closed) and 100 % (open) tilt; these are the defaults
 ```
 
 Pergolas and awnings, and covers in an area such as Garden or Terrace, are not window blinds: they have a "Garden" group of their own with the
 side they stand on, and are drawn beside the house on the compass. Names and areas decide; `type` (`pergola`, `screen` or `blind`) corrects it.
 A pergola is drawn with its slats turning from flat at 0 % to upright at 100 %.
+
+The wind is an arrow on the compass from where it blows, with its speed, and is marked on the sides of the house it reaches. `limits` are
+listed with a mark when the speed is above them. They only show what your automations do; the card moves no blind.
 
 Home Assistant reports the tilt in percent, not in degrees, so the angle is calculated with `tilt_angles`. Set them to what your blinds do, for
 example `[90, -45]`.
