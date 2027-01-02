@@ -1734,6 +1734,62 @@
    "entity_id": "sensor.hager_ecr380d_active_tariff",
    "platform": "hager_energy_meter",
    "translation_key": "active_tariff"
+  },
+  "binary_sensor.ccm18_10_0_1_40_running": {
+   "device_id": "dev_ccm18",
+   "entity_id": "binary_sensor.ccm18_10_0_1_40_running",
+   "platform": "ccm18",
+   "entity_category": "diagnostic"
+  },
+  "binary_sensor.ccm18_10_0_1_40_problem": {
+   "device_id": "dev_ccm18",
+   "entity_id": "binary_sensor.ccm18_10_0_1_40_problem",
+   "platform": "ccm18",
+   "entity_category": "diagnostic"
+  },
+  "binary_sensor.midea_outdoor_0_running": {
+   "device_id": "dev_ccm18_out0",
+   "entity_id": "binary_sensor.midea_outdoor_0_running",
+   "platform": "ccm18"
+  },
+  "binary_sensor.midea_outdoor_0_problem": {
+   "device_id": "dev_ccm18_out0",
+   "entity_id": "binary_sensor.midea_outdoor_0_problem",
+   "platform": "ccm18"
+  },
+  "sensor.midea_outdoor_0_compressor_frequency": {
+   "device_id": "dev_ccm18_out0",
+   "entity_id": "sensor.midea_outdoor_0_compressor_frequency",
+   "platform": "ccm18",
+   "translation_key": "compressor_frequency"
+  },
+  "sensor.midea_outdoor_0_outdoor_temperature": {
+   "device_id": "dev_ccm18_out0",
+   "entity_id": "sensor.midea_outdoor_0_outdoor_temperature",
+   "platform": "ccm18",
+   "translation_key": "outdoor_temperature"
+  },
+  "climate.living_room_midea_1": {
+   "device_id": "dev_ccm18_1",
+   "entity_id": "climate.living_room_midea_1",
+   "platform": "ccm18",
+   "area_id": "living_room"
+  },
+  "binary_sensor.living_room_rotenso_1_problem": {
+   "device_id": "dev_ccm18_1",
+   "entity_id": "binary_sensor.living_room_rotenso_1_problem",
+   "platform": "ccm18",
+   "area_id": "living_room"
+  },
+  "climate.technical_midea_0": {
+   "device_id": "dev_ccm18_0",
+   "entity_id": "climate.technical_midea_0",
+   "platform": "ccm18"
+  },
+  "binary_sensor.technical_rotenso_0_problem": {
+   "device_id": "dev_ccm18_0",
+   "entity_id": "binary_sensor.technical_rotenso_0_problem",
+   "platform": "ccm18"
   }
  },
  "states": {
@@ -3311,6 +3367,125 @@
    "attributes": {},
    "entity_id": "sensor.hager_ecr380d_active_tariff",
    "state": "1"
+  },
+  "binary_sensor.ccm18_10_0_1_40_running": {
+   "entity_id": "binary_sensor.ccm18_10_0_1_40_running",
+   "state": "on",
+   "attributes": {
+    "device_class": "running",
+    "friendly_name": "CCM18 10.0.1.40 Running"
+   }
+  },
+  "binary_sensor.ccm18_10_0_1_40_problem": {
+   "entity_id": "binary_sensor.ccm18_10_0_1_40_problem",
+   "state": "off",
+   "attributes": {
+    "device_class": "problem",
+    "friendly_name": "CCM18 10.0.1.40 Problem"
+   }
+  },
+  "binary_sensor.midea_outdoor_0_running": {
+   "entity_id": "binary_sensor.midea_outdoor_0_running",
+   "state": "on",
+   "attributes": {
+    "device_class": "running",
+    "friendly_name": "Midea outdoor 0 Running"
+   }
+  },
+  "binary_sensor.midea_outdoor_0_problem": {
+   "entity_id": "binary_sensor.midea_outdoor_0_problem",
+   "state": "off",
+   "attributes": {
+    "device_class": "problem",
+    "friendly_name": "Midea outdoor 0 Problem"
+   }
+  },
+  "sensor.midea_outdoor_0_compressor_frequency": {
+   "entity_id": "sensor.midea_outdoor_0_compressor_frequency",
+   "state": "42",
+   "attributes": {
+    "device_class": "frequency",
+    "unit_of_measurement": "Hz",
+    "friendly_name": "Midea outdoor 0 Compressor frequency"
+   }
+  },
+  "sensor.midea_outdoor_0_outdoor_temperature": {
+   "entity_id": "sensor.midea_outdoor_0_outdoor_temperature",
+   "state": "31",
+   "attributes": {
+    "device_class": "temperature",
+    "unit_of_measurement": "°C",
+    "friendly_name": "Midea outdoor 0 Outdoor temperature"
+   }
+  },
+  "climate.living_room_midea_1": {
+   "entity_id": "climate.living_room_midea_1",
+   "state": "cool",
+   "attributes": {
+    "hvac_modes": [
+     "off",
+     "fan_only",
+     "dry",
+     "heat",
+     "cool",
+     "auto"
+    ],
+    "fan_modes": [
+     "auto",
+     "low",
+     "medium",
+     "high"
+    ],
+    "min_temp": 16,
+    "max_temp": 32,
+    "target_temp_step": 1,
+    "current_temperature": 25,
+    "temperature": 23,
+    "fan_mode": "auto",
+    "friendly_name": "Rotenso iMoto 1 5,3kW"
+   }
+  },
+  "binary_sensor.living_room_rotenso_1_problem": {
+   "entity_id": "binary_sensor.living_room_rotenso_1_problem",
+   "state": "off",
+   "attributes": {
+    "device_class": "problem",
+    "friendly_name": "Living room Rotenso 1 Problem"
+   }
+  },
+  "climate.technical_midea_0": {
+   "entity_id": "climate.technical_midea_0",
+   "state": "off",
+   "attributes": {
+    "hvac_modes": [
+     "off",
+     "fan_only",
+     "dry",
+     "heat",
+     "cool",
+     "auto"
+    ],
+    "fan_modes": [
+     "auto",
+     "low",
+     "medium",
+     "high"
+    ],
+    "min_temp": 16,
+    "max_temp": 32,
+    "target_temp_step": 1,
+    "current_temperature": 26.5,
+    "temperature": 25,
+    "friendly_name": "Rotenso iMoto 0 2,1kW"
+   }
+  },
+  "binary_sensor.technical_rotenso_0_problem": {
+   "entity_id": "binary_sensor.technical_rotenso_0_problem",
+   "state": "off",
+   "attributes": {
+    "device_class": "problem",
+    "friendly_name": "Technical Rotenso 0 Problem"
+   }
   }
  }
 }

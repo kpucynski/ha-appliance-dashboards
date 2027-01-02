@@ -1,10 +1,10 @@
-// Dashboard strategy "custom:appliances": a heat pump page (Rotenso Aquami, drawn by the Heat Pump Hydraulic
-// Card, with the heating curve drawn by appliances-heating-curve-card) and a ventilation page (Thessla Green AirPack4 and HomEvap, drawn by appliances-ventilation-card, and an
-// optional Particle+, drawn by appliances-particle-card), an air quality page from all air sensors of the home
-// (appliances-air-quality-card, appliances-sun-card, appliances-air-analysis-card), and with a Hager energy meter an electrical energy page
-// (appliances-power-monitor-card, appliances-load-analysis-card), built from the entities of their integrations.
+// Dashboard strategy "custom:comfort": a heat pump page (Rotenso Aquami, drawn by the Heat Pump Hydraulic Card, with
+// the heating curve drawn by comfort-heating-curve-card), a ventilation page (Thessla Green AirPack4 and HomEvap, drawn
+// by comfort-ventilation-card, and an optional Particle+, drawn by comfort-particle-card), an air quality page from all
+// air sensors of the home (comfort-air-quality-card, comfort-sun-card, comfort-air-analysis-card) and an air
+// conditioning page (Midea CCM18), built from the entities of their integrations.
 
-export const VERSION = "0.9.0";
+export const VERSION = "0.10.0";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -34,6 +34,12 @@ export const APPLIANCES = {
     platform: "homevap",
     marker: "sensor.system_mode",
     repo: "ha-homevap",
+  },
+  ccm18: {
+    name: "Midea CCM18",
+    platform: "ccm18",
+    marker: "binary_sensor.running",
+    repo: "ha-midea-ccm18",
   },
   hager: {
     name: "Hager energy meter",
@@ -249,7 +255,7 @@ const view = (title, path, icon, viewBadges, sections) => ({
 });
 
 export const HYDRAULIC_CARD = "heatpump-hydraulic-card";
-export const HEAT_PUMP_CARD = "appliances-heat-pump-card";
+export const HEAT_PUMP_CARD = "comfort-heat-pump-card";
 const HYDRAULIC_CARD_REPO = "https://github.com/Sturmi77/heatpump-hydraulic-card";
 
 const defined = (entries) =>
@@ -764,6 +770,137 @@ export function purifierView(hass, options = {}) {
   );
 }
 
+// --- Air conditioning ----------------------------------------------------------------------------------
+
+// The units of a Midea CCM18 gateway (ha-midea-ccm18), grouped by device: an indoor unit owns a climate entity,
+// the gateway (the whole refrigerant system) owns the diagnostic running sensor, and any other device is an
+// outdoor unit. The integration adds only the units online when it starts.
+export function airConditioners(hass, platform = APPLIANCES.ccm18.platform) {
+  const byDevice = new Map();
+  for (const entry of Object.values(hass.entities ?? {})) {
+    if (entry.platform !== platform || entry.hidden || !(entry.entity_id in hass.states)) continue;
+    const list = byDevice.get(entry.device_id) ?? [];
+    list.push(entry);
+    byDevice.set(entry.device_id, list);
+  }
+  const system = { running: null, problem: null, sensors: [] };
+  const outdoor = [];
+  const indoor = [];
+  const classOf = (entry) => hass.states[entry.entity_id]?.attributes?.device_class;
+  const of = (entries, domain, deviceClass) =>
+    entries.find((entry) => entry.entity_id.startsWith(`${domain}.`) && (!deviceClass || classOf(entry) === deviceClass))?.entity_id ?? null;
+  const sensors = (entries) => entries.filter((entry) => entry.entity_id.startsWith("sensor.")).map((entry) => entry.entity_id).sort();
+  for (const [device, entries] of byDevice) {
+    const climate = of(entries, "climate");
+    const running = of(entries, "binary_sensor", "running");
+    const problem = of(entries, "binary_sensor", "problem");
+    if (climate) {
+      const areaId = hass.entities[climate].area_id ?? hass.devices?.[device]?.area_id;
+      const area = hass.areas?.[areaId]?.name;
+      indoor.push({ device, climate, problem, sensors: sensors(entries), name: area ?? hass.states[climate].attributes?.friendly_name ?? climate });
+    } else if (running && entries.find((entry) => entry.entity_id === running).entity_category === "diagnostic") {
+      Object.assign(system, { running, problem, sensors: sensors(entries) });
+    } else {
+      outdoor.push({ device, running, problem, sensors: sensors(entries), name: hass.devices?.[device]?.name_by_user ?? hass.devices?.[device]?.name });
+    }
+  }
+  // Midea numbers its units from 0; the entity IDs carry that number (climate.living_room_midea_1).
+  const number = (unit) => Number((unit.climate ?? unit.running ?? "").match(/_(\d+)(?:_|$)/)?.[1] ?? Infinity);
+  const order = (a, b) => number(a) - number(b) || a.name.localeCompare(b.name);
+  indoor.sort(order);
+  outdoor.sort(order);
+  outdoor.forEach((unit, n) => { unit.name ??= outdoor.length > 1 ? `Outdoor unit ${n + 1}` : "Outdoor unit"; });
+  return indoor.length || system.running || outdoor.length ? { system, outdoor, indoor } : null;
+}
+
+const AC_MODES = ["off", "cool", "heat", "dry", "fan_only", "auto"];
+
+const acTile = (unit) =>
+  tile(unit.climate, {
+    name: unit.name,
+    vertical: false,
+    features_position: "bottom",
+    features: [
+      { type: "climate-hvac-modes", hvac_modes: unit.modes ?? AC_MODES },
+      { type: "target-temperature" },
+      unit.fanModes?.length > 1 && { type: "climate-fan-modes", style: "dropdown", fan_modes: unit.fanModes },
+    ].filter(Boolean),
+    grid_options: FULL,
+  });
+
+// Only with a CCM18 gateway, so a home without one gets no tab.
+export function airConditioningView(hass, { acCard = {} } = {}) {
+  const found = airConditioners(hass);
+  if (!found) return null;
+  const { system, outdoor, indoor } = found;
+  const names = acCard?.names ?? {};
+  for (const unit of indoor) {
+    unit.name = names[unit.climate] ?? unit.name;
+    const attributes = hass.states[unit.climate].attributes ?? {};
+    unit.modes = (attributes.hvac_modes ?? AC_MODES).filter((mode) => AC_MODES.includes(mode));
+    unit.fanModes = attributes.fan_modes ?? [];
+  }
+  const page = view(
+    "Air Conditioning",
+    "air-conditioning",
+    "mdi:air-conditioner",
+    badges([system.running, system.problem, ...outdoor.map((unit) => unit.running)]),
+    [
+      section("System", "mdi:hvac", [
+        activeOnly(system.problem),
+        ...indoor.map((unit) => activeOnly(unit.problem)),
+        ...outdoor.map((unit) => activeOnly(unit.problem)),
+        tile(system.running, { name: "Refrigerant system" }),
+        {
+          type: "markdown",
+          content: acSummary(indoor),
+          grid_options: FULL,
+        },
+        ...system.sensors.map((entity) => tile(entity)),
+      ]),
+      ...outdoor.map((unit) =>
+        section(unit.name, "mdi:hvac", [
+          tile(unit.running, { name: "Running" }),
+          tile(unit.problem, { name: "Problem" }),
+          ...unit.sensors.map((entity) => tile(entity)),
+        ]),
+      ),
+      ...indoor.map((unit) =>
+        section(unit.name, "mdi:air-conditioner", [
+          acTile(unit),
+          tile(unit.problem, { name: "Problem" }),
+          ...unit.sensors.map((entity) => tile(entity)),
+        ]),
+      ),
+      section(
+        "History, 24 h",
+        "mdi:chart-line",
+        [
+          history("Room temperature at the units", indoor.map((unit) => [unit.climate, unit.name])),
+          history("Running", [[system.running, "Refrigerant system"], ...outdoor.map((unit) => [unit.running, unit.name])]),
+        ],
+        { column_span: 2 },
+      ),
+    ],
+  );
+  return page;
+}
+
+// A markdown template, so the count and the list follow the units without regenerating the dashboard.
+function acSummary(indoor) {
+  // JSON is a Jinja literal too, and its double quotes keep names with an apostrophe whole.
+  const ids = JSON.stringify(indoor.map((unit) => unit.climate));
+  const names = JSON.stringify(Object.fromEntries(indoor.map((unit) => [unit.climate, unit.name])));
+  return [
+    `{% set names = ${names} %}`,
+    `{% set on = ${ids} | reject('is_state', 'off') | reject('is_state', 'unavailable') | list %}`,
+    "{% if on %}**{{ on | count }} of {{ names | count }} units on**{% else %}**All {{ names | count }} units off**{% endif %}",
+    "{%- for id in on %}",
+    "- {{ names[id] }}: {{ state_translated(id) | lower }}, {{ state_attr(id, 'temperature') }} °C set, {{ state_attr(id, 'current_temperature') }} °C now",
+    "{%- endfor %}",
+  ].join("\n");
+}
+
 // Only with sensors of the air indoors; outdoor ones alone make no page.
 export function airView(hass, { airCard = {}, sunCard = {}, grenton = {} } = {}) {
   const { sensors: overrides, other_rooms: otherRooms, title, comfort } = airCard ?? {};
@@ -781,79 +918,6 @@ export function airView(hass, { airCard = {}, sunCard = {}, grenton = {} } = {})
     wide(AIR_ANALYSIS_CARD),
     section("Other air sensors", "mdi:molecule", others.map((entity) => tile(entity)), { column_span: 3 }),
   ]);
-  return { ...page, max_columns: 3 };
-}
-
-export function energyView(hass, { energyCard = {}, priceCard = {} } = {}) {
-  const h = findAppliance(hass, APPLIANCES.hager);
-  if (!h) return null;
-  const { entities = {}, title, ...options } = energyCard ?? {};
-  const monitor = powerCardEntities(h);
-  // An entity set to null is left out; the load analysis uses the overrides of its own keys.
-  const override = (generated) => defined(Object.fromEntries(Object.keys(generated).map((key) => [key, key in entities ? entities[key] : generated[key]])));
-  // Prices come from another integration or from the entities set for the card.
-  const { entities: priceOverrides = {}, ...priceOptions } = priceCard ?? {};
-  const prices = { ...priceEntities(hass), ...priceOverrides };
-  const wide = (card) => ({ type: "grid", column_span: 3, cards: [{ ...card, grid_options: FULL }] });
-  const phases = (key) => ["l1", "l2", "l3"].map((phase) => [h[`sensor.${key}_${phase}`], phase.toUpperCase()]);
-  const register = (key, name) => tile(h[`sensor.${key}`], { name });
-  // Tariff registers the meter never used stay at zero.
-  const tariffs = (direction, name) =>
-    [1, 2, 3, 4, 5, 6, 7, 8]
-      .filter((n) => Number.parseFloat(hass.states[h[`sensor.energy_${direction}_t${n}`]]?.state) > 0)
-      .map((n) => register(`energy_${direction}_t${n}`, `${name} T${n}`));
-  const page = view(
-    "Electrical Energy",
-    "energy",
-    "mdi:transmission-tower",
-    badges([h["sensor.power"], h["sensor.energy_import"]]),
-    [
-      wide({ type: `custom:${POWER_CARD}`, ...(title && { title }), ...options, entities: override(monitor) }),
-      prices.buy && wide({
-        type: `custom:${PRICE_CARD}`, ...priceOptions,
-        entities: defined({ power: h["sensor.power"], energy_import: h["sensor.energy_import"], ...prices }),
-      }),
-      wide({ type: `custom:${LOAD_CARD}`, ...options, entities: override(loadCardEntities(h)) }),
-      section("Trends, 24 h", "mdi:chart-line", [
-        history("Power per phase", phases("power")),
-        history("Current", [...phases("current"), [h["sensor.current_n"], "N"]]),
-        history("Reactive power per phase", phases("reactive_power")),
-        history("Apparent power per phase", phases("apparent_power")),
-      ]),
-      section("Supply, 24 h", "mdi:sine-wave", [
-        history("Voltage", phases("voltage")),
-        history("Frequency", [[h["sensor.frequency"], "Frequency"]]),
-        history("Power factor", [[h["sensor.power_factor"], "Total"], ...phases("power_factor")]),
-        history("Voltage between phases", [[h["sensor.voltage_l1_l2"], "L1-L2"], [h["sensor.voltage_l2_l3"], "L2-L3"], [h["sensor.voltage_l3_l1"], "L3-L1"]]),
-      ]),
-      section("Meter registers", "mdi:counter", [
-        register("energy_import", "Import"),
-        register("energy_export", "Export"),
-        register("reactive_energy_import", "Reactive import"),
-        register("reactive_energy_export", "Reactive export"),
-        ...["l1", "l2", "l3"].map((phase) => register(`energy_import_${phase}`, `Import ${phase.toUpperCase()}`)),
-        ...["l1", "l2", "l3"]
-          .filter((phase) => Number.parseFloat(hass.states[h[`sensor.energy_export_${phase}`]]?.state) > 0)
-          .map((phase) => register(`energy_export_${phase}`, `Export ${phase.toUpperCase()}`)),
-        register("active_tariff", "Active tariff"),
-        ...tariffs("import", "Import"),
-        ...tariffs("export", "Export"),
-        h["sensor.energy_import"] && {
-          type: "statistics-graph",
-          title: "Daily energy (30 days)",
-          chart_type: "bar",
-          period: "day",
-          days_to_show: 30,
-          stat_types: ["change"],
-          entities: named([
-            [h["sensor.energy_import"], "Import"],
-            [Number.parseFloat(hass.states[h["sensor.energy_export"]]?.state) > 0 && h["sensor.energy_export"], "Export"],
-          ]),
-          grid_options: FULL,
-        },
-      ]),
-    ],
-  );
   return { ...page, max_columns: 3 };
 }
 
@@ -877,20 +941,20 @@ export async function generateDashboard(config, hass) {
       ? gridMeterEntities(hass, config.grid_meter === true ? {} : config.grid_meter)
       : {};
   return {
-    title: config.title ?? "Appliances",
+    title: config.title ?? "Comfort",
     views: [
       heatPumpView(hass, { hydraulicCard, heatPumpCard: config.heat_pump_card, heatingCurveCard: config.heating_curve_card, grenton, grid, floorHeating, thermostats }),
       ventilationView(hass, { ventilationCard: config.ventilation_card, grenton }),
       purifierView(hass, { particleCard: config.particle_card }),
       airView(hass, { airCard: config.air_card, sunCard: config.sun_card, grenton }),
-      energyView(hass, { energyCard: config.energy_card, priceCard: config.price_card }),
+      airConditioningView(hass, { acCard: config.ac_card }),
     ].filter(Boolean),
   };
 }
 
 // --- Ventilation drawing -------------------------------------------------------------------------------
 
-export const VENTILATION_CARD = "appliances-ventilation-card";
+export const VENTILATION_CARD = "comfort-ventilation-card";
 
 export function ventilationEntities(a, h, grenton = {}) {
   return defined({
@@ -929,7 +993,7 @@ export function ventilationEntities(a, h, grenton = {}) {
   });
 }
 
-export const PARTICLE_CARD = "appliances-particle-card";
+export const PARTICLE_CARD = "comfort-particle-card";
 
 // The unit measures either PM2.5 or PM10, so the integration creates only one of each pair.
 export function particleCardConfig(p) {
@@ -955,7 +1019,7 @@ export function particleCardConfig(p) {
   };
 }
 
-export const HEATING_CURVE_CARD = "appliances-heating-curve-card";
+export const HEATING_CURVE_CARD = "comfort-heating-curve-card";
 
 // The four points of curve 9 are shared by both zones; everything else is per zone.
 export function heatingCurveCardConfig(e, zone = 1) {
@@ -1258,7 +1322,7 @@ class DrawingCard extends ElementBase {
   }
 }
 
-export class AppliancesVentilationCard extends DrawingCard {
+export class ComfortVentilationCard extends DrawingCard {
   get _averaged() {
     return ["co2", "voc"];
   }
@@ -1473,7 +1537,7 @@ export class AppliancesVentilationCard extends DrawingCard {
   }
 }
 
-export class AppliancesParticleCard extends DrawingCard {
+export class ComfortParticleCard extends DrawingCard {
   getCardSize() {
     return 6;
   }
@@ -1564,7 +1628,7 @@ export class AppliancesParticleCard extends DrawingCard {
 
 // Water temperature over outdoor temperature: curve 9 from its four settings, and the point the unit works at now.
 // The set points of the presets 1-8 are not readable over Modbus, so for them only the point of now is drawn.
-export class AppliancesHeatingCurveCard extends DrawingCard {
+export class ComfortHeatingCurveCard extends DrawingCard {
   getCardSize() {
     return 6;
   }
@@ -1723,198 +1787,7 @@ export class AppliancesHeatingCurveCard extends DrawingCard {
   }
 }
 
-// --- Electrical energy drawings ------------------------------------------------------------------------
-
-export const POWER_CARD = "appliances-power-monitor-card";
-export const LOAD_CARD = "appliances-load-analysis-card";
-
-const PHASES = ["l1", "l2", "l3"];
-const PHASE_KEYS = ["voltage", "current", "power", "apparent_power", "reactive_power", "power_factor"];
-
-export function powerCardEntities(h) {
-  return defined({
-    ...Object.fromEntries(PHASE_KEYS.flatMap((key) => PHASES.map((phase) => [`${key}_${phase}`, h?.[`sensor.${key}_${phase}`]]))),
-    ...Object.fromEntries(
-      ["voltage_l1_l2", "voltage_l2_l3", "voltage_l3_l1", "current_n", "power", "apparent_power", "reactive_power",
-        "power_factor", "frequency", "active_tariff"].map((key) => [key, h?.[`sensor.${key}`]]),
-    ),
-  });
-}
-
-// Registers of which the load analysis draws the daily use; all of them are disabled by default.
-const TARIFFS = ["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8"];
-const DAILY_KEYS = [
-  ...["import", "export"].flatMap((direction) => [...PHASES, ...TARIFFS].map((part) => `energy_${direction}_${part}`)),
-  "reactive_energy_import", "reactive_energy_export",
-];
-
-export const loadCardEntities = (h) =>
-  defined({
-    power: h?.["sensor.power"],
-    energy_import: h?.["sensor.energy_import"],
-    energy_export: h?.["sensor.energy_export"],
-    reactive_power: h?.["sensor.reactive_power"],
-    power_factor: h?.["sensor.power_factor"],
-    ...Object.fromEntries(DAILY_KEYS.map((key) => [key, h?.[`sensor.${key}`]])),
-  });
-
-// The numbers of the energy cards' options: main_fuse (A), contracted_power (kW) and nominal_voltage (V).
-const supplyOptions = (config) => {
-  const number = (key) => (Number(config[key]) > 0 ? Number(config[key]) : undefined);
-  return { main_fuse: number("main_fuse"), contracted_power: number("contracted_power"), nominal_voltage: number("nominal_voltage") };
-};
-
 const finite = (...values) => values.every(Number.isFinite);
-
-// From the unit of a state to kW, kVA or kvar.
-const kiloFactor = (state) => {
-  const unit = state?.attributes?.unit_of_measurement ?? "";
-  return unit.startsWith("M") ? 1000 : unit.startsWith("k") ? 1 : 0.001;
-};
-
-// Readings of the meter in V, A, kW, kVA and kvar. What the meter measures but Home Assistant does not have (the
-// apparent and reactive power sensors are disabled by default) is calculated and listed in `calculated`. A reactive
-// power calculated that way has no sign: whether the current lags or leads the voltage is then unknown.
-export function meterReadings(entities, states) {
-  const num = (key) => (key in entities ? Number.parseFloat(states[key]?.state) : NaN);
-  const kilo = (key) => num(key) * kiloFactor(states[key]);
-  const calculated = new Set();
-  const complete = (suffix, p, fallbackApparent) => {
-    let s = kilo(`apparent_power${suffix}`);
-    if (!finite(s)) {
-      s = fallbackApparent;
-      if (finite(s)) calculated.add(`apparent_power${suffix}`);
-    }
-    let q = kilo(`reactive_power${suffix}`);
-    const signed = finite(q);
-    if (!signed && finite(s, p)) {
-      q = Math.sqrt(Math.max(0, s * s - p * p));
-      calculated.add(`reactive_power${suffix}`);
-    }
-    let pf = Math.abs(num(`power_factor${suffix}`));
-    if (!finite(pf) && finite(s, p) && s > 0) {
-      pf = Math.min(1, Math.abs(p) / s);
-      calculated.add(`power_factor${suffix}`);
-    }
-    return { p, s, q, pf, signed };
-  };
-  const phases = PHASES.filter((phase) => `voltage_${phase}` in entities || `power_${phase}` in entities).map((phase) => {
-    const u = num(`voltage_${phase}`);
-    const i = num(`current_${phase}`);
-    return { phase, u, i, ...complete(`_${phase}`, kilo(`power_${phase}`), (u * i) / 1000) };
-  });
-  const sum = phases.reduce((total, phase) => total + phase.s, 0);
-  const p = kilo("power");
-  const factor = Math.abs(num("power_factor"));
-  const total = complete("", p, factor > 0 ? Math.abs(p) / factor : sum);
-
-  // Phase-to-phase voltages; calculated ones take the phases as exactly 120 degrees apart.
-  const pairs = ["l1_l2", "l2_l3", "l3_l1"].map((pair, n) => {
-    const measured = num(`voltage_${pair}`);
-    if (finite(measured)) return measured;
-    const [a, b] = [phases[n]?.u, phases[(n + 1) % 3]?.u];
-    if (finite(a, b)) calculated.add("line_voltage");
-    return Math.sqrt(a * a + b * b + a * b);
-  });
-  return {
-    phases, total, calculated,
-    neutral: num("current_n"),
-    frequency: num("frequency"),
-    lineVoltages: phases.length === 3 ? pairs : [],
-  };
-}
-
-// Negative over positive sequence voltage in percent, from the three phase-to-phase voltages (IEC 61000-4-30).
-export function voltageUnbalance(lineVoltages) {
-  if (lineVoltages.length !== 3 || !finite(...lineVoltages) || lineVoltages.some((u) => u <= 0)) return NaN;
-  const squares = lineVoltages.map((u) => u * u);
-  const beta = squares.reduce((total, x) => total + x * x, 0) / squares.reduce((total, x) => total + x, 0) ** 2;
-  const root = Math.sqrt(Math.max(0, 3 - 6 * beta));
-  return 100 * Math.sqrt(Math.max(0, (1 - root) / (1 + root)));
-}
-
-// The real angles between the phase voltages (L1-L2, L2-L3, L3-L1) in degrees, by the law of cosines from each pair of
-// phase voltages and the measured voltage between them. The three must make a full turn; what the rounding of the
-// readings leaves over is shared out. Null when they do not fit, as on a single-phase supply.
-export function phaseShifts(phases, lineVoltages) {
-  if (phases.length !== 3 || lineVoltages.length !== 3) return null;
-  const shifts = lineVoltages.map((line, n) => {
-    const [a, b] = [phases[n].u, phases[(n + 1) % 3].u];
-    return (Math.acos((a * a + b * b - line * line) / (2 * a * b)) * 180) / Math.PI;
-  });
-  const rest = 360 - shifts.reduce((total, shift) => total + shift, 0);
-  return Math.abs(rest) <= 3 ? shifts.map((shift) => shift + rest / 3) : null;
-}
-
-// Loads turn amber at 80 % of their limit and red above it; the load meters reach to 120 %.
-const LOAD_WARN = 0.8;
-const LOAD_SCALE = 1.2;
-
-const grade = (ratio, warnAt) => (!Number.isFinite(ratio) ? "unknown" : ratio > 1 ? "alarm" : ratio >= warnAt ? "warn" : "ok");
-
-// The load meters that the set limits allow: the total against the contracted power, and each phase against the main
-// fuse or, without one, against a third of the contracted power. Exported power is no load.
-export function loadMeters({ phases, total }, { main_fuse: fuse, contracted_power: contracted } = {}) {
-  const meter = (key, name, value, limit, unit, digits) => {
-    const load = Math.max(0, value);
-    return { key, name, value: load, limit, unit, digits, ratio: load / limit, state: grade(load / limit, LOAD_WARN) };
-  };
-  const phaseLimit = fuse ?? contracted / phases.length;
-  return [
-    ...(phases.length > 1 || fuse ? phases : []).map(({ phase, i, p }) =>
-      finite(phaseLimit) &&
-        (fuse ? meter(`current_${phase}`, phase.toUpperCase(), i, fuse, "A", 1) : meter(`power_${phase}`, phase.toUpperCase(), p, phaseLimit, "kW", 2))),
-    contracted && meter("power", "Total", total.p, contracted, "kW", 2),
-  ].filter(Boolean);
-}
-
-// How evenly three phase currents load the supply: the share of each and the unbalance, which is the largest
-// deviation from their mean in percent of the mean.
-export function phaseBalance(currents) {
-  const mean = currents.reduce((total, i) => total + i, 0) / currents.length;
-  if (currents.length !== 3 || !(mean > 0)) return null;
-  const deviations = currents.map((i) => i - mean);
-  const worst = deviations.reduce((best, value, n) => (Math.abs(value) > Math.abs(deviations[best]) + 1e-9 ? n : best), 0);
-  return {
-    mean, worst, deviation: deviations[worst],
-    shares: currents.map((i) => (100 * i) / (3 * mean)),
-    unbalance: (100 * Math.abs(deviations[worst])) / mean,
-  };
-}
-
-// Below this active power tan phi says more about standby electronics than about the installation.
-const TAN_PHI_MIN_KW = 0.5;
-const TAN_PHI_LIMIT = 0.4;
-
-// The present readings against the limits of EN 50160 (voltage, frequency, unbalance), the usual tan phi value of
-// 0.4 and, when set, the main fuse and the contracted power. "warn" starts at 90 % of a limit, for loads at 80 %.
-export function supplyChecks(readings, { nominal_voltage: nominal = 230, main_fuse: fuse, contracted_power: contracted } = {}) {
-  const worst = (items, of) =>
-    items.filter((item) => finite(of(item))).sort((a, b) => Math.abs(of(b)) - Math.abs(of(a)))[0];
-  const check = (id, name, value, digits, unit, limit, ratio, detail = "", warnAt = 0.9) =>
-    ({ id, name, value, digits, unit, limit, ratio, detail, state: grade(ratio, warnAt) });
-  const { phases, total, frequency } = readings;
-  const voltage = worst(phases, (phase) => phase.u - nominal);
-  const deviation = voltage ? (100 * (voltage.u - nominal)) / nominal : NaN;
-  const nominalHz = frequency > 55 ? 60 : 50;
-  const unbalance = voltageUnbalance(readings.lineVoltages);
-  const tan = total.q / Math.abs(total.p);
-  const current = worst(phases, (phase) => phase.i);
-  const loaded = Math.abs(total.p) >= TAN_PHI_MIN_KW;
-  // Tan phi is billed to larger customers and hardly ever in homes: above its usual limit it warns, never more.
-  const tanPhi = check("tan_phi", "tan φ", loaded ? tan : NaN, 2, "", "≤ 0.4", loaded ? Math.abs(tan) / TAN_PHI_LIMIT : NaN,
-    !finite(total.p) ? "" : !loaded ? "low load" : total.signed ? (total.q < 0 ? "capacitive" : "inductive") : "");
-  if (tanPhi.state !== "unknown") tanPhi.state = tanPhi.ratio > 1 ? "warn" : "ok";
-  return [
-    check("voltage", "Voltage deviation", deviation, 1, "%", "±10 %", Math.abs(deviation) / 10, voltage?.phase.toUpperCase()),
-    check("frequency", "Frequency", frequency, 2, "Hz", `${nominalHz} ±1 %`, Math.abs(frequency - nominalHz) / (nominalHz / 100)),
-    phases.length === 3 && check("unbalance", "Voltage unbalance", unbalance, 2, "%", "≤ 2 %", unbalance / 2),
-    tanPhi,
-    fuse && check("fuse", "Main fuse load", (100 * current?.i) / fuse, 0, "%", `${fuse} A`, current?.i / fuse, current?.phase.toUpperCase(), LOAD_WARN),
-    contracted && check("contract", "Contracted power", (100 * total.p) / contracted, 0, "%", `${contracted} kW`,
-      Math.max(0, total.p) / contracted, "", LOAD_WARN),
-  ].filter(Boolean);
-}
 
 const NUMBER_LOCALES = { comma_decimal: "en-US", decimal_comma: "de", space_comma: "fr", quote_decimal: "de-CH", none: "en-US" };
 
@@ -2056,79 +1929,13 @@ const ENERGY_STYLE = `
 // What the technical terms mean, in a few words: shown over the underlined names.
 const TERMS = {
   active: "The power that does the work and is billed.",
-  apparent: "Volts × amps: what cables and fuses must carry.",
-  reactive: "Power that swings to and fro without doing work.",
   power_factor: "Active ÷ apparent power. 1 is ideal.",
   frequency: "How often the grid voltage alternates each second.",
-  neutral: "Current flowing back in the neutral. Grows when the phases are uneven.",
-  line_voltage: "Mean voltage between two phases.",
-  voltage: "Voltage between the phase and neutral.",
-  current: "Current in the phase. Heats cables and trips fuses.",
-  deviation: "How far the worst phase is from the nominal voltage.",
-  unbalance: "How unequal the voltages of the three phases are.",
-  tan_phi: "Reactive ÷ active power. Rarely matters in homes, so it only warns.",
-  fuse: "Current of the busiest phase against the main fuse.",
-  contract: "Present power against the power agreed with the grid operator.",
-  phasors: "Arrows show how far each current is shifted from its voltage. Aligned is ideal.",
   load: "How much of the allowed load is in use.",
-  balance: "How evenly the load is spread over the phases.",
-  current_unbalance: "Largest deviation of a phase from the mean. 0 % is even.",
-  demand: "Mean power of each quarter of an hour.",
-  peak: "Highest 15-minute mean power.",
-  base: "Lowest 15-minute mean: what always runs.",
-  load_factor: "Mean ÷ peak power. Higher means steadier use.",
-  duration: "How much of the time the power was at or above a level.",
-  import: "Power comes in from the grid.",
-  export: "Your own surplus power goes out to the grid.",
-  status: "Worst result of the supply quality checks below.",
-  tariff: "The meter counts energy in this tariff now.",
-  live: "Total active power, as the meter reported it.",
-  lowest: "Lowest power in the last 60 minutes.",
   mean: "Average power over the last 60 minutes.",
-  highest: "Highest power in the last 60 minutes.",
   angle: "Shift between voltage and current. 0° is ideal.",
-  inductive: "Current lags the voltage, as with motors.",
-  capacitive: "Current leads the voltage, as with many power supplies.",
-  waves: "Calculated from the voltages between the phases. Even phases are 120° apart.",
-  load_total: "Total power against the contracted power.",
-  load_phase_fuse: "Current of this phase against the main fuse.",
-  load_phase_contract: "Power of this phase against a third of the contracted power.",
-  balance_now: "Share of each phase in the present current.",
-  balance_day: "Share of each phase in the mean current of 24 hours.",
   table: "Present readings of each phase.",
-  phase: "One of the live wires of the supply.",
-  total: "All phases together.",
-  quality: "Present values against the usual limits for a public supply.",
-  energy_today: "Energy taken from the grid since midnight.",
-  energy_month: "Energy taken from the grid since the 1st.",
-  exported: "Energy sent to the grid since the 1st.",
-  month_peak: "Highest momentary power since the 1st.",
   heat: "Energy used in each hour. Red hours use the most.",
-  contracted: "The power agreed with the grid operator.",
-  tan_low: "Little reactive power for the load.",
-  tan_high: "Much reactive power for the load. Only a hint.",
-  phase_energy: "Energy each phase used per day. Even phases have equal parts.",
-  tariff_energy: "Energy counted in each tariff per day.",
-  price_now: "Price of a kWh bought in this hour.",
-  price_level: "Cheapest, middle or dearest third of today's hours.",
-  price_mean: "Plain mean of all hours of today.",
-  cost_rate: "What the present power costs per hour at this price.",
-  price_sell: "What you get for a kWh fed into the grid.",
-  price_window: "Three hours in a row, from now to the last known price.",
-  price_hours: "Price of each hour. Past hours are pale.",
-  price_color: "From the lowest to the highest price shown.",
-  cost_hours: "Energy of each hour from your meter times its price.",
-  cost_today: "From your meter. Fixed monthly fees are not included.",
-  price_paid: "Cost over energy: your mean price, weighted by use.",
-  price_gain: "Your mean price against using the same power all the time.",
-  supplier: "Sums that the supplier reports. They can lag by an hour or more.",
-  supplier_cost: "Cost of the energy bought in this period.",
-  supplier_mean: "Cost over energy of this period.",
-  supplier_sold: "Value of the energy fed into the grid.",
-  bill: "This month's bill so far, as the integration works it out.",
-  bill_forecast: "Expected bill for the whole month.",
-  lifetime: "What the meter has counted since it was installed.",
-  life_phase: "Lasting difference between the phases. Marks show even thirds.",
   air_status: "The worst grade of any room and quantity now.",
   air_temperature: "Good from 20 to 26 °C unless set otherwise.",
   air_humidity: "Good from 30 to 60 % unless set otherwise.",
@@ -2163,18 +1970,9 @@ const TERMS = {
   sun_hours: "When the sun can reach this wall. Trees and other houses are not considered.",
   garden: "Sun or shade is that of the house side each stands on.",
   blind_side: "Set the side of these blinds in the dashboard configuration.",
-  life_tariff: "Share of each tariff in all energy.",
-  life_reactive: "All reactive energy, from coils and from capacitors.",
-  life_tan: "All reactive over all active energy. Below 0 is mostly capacitive.",
-  reactive_energy: "Reactive energy counted per day. Hardly ever billed in homes.",
-  reactive_in: "Mostly from coils, such as motors and pumps.",
-  reactive_out: "Mostly from capacitors, such as power supplies and LED lamps.",
-  tan_period: "All reactive energy over all active energy of the period.",
 };
 
 const term = (name, key) => `<u class="term" data-tip="${escapeHtml(TERMS[key])}">${name}</u>`;
-
-const svgTerm = (name, key, place) => `<text ${place}><tspan class="term" data-tip="${escapeHtml(TERMS[key])}">${name}</tspan></text>`;
 
 const TOUCH_TIP_MS = 6000;
 
@@ -2230,32 +2028,6 @@ const modelOf = (hass, entityId) => {
   return device ? device.name_by_user ?? device.name ?? "" : "";
 };
 
-const CHECK_TERMS = { voltage: "deviation" };
-const CHECK_WORDS = { ok: "OK", warn: "Near limit", alarm: "Over limit", unknown: "–" };
-
-// Tan phi of each hour and over whole periods, from hourly means of active power (kW) and of reactive power (kvar) or,
-// without that, of the power factor; the sign (inductive or capacitive) is then unknown. A period counts as on a
-// bill, all reactive over all active energy; single hours with hardly any load are left out.
-export function tanHistory({ hourPower = [], hourReactive = [], hourFactor = [] }, now) {
-  const signed = hourReactive.some((row) => Number.isFinite(row.mean));
-  const other = new Map((signed ? hourReactive : hourFactor).map((row) => [row.start, row.mean]));
-  const hours = hourPower.flatMap(({ start, mean: p }) => {
-    const value = other.get(start);
-    const factor = Math.min(1, Math.abs(value));
-    const q = signed ? value : factor > 0 ? Math.abs(p) * Math.sqrt(1 / factor ** 2 - 1) : NaN;
-    return finite(p, q) ? [{ start, p: Math.abs(p), q }] : [];
-  });
-  const over = (days) => {
-    const rows = hours.filter((row) => row.start >= now - days * DAY);
-    const active = rows.reduce((total, row) => total + row.p, 0);
-    return active > 0 ? rows.reduce((total, row) => total + row.q, 0) / active : NaN;
-  };
-  return {
-    signed, day: over(1), week: over(7), month: over(30),
-    hours: hours.filter((row) => row.start >= now - 7 * DAY && row.p >= TAN_PHI_MIN_KW).map((row) => ({ ...row, tan: row.q / row.p })),
-  };
-}
-
 // Round steps for about `count` ticks over a span.
 const tickStep = (span, count) => {
   const raw = span / count;
@@ -2272,353 +2044,7 @@ function yAxis(low, high, y, left, right, fmt) {
 }
 
 const REFRESH_MS = 5 * 60000;
-const TREND_MS = 60 * 60000;
 const DAY = 24 * 3600000;
-
-// The live page of a power analyser: totals, trend of the last hour, phasors, phase table and supply checks.
-export class AppliancesPowerMonitorCard extends EnergyCard {
-  getCardSize() {
-    return 12;
-  }
-
-  _entities() {
-    if (this._config.entities) return this._config.entities;
-    return powerCardEntities(findAppliance(this._hass, APPLIANCES.hager));
-  }
-
-  _html(entities, states) {
-    const { ref } = this._tools(entities, states);
-    const fmt = numberFormat(this._hass);
-    const readings = meterReadings(entities, states);
-    const { phases, total, calculated } = readings;
-    const options = supplyOptions(this._config);
-    const checks = supplyChecks(readings, options);
-    const meters = loadMeters(readings, options);
-    const online = finite(total.p);
-    const exporting = total.p < 0;
-    const approx = (key) => (calculated.has(key) ? "≈ " : "");
-    const { nominal_voltage: nominal = 230, main_fuse: fuse, contracted_power: contracted } = options;
-    const currents = [...phases.map((phase) => phase.i), readings.neutral].filter(Number.isFinite);
-    const currentScale = fuse ?? [6, 10, 16, 25, 40, 63, 80, 125, 250, 630].find((step) => step >= Math.max(0, ...currents)) ?? Math.max(...currents);
-
-    const alarms = checks.filter((check) => check.state === "alarm").length;
-    // Tan phi is a hint on its own row and not about the supply.
-    const warnings = checks.filter((check) => check.state === "warn" && check.id !== "tan_phi").length;
-    const overall = !online ? "unknown" : alarms ? "alarm" : warnings ? "warn" : "ok";
-    const status = !online ? "No data from the meter"
-      : alarms ? `${alarms} over limit` : warnings ? `${warnings} near limit` : "Supply within limits";
-    const tariff = Number.parseInt(states.active_tariff?.state, 10);
-
-    const stat = (key, name, value, unit) =>
-      `<div${ref(key)}><span>${name}</span><b>${approx(key)}${value}${unit ? ` <small>${unit}</small>` : ""}</b></div>`;
-    const totals = `
-      <div class="panel">
-        <h3>${term("Active power", "active")}</h3>
-        <div class="hero"${ref("power")}>${fmt(Math.abs(total.p), 2)}<small>kW</small></div>
-        <div class="direction">${!online ? "No data" : exporting ? term("Exporting to the grid", "export") : term("Importing from the grid", "import")}</div>
-        <div class="stats">
-          ${stat("apparent_power", term("Apparent S", "apparent"), fmt(total.s, 2), "kVA")}
-          ${stat("reactive_power", term("Reactive Q", "reactive"), fmt(total.q, 2), "kvar")}
-          ${stat("power_factor", term("Power factor", "power_factor"), fmt(total.pf, 2), "")}
-          ${stat("frequency", term("Frequency", "frequency"), fmt(readings.frequency, 2), "Hz")}
-          ${entities.current_n ? stat("current_n", term("Neutral I", "neutral"), fmt(readings.neutral, 1), "A") : ""}
-          ${readings.lineVoltages.length ? stat("line_voltage", term("Mean U L-L", "line_voltage"), fmt(readings.lineVoltages.reduce((a, b) => a + b, 0) / 3, 0), "V") : ""}
-        </div>
-      </div>`;
-
-    const voltageBar = (u) => {
-      const offset = Math.max(-50, Math.min(50, ((u - nominal) / nominal) * 500));
-      const color = Math.abs(offset) >= 50 ? "bad" : Math.abs(offset) >= 45 ? "warn" : "good";
-      return finite(u) ? `<div class="meter mid"><i style="left:${50 + Math.min(0, offset)}%;width:${Math.abs(offset)}%;background:var(--${color})"></i></div>` : "";
-    };
-    const currentBar = (i, color) =>
-      finite(i) ? `<div class="meter"><i style="left:0;width:${Math.min(100, (100 * i) / currentScale)}%;background:${fuse && i > fuse ? "var(--bad)" : color}"></i></div>` : "";
-    const row = ({ phase, u, i, p, s, q, pf }) => `<tr>
-        <td><i class="key" style="background:var(--${phase})"></i>${phase.toUpperCase()}</td>
-        <td${ref(`voltage_${phase}`)}>${fmt(u, 1)}${voltageBar(u)}</td>
-        <td${ref(`current_${phase}`)}>${fmt(i, 2)}${currentBar(i, `var(--${phase})`)}</td>
-        <td${ref(`power_${phase}`)}>${fmt(p, 2)}</td>
-        <td${ref(`apparent_power_${phase}`)}>${fmt(s, 2)}</td>
-        <td${ref(`reactive_power_${phase}`)}>${fmt(q, 2)}</td>
-        <td${ref(`power_factor_${phase}`)}>${fmt(pf, 2)}</td></tr>`;
-    const table = phases.length
-      ? `<div class="panel wide">
-        <h3>${term("Phase measurements", "table")} <span>U bar ±10 % of ${nominal} V · I bar 0–${fmt(currentScale)} A</span></h3>
-        <table><thead><tr><th>${term("Phase", "phase")}</th><th>${term("U", "voltage")} (V)</th><th>${term("I", "current")} (A)</th><th>${term("P", "active")} (kW)</th><th>${term("S", "apparent")} (kVA)</th><th>${term("Q", "reactive")} (kvar)</th><th>${term("PF", "power_factor")}</th></tr></thead>
-        <tbody>${phases.map(row).join("")}
-          ${entities.current_n ? `<tr><td><i class="key" style="background:var(--muted)"></i>${term("N", "neutral")}</td><td></td><td${ref("current_n")}>${fmt(readings.neutral, 2)}${currentBar(readings.neutral, "var(--muted)")}</td><td></td><td></td><td></td><td></td></tr>` : ""}
-          <tr class="total"><td>${term("Total", "total")}</td><td></td><td></td><td${ref("power")}>${fmt(total.p, 2)}</td><td${ref("apparent_power")}>${fmt(total.s, 2)}</td><td${ref("reactive_power")}>${fmt(total.q, 2)}</td><td${ref("power_factor")}>${fmt(total.pf, 2)}</td></tr>
-        </tbody></table>
-        ${calculated.has("reactive_power") || calculated.has("apparent_power") ? `<div class="note">S and Q are calculated from U, I and P. Enable the meter's apparent and reactive power sensors for measured values and to tell inductive from capacitive load.</div>` : ""}
-      </div>`
-      : "";
-
-    const checksPanel = `<div class="panel">
-        <h3>${term("Supply quality", "quality")} <span>present values</span></h3>
-        ${checks.map((check) => `<div class="check"><i class="lamp ${check.state}"></i><span>${term(escapeHtml(check.name), CHECK_TERMS[check.id] ?? check.id)}</span>
-            <b>${check.id === "unbalance" ? approx("line_voltage") : ""}${check.id === "voltage" && check.value > 0 ? "+" : ""}${fmt(check.value, check.digits)}${finite(check.value) && check.unit ? ` ${check.unit}` : ""}</b>
-            <small>${check.id === "tan_phi" ? "Guide value" : "Limit"} ${escapeHtml(check.limit)}${check.detail ? ` · ${escapeHtml(check.detail)}` : ""}</small>
-            <small class="state">${check.id === "tan_phi" && check.state === "warn" ? "High" : CHECK_WORDS[check.state]}</small></div>`).join("")}
-      </div>`;
-
-    return `
-      <ha-card class="${this._hass.themes?.darkMode ? "dark" : ""}">
-        <div class="header">
-          <span class="title">${escapeHtml(this._config.title ?? "Power monitor")}</span>
-          <span class="model">${escapeHtml(modelOf(this._hass, entities.power))}</span>
-          ${Number.isFinite(tariff) && tariff > 0 ? `<span class="chip"${ref("active_tariff")}>${term(`Tariff T${tariff}`, "tariff")}</span>` : ""}
-          <span class="chip"><i class="lamp ${overall}"></i>${term(status, "status")}</span>
-        </div>
-        <div class="panels monitor">
-          ${totals}
-          ${this._strip(entities, states, fmt, ref)}
-          ${phases.length === 3 ? this._phasors(phases, nominal, calculated.has("line_voltage") ? undefined : phaseShifts(phases, readings.lineVoltages), fmt) : ""}
-          ${this._loadMeters(meters, options, fmt, ref)}
-          ${phases.length === 3 ? this._balance(phases, meters.length ? "" : "full", fmt) : ""}
-          ${table}
-          ${checksPanel}
-        </div>
-      </ha-card>`;
-  }
-
-  setConfig(config) {
-    this._trend = null;
-    this._means = null;
-    this._trendAt = 0;
-    super.setConfig(config);
-  }
-
-  _render() {
-    if (this._hass && this._config) this._record();
-    super._render();
-  }
-
-  // Keeps the last hour of the total power: read from the recorder's history every 5 minutes, live in between.
-  _record() {
-    const id = this._entities().power;
-    if (!id) return;
-    const now = Date.now();
-    const state = this._hass.states[id];
-    const value = Number.parseFloat(state?.state);
-    const samples = (this._trend ??= []);
-    if (!samples.length || !Object.is(samples.at(-1).value, value)) samples.push({ t: now, value });
-    while (samples.length > 1 && samples[1].t <= now - TREND_MS) samples.shift();
-    if (now - (this._trendAt ?? 0) < REFRESH_MS || !this._hass.callWS) return;
-    this._trendAt = now;
-    const config = this._config;
-    this._loadMeans(config, now);
-    this._hass
-      .callWS({
-        type: "history/history_during_period", start_time: new Date(now - TREND_MS).toISOString(),
-        entity_ids: [id], minimal_response: true, no_attributes: true, significant_changes_only: false,
-      })
-      .then(
-        (history) => {
-          if (config !== this._config) return;
-          const past = (history[id] ?? []).map((row) => ({ t: (row.lu ?? row.lc) * 1000, value: Number.parseFloat(row.s) }));
-          const end = past.at(-1)?.t ?? 0;
-          this._trend = [...past, ...this._trend.filter((sample) => sample.t > end)];
-          this._signature = null;
-          super._render();
-        },
-        // Without history the trend fills up from the live values.
-        (error) => console.warn("dashboard-appliances: power history not loaded", error),
-      );
-  }
-
-  // Shares of the phase currents now and as the mean of the last 24 hours, against an even third each.
-  _balance(phases, cls, fmt) {
-    const now = phaseBalance(phases.map((phase) => phase.i));
-    const day = phaseBalance(phases.map(({ phase }) => this._means?.[phase] ?? NaN));
-    const row = (name, key, balance) => `<div class="balance">
-        <div><span>${term(name, key)}</span><span>${balance ? `${term("unbalance", "current_unbalance")} <b>${fmt(balance.unbalance)} %</b>` : "no data"}</span></div>
-        ${balance ? `<div class="shares">${balance.shares.map((share, n) => `<i style="flex:${share.toFixed(2)};background:var(--l${n + 1})"></i>`).join("")}</div>
-        <div>${balance.shares.map((share, n) => `<span><i class="key" style="background:var(--l${n + 1})"></i>L${n + 1} <b>${fmt(share)} %</b></span>`).join("")}</div>` : ""}</div>`;
-    const basis = day ?? now;
-    const hint = basis
-      ? `<div class="note">${day ? "Over 24 hours" : "Now"} L${basis.worst + 1} carries ${fmt(Math.abs(basis.deviation), 1)} A ${basis.deviation < 0 ? "less" : "more"} than the mean of ${fmt(basis.mean, 1)} A per phase.</div>`
-      : "";
-    return `<div class="panel ${cls}"><h3>${term("Phase load balance", "balance")} <span>share of current, marks at ⅓</span></h3>
-        ${row("Now", "balance_now", now)}${row("Mean of 24 h", "balance_day", day)}${hint}</div>`;
-  }
-
-  _loadMeters(meters, { main_fuse: fuse }, fmt, ref) {
-    if (!meters.length) return "";
-    const [cx, cy, radius] = [100, 96, 74];
-    const at = (ratio, length) => {
-      const angle = Math.PI * (1 - Math.min(LOAD_SCALE, ratio) / LOAD_SCALE);
-      return [cx + length * Math.cos(angle), cy - length * Math.sin(angle)].map((v) => v.toFixed(1)).join();
-    };
-    const zone = (from, to, color) => `<path class="zone" stroke="var(--${color})" d="M${at(from, radius)} A${radius},${radius} 0 0 1 ${at(to, radius)}"/>`;
-    const face = `${zone(0, LOAD_WARN - 0.012, "good")}${zone(LOAD_WARN, 0.988, "warn")}${zone(1, LOAD_SCALE, "bad")}
-        ${[0, 0.2, 0.4, 0.6, 0.8, 1, 1.2].map((tick) => `<path class="tick" d="M${at(tick, radius - 11)} L${at(tick, radius - 16)}"/>`).join("")}`;
-    const gauges = meters.map(({ key, name, value, limit, unit, digits, ratio, state }) => {
-      const mark = (share) => {
-        const [x, y] = at(share, radius + 10).split(",").map(Number);
-        return `<text class="small" x="${x}" y="${y + 3}" text-anchor="${x < cx - 5 ? "end" : x > cx + 5 ? "start" : "middle"}">${fmt(limit * share, Number.isInteger(limit * share) ? 0 : 1)}</text>`;
-      };
-      return `<div class="gauge"${ref(key)}>
-          <svg viewBox="0 0 200 104" role="img" aria-label="Load ${name}: ${fmt(ratio * 100)} % of ${fmt(limit, 1)} ${unit}">
-            ${face}${mark(0.4)}${mark(0.8)}${mark(1)}
-            ${finite(ratio) ? `<path class="needle" d="M${at(ratio, radius - 6)} L${cx},${cy}"/>` : ""}<circle class="hub" cx="${cx}" cy="${cy}" r="5"/>
-          </svg>
-          <b>${fmt(value, digits)} <small>${unit}</small></b>
-          <span><i class="lamp ${state}"></i>${term(name, key === "power" ? "load_total" : fuse ? "load_phase_fuse" : "load_phase_contract")} · ${fmt(ratio * 100)} % of ${fmt(limit, 1)} ${unit}</span>
-        </div>`;
-    });
-    const basis = fuse ? "phases against the main fuse" : meters.length > 1 ? "phases against a third of the contract" : "";
-    return `<div class="panel gauges-panel"><h3>${term("Load meters", "load")} <span>${basis}</span></h3><div class="gauges">${gauges.join("")}</div></div>`;
-  }
-
-  // Mean current of each phase over the last 24 hours.
-  async _loadMeans(config, now) {
-    const entities = this._entities();
-    const ids = Object.fromEntries(PHASES.map((phase) => [phase, entities[`current_${phase}`]]));
-    if (!Object.values(ids).every(Boolean)) return;
-    try {
-      const rows = await this._hass.callWS({
-        type: "recorder/statistics_during_period", start_time: new Date(now - DAY).toISOString(),
-        statistic_ids: Object.values(ids), period: "5minute", types: ["mean"], units: { electric_current: "A" },
-      });
-      if (config !== this._config) return;
-      this._means = Object.fromEntries(PHASES.map((phase) => {
-        const means = (rows[ids[phase]] ?? []).map((row) => row.mean).filter(Number.isFinite);
-        return [phase, means.reduce((total, value) => total + value, 0) / means.length];
-      }));
-      this._signature = null;
-      super._render();
-    } catch (error) {
-      console.warn("dashboard-appliances: phase statistics not loaded", error);
-    }
-  }
-
-  // Strip chart of the total power; every value holds until the next one.
-  _strip(entities, states, fmt, ref) {
-    const now = Date.now();
-    const scale = kiloFactor(states.power);
-    const from = now - TREND_MS;
-    const samples = (this._trend ?? []).map(({ t, value }) => ({ t: Math.max(t, from), value: value * scale }));
-    const values = samples.map((sample) => sample.value).filter(Number.isFinite);
-    const [left, right, top, bottom] = [34, 372, 12, 176];
-    let plot = '<text x="190" y="100" text-anchor="middle" class="small">No data yet</text>';
-    if (values.length) {
-      const high = Math.max(0.1, ...values) * 1.1;
-      const low = Math.min(0, ...values) * 1.1;
-      const x = (t) => left + ((right - left) * (t - from)) / TREND_MS;
-      const y = (kw) => bottom - ((bottom - top) * (kw - low)) / (high - low);
-      // A gap in the data (the meter was offline) splits the line.
-      const runs = [];
-      let run = null;
-      samples.forEach(({ t, value }, n) => {
-        if (!Number.isFinite(value)) {
-          run = null;
-          return;
-        }
-        if (!run) runs.push((run = []));
-        const end = samples[n + 1]?.t ?? now;
-        run.push(`${x(t).toFixed(1)},${y(value).toFixed(1)}`, `${x(end).toFixed(1)},${y(value).toFixed(1)}`);
-      });
-      const last = samples.at(-1);
-      plot = `${yAxis(low, high, y, left, right, fmt)}
-          ${runs.map((points) => `<path class="area" d="M${points[0].split(",")[0]},${y(0).toFixed(1)} L${points.join(" L")} L${points.at(-1).split(",")[0]},${y(0).toFixed(1)} Z"/>
-            <polyline class="duration" points="${points.join(" ")}"/>`).join("")}
-          ${Number.isFinite(last.value) ? `<circle cx="${right}" cy="${y(last.value).toFixed(1)}" r="4" fill="var(--l1)"/>` : ""}
-          ${[60, 45, 30, 15, 0].map((ago) => `<text class="small" x="${x(now - ago * 60000).toFixed(1)}" y="${bottom + 16}" text-anchor="${ago === 0 ? "end" : ago === 60 ? "start" : "middle"}">${ago ? `−${ago} min` : "now"}</text>`).join("")}`;
-    }
-    const figure = (name, value) => `<div><span>${term(name, name.toLowerCase())}</span><b>${fmt(value, 2)} <small>kW</small></b></div>`;
-    return `<div class="panel fixed"${ref("power")}>
-        <h3>${term("Live power", "live")} <span>last 60 min, kW</span></h3>
-        <svg viewBox="0 0 380 198" role="img" aria-label="Total active power in the last 60 minutes">${plot}</svg>
-        <div class="stats">
-          ${figure("Lowest", values.length ? Math.min(...values) : NaN)}
-          ${figure("Mean", windowMean(samples, now, TREND_MS))}
-          ${figure("Highest", values.length ? Math.max(...values) : NaN)}
-        </div>
-      </div>`;
-  }
-
-  // Phase voltages at their measured angles, without the phase-to-phase voltages 120 degrees apart; each current turned from its
-  // voltage by phi = atan2(Q, P), behind it when inductive.
-  _phasors(phases, nominal, shifts, fmt) {
-    const turned = shifts ? [0, shifts[0], shifts[0] + shifts[1]] : [0, 120, 240];
-    const centre = [150, 128];
-    const longest = Math.max(...phases.map((phase) => phase.i).filter(Number.isFinite), 0.001);
-    const at = (length, degrees) => {
-      const rad = (degrees * Math.PI) / 180;
-      return [centre[0] + length * Math.cos(rad), centre[1] - length * Math.sin(rad)];
-    };
-    const arrow = (length, degrees, color, width) => {
-      if (!finite(length, degrees) || length < 3) return "";
-      const head = Math.min(9, length);
-      const tip = at(length, degrees);
-      const wing = (side) => {
-        const rad = ((degrees + 180 + side * 24) * Math.PI) / 180;
-        return [tip[0] + head * Math.cos(rad), tip[1] - head * Math.sin(rad)].map((v) => v.toFixed(1)).join();
-      };
-      const [bx, by] = at(length - head * 0.8, degrees);
-      return `<path d="M${centre} L${bx.toFixed(1)},${by.toFixed(1)}" stroke="${color}" stroke-width="${width}"/>
-        <path d="M${tip.map((v) => v.toFixed(1)).join()} L${wing(1)} L${wing(-1)} Z" fill="${color}"/>`;
-    };
-    const signed = phases.every((phase) => phase.signed);
-    const body = phases.map(({ phase, u, i, p, q }, n) => {
-      const angle = 90 - turned[n];
-      const phi = (Math.atan2(q, p) * 180) / Math.PI;
-      const [lx, ly] = at(104, angle);
-      return `${arrow((88 * Math.min(u, nominal * 1.15)) / nominal, angle, `var(--${phase})`, 1.5)}
-        ${arrow((62 * i) / longest, angle - phi, `var(--${phase})`, 4)}
-        <text x="${lx.toFixed(1)}" y="${(ly + 4).toFixed(1)}" text-anchor="middle">U${n + 1}</text>`;
-    });
-    const angles = phases.map(({ phase, p, q }, n) => {
-      const phi = (Math.atan2(q, p) * 180) / Math.PI;
-      const kind = Math.abs(phi) > 90 ? "export" : phi < 0 ? "capacitive" : "inductive";
-      return `<rect x="282" y="${78 + n * 40}" width="10" height="10" rx="2" fill="var(--${phase})"/>
-        ${svgTerm(`φ${n + 1}  ${finite(phi) ? `${signed ? "" : "±"}${Math.round(phi)}°` : "–"}`, "angle", `x="298" y="${87 + n * 40}"`)}
-        ${finite(phi) && signed ? svgTerm(kind, kind, `x="298" y="${102 + n * 40}" class="small"`) : ""}`;
-    });
-    return `<div class="panel fixed">
-        <h3>${term("Phasor diagram", "phasors")} <span>thin U · thick I</span></h3>
-        <svg viewBox="0 14 380 222" role="img" aria-label="Phasor diagram of voltages and currents">
-          <circle class="axis" cx="${centre[0]}" cy="${centre[1]}" r="88"/><circle class="axis" cx="${centre[0]}" cy="${centre[1]}" r="44"/>
-          <path class="axis" d="M50,128 H250 M150,28 V228"/>
-          ${body.join("")}${angles.join("")}
-        </svg>
-        ${this._waves(phases, nominal, shifts, fmt)}
-      </div>`;
-  }
-
-  // The three phase voltages over each other, as ideal curves with the measured shift between their peaks.
-  _waves(phases, nominal, shifts, fmt) {
-    if (!shifts) {
-      return `<div class="note">${shifts === null
-        ? "No phase shift to show: the phase and phase-to-phase voltages do not fit together."
-        : "To see the real shift between the phases, enable the meter's sensors Voltage L1-L2, L2-L3 and L3-L1."}</div>`;
-    }
-    const [left, right, top, middle, height] = [4, 376, 46, 88, 36];
-    const x = (degrees) => left + ((right - left) * (degrees - 60)) / 420;
-    const peaks = [90, 90 + shifts[0], 90 + shifts[0] + shifts[1], 450];
-    const curves = phases.map(({ phase, u }, n) => {
-      const size = (height * Math.min(u, nominal * 1.15)) / nominal;
-      return `<polyline class="wave" stroke="var(--${phase})" points="${
-        Array.from({ length: 85 }, (_, step) => 60 + step * 5)
-          .map((degrees) => `${x(degrees).toFixed(1)},${(middle - size * Math.cos(((degrees - peaks[n]) * Math.PI) / 180)).toFixed(1)}`).join(" ")}"/>`;
-    });
-    const marks = peaks.map((peak, n) => `<path class="guide-line" d="M${x(peak).toFixed(1)},${top - 12} V${middle}"/>
-        <text x="${x(peak).toFixed(1)}" y="${top - 16}" text-anchor="middle">U${(n % 3) + 1}</text>`);
-    const gaps = shifts.map((shift, n) => {
-      const [from, to] = [x(peaks[n]) + 12, x(peaks[n + 1]) - 12];
-      const centre = ((from + to) / 2).toFixed(1);
-      const offset = Number((shift - 120).toFixed(1));
-      return `<path class="shift" d="M${from.toFixed(1)},${top - 20} h17 m-12,-3 l-5,3 l5,3 M${to.toFixed(1)},${top - 20} h-17 m12,-3 l5,3 l-5,3"/>
-        <text x="${centre}" y="${top - 16}" text-anchor="middle">${fmt(shift, 1)}°</text>
-        <text class="small" x="${centre}" y="142" text-anchor="middle">${offset > 0 ? "+" : offset < 0 ? "−" : "±"}${fmt(Math.abs(offset), 1)}°</text>`;
-    });
-    return `<svg viewBox="0 0 380 146" role="img" aria-label="Phase voltages over each other, ${shifts.map((shift) => fmt(shift, 1)).join(", ")} degrees apart">
-          ${svgTerm("Measured phase shift, below it the deviation from 120°", "waves", 'class="small" x="0" y="10"')}
-          <path class="axis" d="M${left},${middle} H${right}"/>
-          ${curves.join("")}${marks.join("")}${gaps.join("")}
-        </svg>`;
-  }
-}
 
 // An energy card whose charts are drawn for its width, so that their text keeps its size.
 class MeasuredCard extends EnergyCard {
@@ -2643,9 +2069,7 @@ class MeasuredCard extends EnergyCard {
 }
 
 const QUARTER = 15 * 60000;
-const MONTH_HISTORY_DAYS = 62;
 const HEATMAP_DAYS = 14;
-const DURATION_DAYS = 7;
 
 const clocks = {};
 // Calendar parts of a moment in a time zone (undefined: the browser's).
@@ -2661,116 +2085,6 @@ function localTime(t, zone) {
     minute: Number(parts.hour) * 60 + Number(parts.minute),
     clock: `${parts.hour}:${parts.minute}`,
   };
-}
-
-const previousMonth = (month) => {
-  const [year, number] = month.split("-").map(Number);
-  return number === 1 ? `${year - 1}-12` : `${year}-${String(number - 1).padStart(2, "0")}`;
-};
-const previousDate = (date) => new Date(Date.parse(`${date}T12:00:00Z`) - DAY).toISOString().slice(0, 10);
-
-// Mean power of each quarter of an hour on the clock, from 5-minute means.
-export function quarterDemand(rows) {
-  const quarters = new Map();
-  for (const { start, mean } of rows) {
-    if (!Number.isFinite(mean)) continue;
-    const key = Math.floor(start / QUARTER) * QUARTER;
-    const quarter = quarters.get(key) ?? { start: key, sum: 0, count: 0 };
-    quarter.sum += mean;
-    quarter.count += 1;
-    quarters.set(key, quarter);
-  }
-  return [...quarters.values()]
-    .sort((a, b) => a.start - b.start)
-    .map(({ start, sum, count }) => ({ start, kw: sum / count, complete: count === 3 }));
-}
-
-// Everything on the load analysis card, from recorder statistics: hourly energy (kWh) and power maximum, 5-minute
-// power means (kW), and the 5-minute energy sums after the last full hour.
-export function loadAnalysis({ hourImport = [], hourExport = [], hourPower = [], finePower = [], fineImport = [], fineExport = [] }, now, zone) {
-  const withTail = (hours, fine) => {
-    // Both tables carry on one running sum, so the tail is counted from the last full hour.
-    const end = hours.at(-1)?.end ?? 0;
-    let sum = hours.at(-1)?.sum;
-    const tail = fine
-      .filter((row) => row.start >= end && Number.isFinite(row.sum))
-      .map((row) => {
-        const change = Number.isFinite(sum) ? row.sum - sum : 0;
-        sum = row.sum;
-        return { ...row, change };
-      });
-    return [...hours, ...tail]
-      .filter((row) => Number.isFinite(row.change) && row.change >= 0)
-      .map((row) => ({ ...row, at: localTime(row.start, zone), minutes: (row.end - row.start) / 60000 }));
-  };
-  const imports = withTail(hourImport, fineImport);
-  const exports = withTail(hourExport, fineExport);
-  const today = localTime(now, zone);
-  const yesterday = previousDate(today.date);
-  const lastMonth = previousMonth(today.month);
-  const sum = (rows, share) => rows.reduce((total, row) => total + row.change * share(row), 0);
-  // The part of a row that lies before the present time of day.
-  const before = ({ at, minutes }) => Math.max(0, Math.min(1, (today.minute - at.minute) / minutes));
-  const compare = (value, reference) => (reference > 0 ? (100 * (value - reference)) / reference : NaN);
-
-  const todayKwh = sum(imports, ({ at }) => (at.date === today.date ? 1 : 0));
-  const monthKwh = sum(imports, ({ at }) => (at.month === today.month ? 1 : 0));
-  const hasYesterday = imports.some(({ at }) => at.date === yesterday && at.minute === 0);
-  const hasLastMonth = imports.some(({ at }) => at.month === lastMonth && at.day === 1 && at.minute === 0);
-  const yesterdayKwh = hasYesterday ? sum(imports, (row) => (row.at.date === yesterday ? before(row) : 0)) : NaN;
-  const lastMonthKwh = hasLastMonth
-    ? sum(imports, (row) => (row.at.month !== lastMonth || row.at.day > today.day ? 0 : row.at.day < today.day ? 1 : before(row)))
-    : NaN;
-
-  const quarters = quarterDemand(finePower);
-  const day = quarters.filter((quarter) => quarter.start > now - DAY - QUARTER);
-  const full = day.filter((quarter) => quarter.complete);
-  const peak = full.reduce((best, quarter) => (!best || quarter.kw > best.kw ? quarter : best), null);
-  const mean = full.reduce((total, quarter) => total + quarter.kw, 0) / full.length;
-  const monthPeak = hourPower
-    .filter((row) => Number.isFinite(row.max) && localTime(row.start, zone).month === today.month)
-    .reduce((best, row) => (!best || row.max > best.max ? row : best), null);
-
-  const heat = [];
-  for (let date = today.date, n = 0; n < HEATMAP_DAYS; n += 1, date = previousDate(date)) {
-    const rows = imports.filter(({ at }) => at.date === date);
-    const hours = Array(24).fill(null);
-    for (const row of rows) {
-      const hour = Math.floor(row.at.minute / 60);
-      hours[hour] = (hours[hour] ?? 0) + row.change;
-    }
-    if (rows.length) heat.unshift({ date, hours, total: rows.reduce((total, row) => total + row.change, 0) });
-  }
-
-  return {
-    today: todayKwh, todayChange: compare(todayKwh, yesterdayKwh),
-    month: monthKwh, monthChange: compare(monthKwh, lastMonthKwh),
-    exportMonth: sum(exports, ({ at }) => (at.month === today.month ? 1 : 0)),
-    hasEnergy: imports.length > 0,
-    quarters: day, peak, monthPeak,
-    base: full.length ? Math.min(...full.map((quarter) => quarter.kw)) : NaN,
-    loadFactor: peak?.kw > 0 && mean >= 0 ? (100 * mean) / peak.kw : NaN,
-    heat,
-    duration: quarters.filter((quarter) => quarter.complete).map((quarter) => quarter.kw).sort((a, b) => b - a),
-  };
-}
-
-// What registers counted on each of the last days, from hourly statistics by register; days before the first record
-// are left out. Hours with a meter reset do not count.
-export function dailyEnergy(registers, now, zone) {
-  const days = new Map();
-  for (const [key, rows] of Object.entries(registers)) {
-    for (const { start, change } of rows ?? []) {
-      if (!(change >= 0)) continue;
-      const { date } = localTime(start, zone);
-      if (!days.has(date)) days.set(date, {});
-      days.get(date)[key] = (days.get(date)[key] ?? 0) + change;
-    }
-  }
-  const dates = [];
-  for (let date = localTime(now, zone).date, n = 0; n < HEATMAP_DAYS; n += 1, date = previousDate(date)) dates.unshift(date);
-  const first = dates.findIndex((date) => days.has(date));
-  return first < 0 ? [] : dates.slice(first).map((date) => ({ date, values: days.get(date) ?? {} }));
 }
 
 // Low to high load: green, yellow, red.
@@ -2797,7 +2111,7 @@ class RecorderCard extends MeasuredCard {
         },
         (error) => {
           if (config !== this._config) return;
-          console.warn("dashboard-appliances: statistics not loaded", error);
+          console.warn("dashboard-comfort: statistics not loaded", error);
           // A failed refresh keeps the figures already shown.
           this._data ??= { error: true };
           this._render();
@@ -2813,614 +2127,12 @@ class RecorderCard extends MeasuredCard {
   }
 }
 
-// Energy management figures from the recorder's statistics, refreshed every 5 minutes.
-export class AppliancesLoadAnalysisCard extends RecorderCard {
-  getCardSize() {
-    return 14;
-  }
-
-  _entities() {
-    if (this._config.entities) return this._config.entities;
-    return loadCardEntities(findAppliance(this._hass, APPLIANCES.hager));
-  }
-
-  async _load() {
-    const entities = this._entities();
-    const { power, energy_import: energyImport, energy_export: energyExport, reactive_power: reactive, power_factor: factor } = entities;
-    // A register still at zero (an unused tariff) has no history worth reading.
-    const daily = DAILY_KEYS.filter((key) => entities[key] && Number.parseFloat(this._hass.states[entities[key]]?.state) !== 0);
-    const now = Date.now();
-    const energy = [energyImport, energyExport].filter(Boolean);
-    const query = async (days, ids, period, types) =>
-      ids.length
-        ? this._hass.callWS({
-            type: "recorder/statistics_during_period",
-            start_time: new Date(now - days * DAY).toISOString(),
-            statistic_ids: ids, period, types, units: { energy: "kWh", power: "kW" },
-          })
-        : {};
-    const [hourEnergy, hourPower, finePower, fineEnergy, hourOther, hourDaily] = await Promise.all([
-      query(MONTH_HISTORY_DAYS, energy, "hour", ["change", "sum"]),
-      query(31, [power].filter(Boolean), "hour", ["max", "mean"]),
-      query(DURATION_DAYS, [power].filter(Boolean), "5minute", ["mean"]),
-      query(0.125, energy, "5minute", ["sum"]),
-      query(31, [reactive, factor].filter(Boolean), "hour", ["mean"]),
-      query(HEATMAP_DAYS, daily.map((key) => entities[key]), "hour", ["change"]),
-    ]);
-    // Older Home Assistant versions do not convert reactive power, so it comes in the unit of the sensor.
-    const scale = kiloFactor(this._hass.states[reactive]);
-    return {
-      hourImport: hourEnergy[energyImport], hourExport: hourEnergy[energyExport], hourPower: hourPower[power],
-      finePower: finePower[power], fineImport: fineEnergy[energyImport], fineExport: fineEnergy[energyExport],
-      hourReactive: hourOther[reactive]?.map((row) => ({ ...row, mean: row.mean === null ? NaN : row.mean * scale })),
-      hourFactor: hourOther[factor],
-      daily: Object.fromEntries(daily.map((key) => [key, hourDaily[entities[key]]])),
-    };
-  }
-
-  _html(entities) {
-    const dark = this._hass.themes?.darkMode;
-    const shell = (content) => `<ha-card class="${dark ? "dark" : ""}">
-        <div class="header"><span class="title">${escapeHtml(this._config.title ?? "Load analysis")}</span></div>${content}</ha-card>`;
-    if (!this._data) return shell('<div class="note">Loading statistics…</div>');
-    if (this._data.error) return shell('<div class="note">The statistics could not be read. The card needs the Home Assistant recorder and tries again in 5 minutes.</div>');
-
-    const zone = this._hass.locale?.time_zone === "server" ? this._hass.config?.time_zone : undefined;
-    const fmt = numberFormat(this._hass);
-    const data = loadAnalysis(this._data.rows, this._data.at, zone);
-    if (!data.hasEnergy && !data.quarters.length) {
-      return shell('<div class="note">No statistics yet. Home Assistant records the first ones within an hour of adding the meter.</div>');
-    }
-    const { contracted_power: contracted } = supplyOptions(this._config);
-    const language = this._hass.locale?.language ?? "en";
-    const dayName = (date, options) => new Intl.DateTimeFormat(language, { timeZone: "UTC", ...options }).format(Date.parse(`${date}T12:00:00Z`));
-    const moment = (t) => {
-      const at = localTime(t, zone);
-      return `${dayName(at.date, { day: "numeric", month: "short" })}, ${at.clock}`;
-    };
-    const change = (value, reference) =>
-      Number.isFinite(value) ? `${value >= 0 ? "▲" : "▼"} ${fmt(Math.abs(value))} % vs ${reference} by now` : `no ${reference} to compare`;
-    const kpi = (name, value, unit, detail, entity) => `<div class="kpi"${entity ? ` data-entity="${escapeHtml(entity)}"` : ""}>
-        <span>${name}</span><b>${value}<small>${unit}</small></b><span>${escapeHtml(detail)}</span></div>`;
-    const kpis = [
-      kpi(term("Energy today", "energy_today"), fmt(data.today, 1), "kWh", change(data.todayChange, "yesterday"), entities.energy_import),
-      kpi(term("Energy this month", "energy_month"), fmt(data.month, data.month < 100 ? 1 : 0), "kWh", change(data.monthChange, "last month"), entities.energy_import),
-      data.exportMonth > 0 && kpi(term("Exported this month", "exported"), fmt(data.exportMonth, 1), "kWh", "to the grid", entities.energy_export),
-      kpi(term("Peak demand, 24 h", "peak"), fmt(data.peak?.kw, 2), "kW",
-        data.peak ? `15 min from ${localTime(data.peak.start, zone).clock}${contracted ? `, ${fmt((100 * data.peak.kw) / contracted)} % of contract` : ""}` : "–", entities.power),
-      kpi(term("Highest power this month", "month_peak"), fmt(data.monthPeak?.max, 2), "kW",
-        data.monthPeak ? `${moment(data.monthPeak.start)}–${localTime(data.monthPeak.end, zone).clock}` : "–", entities.power),
-      kpi(term("Base load, 24 h", "base"), fmt(data.base, 2), "kW", data.base >= 0 ? `${fmt(data.base * 24, 1)} kWh a day` : "lowest 15 min", entities.power),
-      kpi(term("Load factor, 24 h", "load_factor"), fmt(data.loadFactor), "%", "mean over peak demand", entities.power),
-    ].filter(Boolean);
-
-    // Panel width inside the card and panel padding; the two lower panels share a row from 1000 px on.
-    const inner = (this._width ?? 1000) - 34;
-    const wide = Math.max(260, inner - 26);
-    const half = inner >= 1000 ? (inner - 12) / 2 - 26 : wide;
-    return shell(`
-        <div class="kpis">${kpis.join("")}</div>
-        <div class="panels analysis">
-          ${data.quarters.length ? this._demand(data, wide, zone, fmt, contracted) : ""}
-          ${data.heat.length ? this._heatmap(data.heat, half, fmt, dayName) : ""}
-          ${data.duration.length > 3 ? this._duration(data.duration, half, fmt, contracted) : ""}
-          ${this._daily(wide, half, zone, fmt, dayName)}
-          ${this._tanPhi(tanHistory(this._data.rows, this._data.at), wide, zone, fmt, dayName)}
-        </div>`);
-  }
-
-  _demand({ quarters, peak }, width, zone, fmt, contracted) {
-    const [left, right, top, bottom] = [34, width, 18, 190];
-    const first = quarters[0].start;
-    const last = quarters.at(-1).start + QUARTER;
-    const high = Math.max(0.1, contracted ?? 0, ...quarters.map((quarter) => quarter.kw)) * 1.08;
-    const low = Math.min(0, ...quarters.map((quarter) => quarter.kw)) * 1.08;
-    const x = (t) => left + ((right - left) * (t - first)) / (last - first);
-    const y = (kw) => bottom - ((bottom - top) * (kw - low)) / (high - low);
-    const slot = x(first + QUARTER) - x(first);
-    const gap = slot > 7 ? 2 : slot > 3 ? 1 : 0.5;
-    const everyHours = width < 500 ? 6 : 3;
-    const marks = quarters.map(({ start, kw, complete }) => {
-      const at = localTime(start, zone);
-      const until = localTime(start + QUARTER, zone).clock;
-      const height = Math.max(0.5, Math.abs(y(kw) - y(0)));
-      return `<rect class="bar ${kw < 0 ? "export" : "import"}" x="${x(start).toFixed(1)}" y="${Math.min(y(kw), y(0)).toFixed(1)}"
-          width="${Math.max(0.8, slot - gap).toFixed(1)}" height="${height.toFixed(1)}" rx="${Math.min(2, slot / 4).toFixed(1)}"${complete ? "" : ' opacity="0.5"'}/>
-        ${at.minute % (everyHours * 60) === 0 ? `<text class="small" x="${x(start).toFixed(1)}" y="${bottom + 16}" text-anchor="${x(start) > right - 16 ? "end" : "middle"}">${at.clock}</text>` : ""}
-        <rect class="hit" x="${x(start).toFixed(1)}" y="${top}" width="${slot.toFixed(1)}" height="${bottom - top}"
-          data-tip="${at.clock}–${until}  ${fmt(kw, 2)} kW${complete ? "" : " (incomplete)"}"/>`;
-    });
-    const px = peak && x(peak.start) + slot / 2;
-    return `<div class="panel wide">
-        <h3>${term("15-minute demand", "demand")} <span>last 24 h, mean power in kW</span></h3>
-        ${low < 0 ? `<div class="legend"><span><i class="key" style="background:var(--l1)"></i>${term("Import", "import")}</span><span><i class="key" style="background:var(--l2)"></i>${term("Export", "export")}</span></div>` : ""}
-        <svg viewBox="0 0 ${width} 212" role="img" aria-label="Mean power of each quarter of an hour in the last 24 hours">
-          ${yAxis(low, high, y, left, right, fmt)}
-          ${marks.join("")}
-          ${contracted ? `<path class="limit" d="M${left},${y(contracted).toFixed(1)} H${right}"/><text class="small halo" x="${right}" y="${(y(contracted) - 8).toFixed(1)}" text-anchor="end"><tspan class="term" data-tip="${TERMS.contracted}">Contracted ${fmt(contracted, 1)} kW</tspan></text>` : ""}
-          ${peak?.kw > 0 ? `<text class="halo" x="${px.toFixed(1)}" y="${(y(peak.kw) - 5).toFixed(1)}" text-anchor="${px > right - 60 ? "end" : px < left + 60 ? "start" : "middle"}">Peak ${fmt(peak.kw, 2)}</text>` : ""}
-        </svg>
-      </div>`;
-  }
-
-  // Daily energy by phase and tariff, daily reactive energy and the totals, for the registers that are enabled and used.
-  _daily(wide, half, zone, fmt, dayName) {
-    const days = dailyEnergy(this._data.rows.daily ?? {}, this._data.at, zone);
-    const used = (series) => series.filter(({ key }) => days.some(({ values }) => values[key] > 0));
-    const parts = (names) => used(["import", "export"].flatMap((direction) => names.map((part) => ({
-      key: `energy_${direction}_${part}`, name: `${part.toUpperCase()}${direction === "export" ? " export" : ""}`, color: part, down: direction === "export",
-    }))));
-    const phases = parts(PHASES);
-    const tariffs = parts(TARIFFS);
-    const reactive = used([
-      { key: "reactive_energy_import", name: "Imported", color: "l1", about: "reactive_in" },
-      { key: "reactive_energy_export", name: "Exported", color: "l2", about: "reactive_out", down: true },
-    ]);
-    const bars = (title, unit, series) => series.length && ((width, cls) => this._dayBars(title, unit, series, days, width, cls, fmt, dayName));
-    const panels = [
-      bars(term("Energy by phase", "phase_energy"), "kWh", phases),
-      bars(term("Energy by tariff", "tariff_energy"), "kWh", tariffs),
-      bars(term("Reactive energy", "reactive_energy"), "kvarh", reactive),
-      this._lifetime(fmt),
-    ].filter(Boolean);
-    // The last one of an odd number takes the whole row.
-    return panels.map((panel, n) => (n === panels.length - 1 && n % 2 === 0 ? panel(wide, "wide") : panel(half, ""))).join("");
-  }
-
-  // The present values of the meter's registers: shares of the phases and tariffs and the reactive energy.
-  _lifetime(fmt) {
-    const entities = this._entities();
-    const count = (key) => {
-      const state = this._hass.states[entities[key]];
-      return Number.parseFloat(state?.state) * kiloFactor(state);
-    };
-    const row = (name, key, unit, items, marks) => {
-      const shown = items.map((item) => ({ ...item, value: count(item.key) })).filter(({ value }) => value > 0);
-      if (!shown.length) return "";
-      const all = shown.reduce((sum, { value }) => sum + value, 0);
-      return `<div class="balance">
-          <div><span>${term(name, key)}</span><span><b>${fmt(all)}</b> ${unit}</span></div>
-          <div class="shares ${marks && shown.length === 3 ? "" : "plain"}">${shown.map(({ value, color }) => `<i style="flex:${((100 * value) / all).toFixed(2)};background:var(--${color})"></i>`).join("")}</div>
-          <div class="parts">${shown.map((item) => `<span data-entity="${escapeHtml(entities[item.key])}"><i class="key" style="background:var(--${item.color})"></i>${item.name} <b>${fmt(item.value)}</b> ${unit} · ${fmt((100 * item.value) / all)} %</span>`).join("")}</div></div>`;
-    };
-    const parts = (direction, names) => names.map((part) => ({ key: `energy_${direction}_${part}`, name: part.toUpperCase(), color: part }));
-    const rows = [
-      row("Import by phase", "life_phase", "kWh", parts("import", PHASES), true),
-      row("Export by phase", "life_phase", "kWh", parts("export", PHASES), true),
-      row("Import by tariff", "life_tariff", "kWh", parts("import", TARIFFS)),
-      row("Export by tariff", "life_tariff", "kWh", parts("export", TARIFFS)),
-      row("Reactive energy", "life_reactive", "kvarh", [
-        { key: "reactive_energy_import", name: "Imported", color: "l1" }, { key: "reactive_energy_export", name: "Exported", color: "l2" },
-      ]),
-    ].filter(Boolean);
-    if (!rows.length) return null;
-    const active = count("energy_import") + (count("energy_export") || 0);
-    const tan = (count("reactive_energy_import") - count("reactive_energy_export")) / active;
-    const note = finite(tan) ? `<div class="note">${term("tan φ", "life_tan")} over all this time: ${fmt(tan, 2)}</div>` : "";
-    return (width, cls) => `<div class="panel ${cls}"><h3>${term("Meter totals", "lifetime")} <span>since installation</span></h3>${rows.join("")}${note}</div>`;
-  }
-
-  _dayBars(title, unit, series, days, width, cls, fmt, dayName) {
-    const [left, right, top, bottom] = [34, width, 12, 170];
-    const total = (values, down) => series.filter((item) => Boolean(item.down) === down).reduce((sum, { key }) => sum + (values[key] ?? 0), 0);
-    const high = Math.max(0.1, ...days.map(({ values }) => total(values, false))) * 1.08;
-    const low = -Math.max(0, ...days.map(({ values }) => total(values, true))) * 1.08;
-    const y = (value) => bottom - ((bottom - top) * (value - low)) / (high - low);
-    const slot = (right - left) / days.length;
-    const bar = Math.min(28, slot * 0.7);
-    const everyDays = Math.ceil(44 / slot);
-    const bars = days.map(({ date, values }, n) => {
-      const x = left + n * slot + (slot - bar) / 2;
-      const ends = { up: 0, down: 0 };
-      const parts = series.map(({ key, color, down }) => {
-        const value = values[key] ?? 0;
-        const side = down ? "down" : "up";
-        const from = ends[side];
-        ends[side] += down ? -value : value;
-        const height = Math.abs(y(ends[side]) - y(from));
-        // A thin gap between the parts.
-        return height < 0.5 ? "" : `<rect x="${x.toFixed(1)}" y="${Math.min(y(from), y(ends[side])).toFixed(1)}" width="${bar.toFixed(1)}" height="${Math.max(0.5, height - 1).toFixed(1)}" fill="var(--${color})"/>`;
-      });
-      const tip = [dayName(date, { weekday: "short", day: "numeric", month: "short" }), ...series.map(({ key, name }) => `${name}  ${fmt(values[key] ?? 0, 1)} ${unit}`)].join("\n");
-      return `${parts.join("")}
-        ${(days.length - 1 - n) % everyDays === 0 ? `<text class="small" x="${(x + bar / 2).toFixed(1)}" y="${bottom + 16}" text-anchor="middle">${escapeHtml(dayName(date, { weekday: "short", day: "numeric" }))}</text>` : ""}
-        <rect class="hit" x="${(left + n * slot).toFixed(1)}" y="${top}" width="${slot.toFixed(1)}" height="${bottom - top}" data-tip="${escapeHtml(tip)}"/>`;
-    });
-    const sums = series.map(({ key }) => days.reduce((sum, { values }) => sum + (values[key] ?? 0), 0));
-    const figures = series.map(({ name, color, about, down }, n) => {
-      const all = series.reduce((sum, item, k) => sum + (Boolean(item.down) === Boolean(down) ? sums[k] : 0), 0);
-      const share = about ? "" : ` · ${fmt((100 * sums[n]) / all)} %`;
-      return `<div><span><i class="key" style="background:var(--${color})"></i>${about ? term(name, about) : name}</span><b>${fmt(sums[n], sums[n] < 100 ? 1 : 0)} <small>${unit}${share}</small></b></div>`;
-    });
-    return `<div class="panel ${cls}">
-        <h3>${title} <span>${unit} per day, last ${days.length} ${days.length === 1 ? "day" : "days"}</span></h3>
-        <svg viewBox="0 0 ${width} 192" role="img" aria-label="${unit} of each day">
-          ${yAxis(low, high, y, left, right, fmt)}
-          ${bars.join("")}
-        </svg>
-        <div class="stats">${figures.join("")}</div>
-      </div>`;
-  }
-
-  _tanPhi({ signed, hours, day, week, month }, width, zone, fmt, dayName) {
-    if (!hours.length) return "";
-    const [left, right, top, bottom] = [34, width, 14, 170];
-    const first = hours[0].start;
-    const last = hours.at(-1).start + 3600000;
-    const values = hours.map((hour) => hour.tan);
-    const high = Math.max(0.5, ...values) * 1.08;
-    const low = Math.min(0, ...values) < 0 ? Math.min(-0.5, ...values) * 1.08 : 0;
-    const x = (t) => left + ((right - left) * (t - first)) / (last - first);
-    const y = (tan) => bottom - ((bottom - top) * (tan - low)) / (high - low);
-    const slot = x(first + 3600000) - left;
-    const bar = Math.min(24, Math.max(0.8, slot - (slot > 4 ? 2 : 0.5)));
-    const bars = hours.map(({ start, p, q, tan }) => {
-      const at = localTime(start, zone);
-      return `<rect class="bar ${Math.abs(tan) > TAN_PHI_LIMIT ? "over" : "import"}" x="${x(start).toFixed(1)}" y="${Math.min(y(tan), y(0)).toFixed(1)}"
-          width="${bar.toFixed(1)}" height="${Math.max(0.5, Math.abs(y(tan) - y(0))).toFixed(1)}"/>
-        <rect class="hit" x="${x(start).toFixed(1)}" y="${top}" width="${slot.toFixed(1)}" height="${bottom - top}"
-          data-tip="${escapeHtml(dayName(at.date, { weekday: "short", day: "numeric" }))}, ${at.clock}  tan φ ${fmt(tan, 2)}  (P ${fmt(p, 2)} kW, Q ${fmt(q, 2)} kvar)"/>`;
-    });
-    // The days at their midnights, also where the hour itself has hardly any load.
-    const days = [];
-    for (let t = first; t < last; t += 3600000) {
-      const at = localTime(t, zone);
-      if (at.minute < 60) days.push(`<path class="axis" d="M${x(t).toFixed(1)},${bottom} v5"/><text class="small" x="${(x(t) + 4).toFixed(1)}" y="${bottom + 16}">${escapeHtml(x(t) < right - 44 ? dayName(at.date, width < 500 ? { weekday: "short" } : { weekday: "short", day: "numeric" }) : "")}</text>`);
-    }
-    const limit = (value) => `<path class="limit guide" d="M${left},${y(value).toFixed(1)} H${right}"/>`;
-    const figure = (name, value) => `<div><span>${term(name, "tan_period")}</span><b>${signed || !finite(value) ? "" : "≈ "}${fmt(value, 2)}</b></div>`;
-    return `<div class="panel wide">
-        <h3><i class="plain">${term("tan φ history", "tan_phi")}</i><span>last 7 days by hour, guide value ${low < 0 ? "±" : ""}${fmt(TAN_PHI_LIMIT, 1)}</span></h3>
-        <div class="legend"><span><i class="key" style="background:var(--l1)"></i>${term(`Up to ${fmt(TAN_PHI_LIMIT, 1)}`, "tan_low")}</span><span><i class="key" style="background:var(--warn)"></i>${term(`Over ${fmt(TAN_PHI_LIMIT, 1)}`, "tan_high")}</span>${signed ? "<span>above 0 inductive, below 0 capacitive</span>" : ""}</div>
-        <svg viewBox="0 0 ${width} 192" role="img" aria-label="Tan phi of each hour in the last 7 days">
-          ${yAxis(low, high, y, left, right, fmt)}
-          ${bars.join("")}${limit(TAN_PHI_LIMIT)}${low < 0 ? limit(-TAN_PHI_LIMIT) : ""}${days.join("")}
-        </svg>
-        <div class="stats">${figure("Last 24 h", day)}${figure("Last 7 days", week)}${figure("Last 30 days", month)}</div>
-        <div class="note">Hours under ${fmt(TAN_PHI_MIN_KW, 1)} kW are not drawn; the three figures are all reactive over all active energy.${signed ? "" : " Calculated from the power factor, so without telling inductive from capacitive: enable the meter's reactive power sensor for that."}</div>
-      </div>`;
-  }
-
-  _heatmap(days, width, fmt, dayName) {
-    const steps = HEAT_COLORS;
-    const [left, right, row] = [56, width - 46, 18];
-    const cell = (right - left) / 24;
-    const most = Math.max(0.1, ...days.flatMap((day) => day.hours.filter((value) => value !== null)));
-    const height = days.length * row + 20;
-    const color = (value) => steps[Math.min(steps.length - 1, Math.floor((value / most) * steps.length))];
-    const rows = days.map(({ date, hours, total }, n) => `
-        <text class="small" x="0" y="${n * row + 13}">${escapeHtml(dayName(date, { weekday: "short", day: "numeric" }))}</text>
-        ${hours.map((value, hour) => value === null ? "" : `<rect class="cell" x="${(left + hour * cell).toFixed(1)}" y="${n * row + 1}" width="${(cell - 2).toFixed(1)}" height="${row - 2}" rx="2"
-            fill="${color(value)}" data-tip="${escapeHtml(dayName(date, { weekday: "short", day: "numeric", month: "short" }))}, ${hour}–${hour + 1} h  ${fmt(value, 2)} kWh"/>`).join("")}
-        <text class="small" x="${width}" y="${n * row + 13}" text-anchor="end">${fmt(total, 1)}</text>`);
-    return `<div class="panel">
-        <h3>${term("Load heat map", "heat")} <span>kWh per hour, day total on the right</span></h3>
-        <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Energy of each hour over the last ${days.length} days">
-          ${rows.join("")}
-          ${[0, 6, 12, 18].map((hour) => `<text class="small" x="${(left + hour * cell).toFixed(1)}" y="${height - 4}">${hour}:00</text>`).join("")}
-        </svg>
-        <div class="scale">0${steps.map((step) => `<i style="background:${step}"></i>`).join("")}${fmt(most, 1)} kWh</div>
-      </div>`;
-  }
-
-  _duration(demand, width, fmt, contracted) {
-    const [left, right, top, bottom] = [34, width - 4, 18, 250];
-    const high = Math.max(0.1, demand[0], contracted ?? 0) * 1.08;
-    const low = Math.min(0, demand.at(-1)) * 1.08;
-    const x = (share) => left + (right - left) * share;
-    const y = (kw) => bottom - ((bottom - top) * (kw - low)) / (high - low);
-    const points = demand.map((kw, n) => `${x(n / (demand.length - 1)).toFixed(1)},${y(kw).toFixed(1)}`);
-    const columns = 50;
-    const hits = Array.from({ length: columns }, (_, n) => {
-      const kw = demand[Math.round(((n + 0.5) / columns) * (demand.length - 1))];
-      return `<rect class="hit" x="${x(n / columns).toFixed(1)}" y="${top}" width="${((right - left) / columns).toFixed(1)}" height="${bottom - top}"
-        data-tip="${fmt(kw, 2)} kW or more for ${n * 2 + 1} % of the time"/>`;
-    });
-    const days = Math.max(1, Math.round(demand.length / 96));
-    return `<div class="panel">
-        <h3>${term("Load duration curve", "duration")} <span>last ${days} ${days === 1 ? "day" : "days"}, kW over share of time</span></h3>
-        <svg viewBox="0 0 ${width} 274" role="img" aria-label="Quarter-hour demand sorted from highest to lowest">
-          ${yAxis(low, high, y, left, right, fmt)}
-          <path class="area" d="M${x(0)},${y(0).toFixed(1)} L${points.join(" L")} L${x(1)},${y(0).toFixed(1)} Z"/>
-          <polyline class="duration" points="${points.join(" ")}"/>
-          ${contracted ? `<path class="limit" d="M${left},${y(contracted).toFixed(1)} H${right}"/><text class="small halo" x="${right}" y="${(y(contracted) - 8).toFixed(1)}" text-anchor="end"><tspan class="term" data-tip="${TERMS.contracted}">Contracted ${fmt(contracted, 1)} kW</tspan></text>` : ""}
-          ${[0, 25, 50, 75, 100].map((share) => `<text class="small" x="${x(share / 100).toFixed(1)}" y="${bottom + 16}" text-anchor="${share === 0 ? "start" : share === 100 ? "end" : "middle"}">${share} %</text>`).join("")}
-          ${hits.join("")}
-        </svg>
-      </div>`;
-  }
-}
-
-export const PRICE_CARD = "appliances-energy-price-card";
-
-// The Home Assistant integrations for the energy supplier Pstryk. Their entities have no common keys, so each role is
-// found by the end of the entity ID; the first match of a role counts.
-const PRICE_PLATFORMS = ["pstryk", "pstryk_aio", "pstryk_energy"];
-const PRICE_ROLES = {
-  buy: ["current_buy_price", "current_price", "obecna_cena_zakupu_pradu", "buy_price"],
-  sell: ["current_sell_price", "obecna_cena_sprzedazy_pradu", "sell_price"],
-  // The same prices with those of tomorrow.
-  buy_list: ["json_buy"],
-  sell_list: ["json_sell"],
-  cost_day: ["daily_buy_cost", "cost_today", "dzienne_koszty_zuzycia_energii"],
-  cost_month: ["monthly_buy_cost", "cost_month", "miesieczne_koszty_zuzycia_energii_pln"],
-  cost_year: ["yearly_buy_cost"],
-  energy_day: ["daily_energy_bought", "consumption_today", "dzienne_zuzycie_energii_kwh"],
-  energy_month: ["monthly_energy_bought", "consumption_month", "miesieczne_zuzycie_energii_kwh"],
-  energy_year: ["yearly_energy_bought"],
-  revenue_day: ["daily_sell_revenue", "dzienna_wartosc_produkcji_energii"],
-  revenue_month: ["monthly_sell_revenue", "miesieczna_wartosc_produkcji_energii_pln"],
-  revenue_year: ["yearly_sell_revenue"],
-  balance_day: ["daily_financial_balance"],
-  balance_month: ["monthly_financial_balance"],
-  balance_year: ["yearly_financial_balance"],
-  bill: ["rachunek_z_tarcza"],
-  bill_forecast: ["prognoza_rachunku"],
-};
-
-export function priceEntities(hass) {
-  const ids = Object.values(hass.entities ?? {})
-    .filter((entry) => PRICE_PLATFORMS.includes(entry.platform) && !entry.hidden && entry.entity_id.startsWith("sensor."))
-    .map((entry) => entry.entity_id);
-  return defined(Object.fromEntries(Object.entries(PRICE_ROLES).map(([role, names]) => [
-    role, names.map((name) => ids.find((id) => id.endsWith(`.${name}`) || id.endsWith(`_${name}`))).find(Boolean),
-  ])));
-}
-
 const HOUR = 3600000;
-
-// A time from an attribute; without an offset it is the wall clock of Home Assistant's time zone.
-function attributeTime(text, zone) {
-  if (/(Z|[+-]\d\d:?\d\d)$/.test(text)) return Date.parse(text);
-  const wall = Date.parse(`${text}Z`);
-  if (!Number.isFinite(wall)) return NaN;
-  const at = localTime(wall, zone);
-  return wall - (Date.parse(`${at.date}T${at.clock}:00Z`) - Math.floor(wall / 60000) * 60000);
-}
-
-// The hourly prices in the attributes of price sensors, as the different integrations write them, in order of time.
-export function hourlyPrices(states, zone) {
-  const prices = new Map();
-  for (const attributes of states.map((state) => state?.attributes ?? {})) {
-    const lists = [attributes["All prices"], attributes.prices, attributes.prices_today, attributes.prices_tomorrow, attributes.today_prices, attributes.tomorrow_prices];
-    for (const row of lists.filter(Array.isArray).flat()) {
-      const start = attributeTime(String(row?.start ?? row?.time ?? ""), zone);
-      const price = row?.price ?? row?.[attributes.basis] ?? row?.gross;
-      if (finite(start) && typeof price === "number" && finite(price) && !prices.has(start)) prices.set(start, price);
-    }
-  }
-  return [...prices].map(([start, price]) => ({ start, price })).sort((a, b) => a.start - b.start);
-}
-
-// Where the present price stands: this and the next hour, the day's mean, the third of the day it falls in, and the
-// cheapest and dearest three hours in a row that are still to come.
-export function priceOutlook(prices, now, zone) {
-  const index = prices.findIndex(({ start }) => start <= now && now < start + HOUR);
-  const today = localTime(now, zone).date;
-  const day = prices.filter(({ start }) => localTime(start, zone).date === today);
-  const mean = day.reduce((sum, { price }) => sum + price, 0) / day.length;
-  const current = prices[index];
-  let level = "unknown";
-  if (current && day.length > 2) {
-    const sorted = day.map(({ price }) => price).sort((a, b) => a - b);
-    const third = (n) => sorted[Math.floor((n * (sorted.length - 1)) / 3)];
-    if (sorted[0] !== sorted.at(-1)) level = current.price <= third(1) ? "low" : current.price > third(2) ? "high" : "middle";
-  }
-  const ahead = prices.filter(({ start }) => start + HOUR > now);
-  const windows = ahead.slice(0, -2).flatMap((first, n) => {
-    const hours = ahead.slice(n, n + 3);
-    return hours[2].start - first.start === 2 * HOUR ? [{ start: first.start, end: first.start + 3 * HOUR, price: hours.reduce((sum, { price }) => sum + price, 0) / 3 }] : [];
-  });
-  const best = (sign) => windows.reduce((found, window) => (!found || sign * window.price < sign * found.price ? window : found), null);
-  return { current, next: prices.find(({ start }) => current && start === current.start + HOUR), day, mean, level, cheapest: best(1), dearest: best(-1) };
-}
-
-// Cost of each hour: its energy (kWh) at its price; and the mean price paid against the plain mean of the same hours.
-export function hourlyCost(energy, prices) {
-  const price = new Map(prices.map((row) => [row.start, row.price]));
-  const hours = energy.filter(({ start, change }) => change >= 0 && price.has(start)).map(({ start, change }) => ({ start, kwh: change, price: price.get(start), cost: change * price.get(start) }));
-  const sum = (key) => hours.reduce((total, hour) => total + hour[key], 0);
-  return { hours, kwh: sum("kwh"), cost: sum("cost"), paid: sum("cost") / sum("kwh"), plain: sum("price") / hours.length };
-}
-
-const PRICE_LEVELS = { low: ["ok", "Cheap hour"], middle: ["warn", "Average hour"], high: ["alarm", "Expensive hour"], unknown: ["", "No hourly prices"] };
-
-// Hourly energy prices, what the meter's energy costs at them, and the supplier's own sums.
-export class AppliancesEnergyPriceCard extends MeasuredCard {
-  getCardSize() {
-    return 10;
-  }
-
-  setConfig(config) {
-    this._loadedAt = 0;
-    this._energy = null;
-    super.setConfig(config);
-  }
-
-  _entities() {
-    if (this._config.entities) return this._config.entities;
-    const meter = loadCardEntities(findAppliance(this._hass, APPLIANCES.hager));
-    return defined({ ...priceEntities(this._hass), power: meter.power, energy_import: meter.energy_import });
-  }
-
-  _render() {
-    if (!this._hass || !this._config) return;
-    const entities = this._entities();
-    const now = Date.now();
-    if (now - (this._loadedAt ?? 0) >= REFRESH_MS && entities.energy_import && this._hass.callWS) {
-      this._loadedAt = now;
-      const config = this._config;
-      const id = entities.energy_import;
-      this._hass.callWS({
-        type: "recorder/statistics_during_period", start_time: new Date(now - DAY - HOUR).toISOString(),
-        statistic_ids: [id], period: "hour", types: ["change"], units: { energy: "kWh" },
-      }).then(
-        (rows) => {
-          if (config !== this._config) return;
-          this._energy = rows[id] ?? [];
-          this._signature = null;
-          this._render();
-        },
-        (error) => console.warn("dashboard-appliances: hourly energy not loaded", error),
-      );
-    }
-    const states = Object.fromEntries(Object.entries(entities).map(([key, id]) => [key, this._hass.states[id]]));
-    const signature = JSON.stringify([
-      Math.floor(now / 60000), this._width, this._hass.themes?.darkMode, this._hass.locale,
-      // The prices of tomorrow arrive in the attributes only.
-      ...Object.values(states).map((state) => state && [state.state, state.last_updated]),
-    ]);
-    if (signature === this._signature) return;
-    this._signature = signature;
-    this._paint(this._html(entities, states, now));
-  }
-
-  _html(entities, states, now) {
-    const { ref } = this._tools(entities, states);
-    const fmt = numberFormat(this._hass);
-    const zone = this._hass.config?.time_zone;
-    const number = (key) => Number.parseFloat(states[key]?.state);
-    const unit = states.buy?.attributes?.unit_of_measurement ?? "PLN/kWh";
-    const money = unit.split("/")[0];
-    const prices = hourlyPrices([states.buy, states.buy_list], zone);
-    const sales = hourlyPrices([states.sell, states.sell_list], zone);
-    const outlook = priceOutlook(prices, now, zone);
-    const price = finite(number("buy")) ? number("buy") : outlook.current?.price;
-    const [lamp, word] = PRICE_LEVELS[outlook.level];
-    const clock = (t) => localTime(t, zone).clock;
-    const day = (t) => (localTime(t, zone).date === localTime(now, zone).date ? "" : "tomorrow ");
-    const rate = Math.max(0, number("power") * kiloFactor(states.power)) * price;
-    const stat = (key, name, about, value, small) => `<div${key ? ref(key) : ""}><span>${term(name, about)}</span><b>${value} <small>${small}</small></b></div>`;
-    const window = (found) => `${day(found.start)}${clock(found.start)}–${clock(found.end)}`;
-    const nowPanel = `<div class="panel">
-        <h3>${term("Price now", "price_now")} <span>${outlook.current ? `${clock(outlook.current.start)}–${clock(outlook.current.start + HOUR)}` : ""}</span></h3>
-        <div class="hero"${ref("buy")}>${fmt(price, 2)}<small>${escapeHtml(unit)}</small></div>
-        <div class="direction">${outlook.next ? `${outlook.next.price > price ? "▲" : outlook.next.price < price ? "▼" : "="} ${fmt(outlook.next.price, 2)} in the next hour` : "&nbsp;"}</div>
-        <div class="stats">
-          ${stat("", "Mean today", "price_mean", fmt(outlook.mean, 2), escapeHtml(unit))}
-          ${entities.power ? stat("power", "Cost rate", "cost_rate", fmt(rate, 2), `${escapeHtml(money)}/h`) : ""}
-          ${entities.sell ? stat("sell", "Sale price", "price_sell", fmt(number("sell"), 2), escapeHtml(unit)) : ""}
-        </div>
-        ${outlook.cheapest ? `<div class="windows">
-          <div><i class="lamp ok"></i>${term("Cheapest 3 h ahead", "price_window")}<b>${window(outlook.cheapest)}</b><span>${fmt(outlook.cheapest.price, 2)}</span></div>
-          <div><i class="lamp alarm"></i>${term("Dearest 3 h ahead", "price_window")}<b>${window(outlook.dearest)}</b><span>${fmt(outlook.dearest.price, 2)}</span></div></div>` : ""}
-      </div>`;
-
-    const inner = (this._width ?? 1000) - 34;
-    const wide = Math.max(260, (inner >= 1000 ? (8 * (inner - 132)) / 12 + 84 : inner) - 26);
-    const midnight = outlook.day[0]?.start;
-    const cost = this._energy && hourlyCost(this._energy.filter(({ start }) => start >= midnight), prices);
-    return `<ha-card class="${this._hass.themes?.darkMode ? "dark" : ""}">
-        <div class="header"><span class="title">${escapeHtml(this._config.title ?? "Energy price")}</span><span class="model">${escapeHtml(modelOf(this._hass, entities.buy))}</span>
-          <span class="chip"><i class="lamp ${lamp}"></i>${term(word, "price_level")}</span></div>
-        <div class="panels monitor dense">
-          ${nowPanel}
-          ${prices.length ? this._priceBars(prices, sales, outlook, now, wide, unit, zone, fmt) : `<div class="panel wide"><div class="note">The price sensor has no list of hourly prices.</div></div>`}
-          ${this._sums(states, entities, money, fmt, ref)}
-          ${cost?.hours.length ? this._costBars(cost, outlook.day, now, wide, money, unit, zone, fmt) : ""}
-        </div>
-      </ha-card>`;
-  }
-
-  _hourMarks(hours, x, bottom, width, zone) {
-    const every = (width < 500 ? 6 : 3) * (hours.length > 30 && width < 700 ? 2 : 1);
-    return hours.map(({ start }) => {
-      const at = localTime(start, zone);
-      return at.minute % (every * 60) ? "" : `<text class="small" x="${x(start).toFixed(1)}" y="${bottom + 16}">${at.clock}</text>`;
-    }).join("");
-  }
-
-  _priceBars(prices, sales, { current, mean, day }, now, width, unit, zone, fmt) {
-    const today = localTime(now, zone).date;
-    const hours = prices.filter(({ start }) => localTime(start, zone).date >= today);
-    const sell = new Map(sales.map((row) => [row.start, row.price]));
-    if (!hours.length) return "";
-    const [left, right, top, bottom] = [38, width, 20, 200];
-    const values = [...hours.map(({ price }) => price), ...hours.map(({ start }) => sell.get(start)).filter(Number.isFinite)];
-    const [lowest, highest] = [Math.min(...hours.map(({ price }) => price)), Math.max(...hours.map(({ price }) => price))];
-    const high = Math.max(0.1, ...values) * 1.1;
-    const low = Math.min(0, ...values) * 1.1;
-    const first = hours[0].start;
-    const last = hours.at(-1).start + HOUR;
-    const x = (t) => left + ((right - left) * (t - first)) / (last - first);
-    const y = (value) => bottom - ((bottom - top) * (value - low)) / (high - low);
-    const slot = x(first + HOUR) - left;
-    const color = (price) => HEAT_COLORS[Math.min(HEAT_COLORS.length - 1, Math.floor(((price - lowest) / (highest - lowest || 1)) * HEAT_COLORS.length))];
-    const bars = hours.map(({ start, price }) => {
-      const sold = sell.get(start);
-      const date = localTime(start, zone).date === today ? "Today" : "Tomorrow";
-      const tip = `${date}, ${localTime(start, zone).clock}–${localTime(start + HOUR, zone).clock}\n${fmt(price, 2)} ${unit}${finite(sold) ? `\nSale ${fmt(sold, 2)}` : ""}`;
-      return `<rect x="${(x(start) + 1).toFixed(1)}" y="${Math.min(y(price), y(0)).toFixed(1)}" width="${Math.max(1, slot - 2).toFixed(1)}" height="${Math.max(0.5, Math.abs(y(price) - y(0))).toFixed(1)}" rx="2" fill="${color(price)}"${start + HOUR <= now ? ' opacity="0.45"' : ""}/>
-        <rect class="hit" x="${x(start).toFixed(1)}" y="${top}" width="${slot.toFixed(1)}" height="${bottom - top}" data-tip="${escapeHtml(tip)}"/>`;
-    });
-    const sold = hours.filter(({ start }) => finite(sell.get(start)));
-    const line = sold.length > 1 ? `<path class="sale" d="${sold.map(({ start }, n) => `${n && start - sold[n - 1].start === HOUR ? "L" : "M"}${x(start).toFixed(1)},${y(sell.get(start)).toFixed(1)} H${x(start + HOUR).toFixed(1)}`).join(" ")}"/>` : "";
-    const tomorrow = hours.find(({ start }) => localTime(start, zone).date !== today);
-    return `<div class="panel wide">
-        <h3>${term("Hourly prices", "price_hours")} <span>${escapeHtml(unit)}, ${tomorrow ? "today and tomorrow" : "today"}</span></h3>
-        <div class="legend"><span>${term("Cheap", "price_color")} ${HEAT_COLORS.map((step) => `<i class="step" style="background:${step}"></i>`).join("")} expensive</span>${line ? `<span><i class="key" style="background:var(--l1)"></i>${term("Sale price", "price_sell")}</span>` : ""}</div>
-        <svg viewBox="0 0 ${width} 222" role="img" aria-label="Energy price of each hour">
-          ${yAxis(low, high, y, left, right, fmt)}
-          ${tomorrow ? `<path class="guide-line" d="M${x(tomorrow.start).toFixed(1)},${top - 14} V${bottom}"/><text class="small" x="${(x(tomorrow.start) + 5).toFixed(1)}" y="${top - 6}">Tomorrow</text>` : ""}
-          ${bars.join("")}${line}
-          ${finite(mean) ? `<path class="mean" d="M${x(day[0].start).toFixed(1)},${y(mean).toFixed(1)} H${x(day.at(-1).start + HOUR).toFixed(1)}"/>` : ""}
-          ${current ? `<path class="now" d="M${x(now).toFixed(1)},${top} V${bottom}"/><text class="small" x="${x(now).toFixed(1)}" y="${top - 6}" text-anchor="${x(now) < left + 16 ? "start" : "middle"}">now</text>` : ""}
-          ${this._hourMarks(hours, x, bottom, width, zone)}
-        </svg>
-        <div class="note">Dashed line: mean of today.${tomorrow ? "" : " The prices of tomorrow usually arrive in the afternoon; some versions of the integration show them only in their JSON sensor."}</div>
-      </div>`;
-  }
-
-  _costBars({ hours, kwh, cost, paid, plain }, day, now, width, money, unit, zone, fmt) {
-    const [left, right, top, bottom] = [38, width, 12, 150];
-    const first = day[0].start;
-    const last = day.at(-1).start + HOUR;
-    const high = Math.max(0.1, ...hours.map((hour) => hour.cost)) * 1.08;
-    const low = Math.min(0, ...hours.map((hour) => hour.cost)) * 1.08;
-    const x = (t) => left + ((right - left) * (t - first)) / (last - first);
-    const y = (value) => bottom - ((bottom - top) * (value - low)) / (high - low);
-    const slot = x(first + HOUR) - left;
-    const bars = hours.map((hour) => `<rect class="bar import" x="${(x(hour.start) + 1).toFixed(1)}" y="${Math.min(y(hour.cost), y(0)).toFixed(1)}" width="${Math.max(1, slot - 2).toFixed(1)}" height="${Math.max(0.5, Math.abs(y(hour.cost) - y(0))).toFixed(1)}" rx="2"/>
-        <rect class="hit" x="${x(hour.start).toFixed(1)}" y="${top}" width="${slot.toFixed(1)}" height="${bottom - top}" data-tip="${escapeHtml(`${localTime(hour.start, zone).clock}–${localTime(hour.start + HOUR, zone).clock}\n${fmt(hour.cost, 2)} ${money}\n${fmt(hour.kwh, 2)} kWh at ${fmt(hour.price, 2)}`)}"/>`);
-    const gain = (100 * (plain - paid)) / plain;
-    const figure = (name, about, value, small) => `<div><span>${term(name, about)}</span><b>${value} <small>${small}</small></b></div>`;
-    return `<div class="panel wide">
-        <h3>${term("Cost by hour", "cost_hours")} <span>${escapeHtml(money)}, today, ${fmt(kwh, 1)} kWh in full hours</span></h3>
-        <svg viewBox="0 0 ${width} 172" role="img" aria-label="Cost of the energy of each hour today">
-          ${yAxis(low, high, y, left, right, fmt)}${bars.join("")}${this._hourMarks(day, x, bottom, width, zone)}
-        </svg>
-        <div class="stats">
-          ${figure("So far today", "cost_today", fmt(cost, 2), escapeHtml(money))}
-          ${figure("Mean price paid", "price_paid", fmt(paid, 2), escapeHtml(unit))}
-          ${finite(gain) && plain > 0 ? figure("Against even use", "price_gain", `${fmt(Math.abs(gain), 0)} %`, gain >= 0 ? "cheaper" : "dearer") : ""}
-        </div>
-      </div>`;
-  }
-
-  // What the supplier counted; the older integration has the sums only in the attributes of its balance.
-  _sums(states, entities, money, fmt, ref) {
-    const number = (key) => Number.parseFloat(states[key]?.state);
-    const from = (key, attribute) => Math.abs(Number.parseFloat(states[key]?.attributes?.[attribute]));
-    const rows = [["day", "Today"], ["month", "This month"], ["year", "This year"]].map(([period, name]) => {
-      const pick = (role, attribute) => (finite(number(`${role}_${period}`)) ? Math.abs(number(`${role}_${period}`)) : from(`balance_${period}`, attribute));
-      return { period, name, cost: pick("cost", "Buy cost"), energy: pick("energy", "Energy bought"), revenue: pick("revenue", "Sell revenue") };
-    }).filter(({ cost }) => finite(cost));
-    const sold = rows.some(({ revenue }) => revenue > 0);
-    const bills = [["bill", "Bill so far"], ["bill_forecast", "Bill forecast"]].filter(([key]) => finite(number(key)));
-    if (!rows.length && !bills.length) return "";
-    return `<div class="panel">
-        <h3>${term("Supplier's account", "supplier")} <span>${escapeHtml(money)}</span></h3>
-        ${rows.length ? `<table><thead><tr><th></th><th>${term("Cost", "supplier_cost")}</th><th>kWh</th><th>${term("Per kWh", "supplier_mean")}</th>${sold ? `<th>${term("Sold", "supplier_sold")}</th>` : ""}</tr></thead>
-        <tbody>${rows.map(({ period, name, cost, energy, revenue }) => `<tr><td>${name}</td><td${ref(entities[`cost_${period}`] ? `cost_${period}` : `balance_${period}`)}>${fmt(cost, 2)}</td><td${ref(`energy_${period}`)}>${fmt(energy, 1)}</td><td>${fmt(energy > 0 ? cost / energy : NaN, 2)}</td>${sold ? `<td${ref(`revenue_${period}`)}>${fmt(revenue, 2)}</td>` : ""}</tr>`).join("")}</tbody></table>` : ""}
-        ${bills.length ? `<div class="stats">${bills.map(([key, name]) => `<div${ref(key)}><span>${term(name, key)}</span><b>${fmt(number(key), 2)} <small>${escapeHtml(money)}</small></b></div>`).join("")}</div>` : ""}
-      </div>`;
-  }
-}
 
 // --- Air quality -----------------------------------------------------------------------------------------
 
-export const AIR_CARD = "appliances-air-quality-card";
-export const AIR_ANALYSIS_CARD = "appliances-air-analysis-card";
+export const AIR_CARD = "comfort-air-quality-card";
+export const AIR_ANALYSIS_CARD = "comfort-air-analysis-card";
 
 const AIR_KINDS = {
   temperature: { name: "Temperature", unit: "°C", digits: 1, span: 2 },
@@ -3775,7 +2487,7 @@ const kindTerm = (kind) => term(AIR_KINDS[kind].name, `air_${kind}`);
 const airEntities = (hass, config) => config.sensors ?? airSensors(hass, { grenton: grentonEntities(hass) });
 
 // The air of the whole home now: key figures, a table of the rooms, the comfort diagram and checks.
-export class AppliancesAirQualityCard extends MeasuredCard {
+export class ComfortAirQualityCard extends MeasuredCard {
   get _style() {
     return ENERGY_STYLE + AIR_STYLE;
   }
@@ -4012,7 +2724,7 @@ function heatScale(kind, values) {
 }
 
 // The recorded air: one quantity at a time, for the whole home or one room.
-export class AppliancesAirAnalysisCard extends RecorderCard {
+export class ComfortAirAnalysisCard extends RecorderCard {
   get _style() {
     return ENERGY_STYLE + AIR_STYLE;
   }
@@ -4353,7 +3065,7 @@ export class AppliancesAirAnalysisCard extends RecorderCard {
 
 // --- Sun and blinds --------------------------------------------------------------------------------------
 
-export const SUN_CARD = "appliances-sun-card";
+export const SUN_CARD = "comfort-sun-card";
 
 const SIDES = ["north", "east", "south", "west"];
 const SIDE_NAMES = { north: "North", east: "East", south: "South", west: "West" };
@@ -4543,7 +3255,7 @@ const SUN_STYLE = `
 `;
 
 // The sun over the house on a compass, and the blinds of each side with the sun on it.
-export class AppliancesSunCard extends MeasuredCard {
+export class ComfortSunCard extends MeasuredCard {
   get _style() {
     return ENERGY_STYLE + SUN_STYLE;
   }
@@ -4744,7 +3456,7 @@ export class AppliancesSunCard extends MeasuredCard {
   }
 }
 
-const BUFFER_TARGET_LABEL = "sensor.appliances_buffer_target_label";
+const BUFFER_TARGET_LABEL = "sensor.comfort_buffer_target_label";
 
 // The Hydraulic Card writes the state of `buffer_mode` below the buffer tank, where the hot water tank has its target.
 // This adds a made-up entity holding the target, worded like the hot water one, to what that card sees of Home Assistant.
@@ -4772,7 +3484,7 @@ export function targetLabelEntities(entities, bufferTarget) {
 const PUMP_NAME_STYLE = `text.pump-name[x="688"][y="416"] {
   text-anchor: middle; transform: translate(32px, -20px); font-size: calc(14px * var(--k2, 1)); }`;
 
-export class AppliancesHeatPumpCard extends ElementBase {
+export class ComfortHeatPumpCard extends ElementBase {
   setConfig(config) {
     if (!config?.entities?.buffer_target) throw new Error("entities.buffer_target is required");
     const { buffer_target, ...entities } = config.entities;
@@ -4849,9 +3561,9 @@ export class AppliancesHeatPumpCard extends ElementBase {
 }
 
 if (typeof customElements !== "undefined") {
-  if (!customElements.get(HEAT_PUMP_CARD)) customElements.define(HEAT_PUMP_CARD, AppliancesHeatPumpCard);
+  if (!customElements.get(HEAT_PUMP_CARD)) customElements.define(HEAT_PUMP_CARD, ComfortHeatPumpCard);
   if (!customElements.get(HEATING_CURVE_CARD)) {
-    customElements.define(HEATING_CURVE_CARD, AppliancesHeatingCurveCard);
+    customElements.define(HEATING_CURVE_CARD, ComfortHeatingCurveCard);
     window.customCards = window.customCards ?? [];
     window.customCards.push({
       type: HEATING_CURVE_CARD,
@@ -4860,7 +3572,7 @@ if (typeof customElements !== "undefined") {
     });
   }
   if (!customElements.get(PARTICLE_CARD)) {
-    customElements.define(PARTICLE_CARD, AppliancesParticleCard);
+    customElements.define(PARTICLE_CARD, ComfortParticleCard);
     window.customCards = window.customCards ?? [];
     window.customCards.push({
       type: PARTICLE_CARD,
@@ -4869,7 +3581,7 @@ if (typeof customElements !== "undefined") {
     });
   }
   if (!customElements.get(VENTILATION_CARD)) {
-    customElements.define(VENTILATION_CARD, AppliancesVentilationCard);
+    customElements.define(VENTILATION_CARD, ComfortVentilationCard);
     window.customCards = window.customCards ?? [];
     window.customCards.push({
       type: VENTILATION_CARD,
@@ -4878,7 +3590,7 @@ if (typeof customElements !== "undefined") {
     });
   }
   if (!customElements.get(AIR_CARD)) {
-    customElements.define(AIR_CARD, AppliancesAirQualityCard);
+    customElements.define(AIR_CARD, ComfortAirQualityCard);
     window.customCards = window.customCards ?? [];
     window.customCards.push({
       type: AIR_CARD,
@@ -4887,7 +3599,7 @@ if (typeof customElements !== "undefined") {
     });
   }
   if (!customElements.get(AIR_ANALYSIS_CARD)) {
-    customElements.define(AIR_ANALYSIS_CARD, AppliancesAirAnalysisCard);
+    customElements.define(AIR_ANALYSIS_CARD, ComfortAirAnalysisCard);
     window.customCards = window.customCards ?? [];
     window.customCards.push({
       type: AIR_ANALYSIS_CARD,
@@ -4896,7 +3608,7 @@ if (typeof customElements !== "undefined") {
     });
   }
   if (!customElements.get(SUN_CARD)) {
-    customElements.define(SUN_CARD, AppliancesSunCard);
+    customElements.define(SUN_CARD, ComfortSunCard);
     window.customCards = window.customCards ?? [];
     window.customCards.push({
       type: SUN_CARD,
@@ -4904,36 +3616,9 @@ if (typeof customElements !== "undefined") {
       description: "The sun over the house on a compass, and the position and slat angle of the blinds on each side.",
     });
   }
-  if (!customElements.get(POWER_CARD)) {
-    customElements.define(POWER_CARD, AppliancesPowerMonitorCard);
-    window.customCards = window.customCards ?? [];
-    window.customCards.push({
-      type: POWER_CARD,
-      name: "Power monitor (Hager energy meter)",
-      description: "Live power trend, phasors, phase measurements and supply quality of a Hager energy meter.",
-    });
-  }
-  if (!customElements.get(PRICE_CARD)) {
-    customElements.define(PRICE_CARD, AppliancesEnergyPriceCard);
-    window.customCards = window.customCards ?? [];
-    window.customCards.push({
-      type: PRICE_CARD,
-      name: "Energy price",
-      description: "Hourly energy prices of Pstryk and what your use costs at them",
-    });
-  }
-  if (!customElements.get(LOAD_CARD)) {
-    customElements.define(LOAD_CARD, AppliancesLoadAnalysisCard);
-    window.customCards = window.customCards ?? [];
-    window.customCards.push({
-      type: LOAD_CARD,
-      name: "Load analysis (Hager energy meter)",
-      description: "15-minute demand, peaks, base load, load heat map and load duration curve of a Hager energy meter.",
-    });
-  }
-  if (!customElements.get("ll-strategy-dashboard-appliances")) {
+  if (!customElements.get("ll-strategy-dashboard-comfort")) {
     customElements.define(
-      "ll-strategy-dashboard-appliances",
+      "ll-strategy-dashboard-comfort",
       class extends HTMLElement {
         static async generate(config, hass) {
           return generateDashboard(config, hass);
@@ -4941,5 +3626,5 @@ if (typeof customElements !== "undefined") {
       },
     );
   }
-  console.info(`%c DASHBOARD-APPLIANCES %c ${VERSION} `, "background:#03a9f4;color:#fff", "");
+  console.info(`%c DASHBOARD-COMFORT %c ${VERSION} `, "background:#03a9f4;color:#fff", "");
 }
