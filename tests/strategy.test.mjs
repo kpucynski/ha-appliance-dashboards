@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
+  AppliancesFloorPlanCard, alarmStatus, floorPlanViews, inPolygon, planFloor, roomMiddle, spreadInRoom,
   AppliancesHeatingCurveCard,
   AppliancesLoadAnalysisCard,
   AppliancesParticleCard,
@@ -1537,4 +1538,86 @@ test("the sun card can be configured and hidden", async () => {
   assert.equal(card.house_rotation, 15);
   assert.equal(card.blinds.find((blind) => blind.entity === "cover.odd").side, "west");
   assert.equal(await sunCard({ sun_card: null }), undefined);
+});
+
+const PLAN = {
+  floors: [
+    {
+      name: "Lower", north: 90,
+      rooms: { Den: [[0, 0], [400, 0], [400, 300], [0, 300]], Corner: [400, 0, 800, 0, 800, 100, 500, 100, 500, 300, 400, 300] },
+      outline: [-20, -20, 820, -20, 820, 320, -20, 320], windows: [[50, -10, 150, -10]], doors: [[[400, 100], [400, 180]]],
+      lights: { "light.den": "Den", "switch.den_2": { room: "Den", name: "Reading <lamp>" }, "light.porch": [600, 400], "light.lost": "Nowhere", "light.hidden": null },
+      sensors: { "binary_sensor.ct_den": [50, -10, 150, -10], "binary_sensor.grenton_m_wicket": "Den", "binary_sensor.nc": { room: "Corner", type: "door", invert: true } },
+    },
+    { name: "Outside", lights: { "switch.fence": { name: "Fence" } } },
+  ],
+};
+const planHass = (states) => ({
+  themes: {}, states: Object.fromEntries(Object.entries(states).map(([id, [state, attributes = {}]]) => [id, { entity_id: id, state, attributes, last_changed: "2026-05-01T10:00:00Z" }])),
+});
+const planCard = (config, hass) => {
+  const card = new AppliancesFloorPlanCard();
+  card._paint = (html) => { card.html = html; };
+  card.setConfig(config);
+  card.hass = hass;
+  return card;
+};
+
+test("a floor plan reads rooms, lines and places in both notations", () => {
+  const floor = planFloor(PLAN.floors[0], "lights");
+  assert.deepEqual(floor.rooms[1].corners[3], [500, 100]);
+  assert.deepEqual(floor.doors, [[[400, 100], [400, 180]]]);
+  assert.deepEqual(floor.items.map((item) => item.entity), ["light.den", "switch.den_2", "light.porch", "light.lost"]);
+  assert.equal(planFloor({ name: "Empty", rooms: { Odd: [1, 2, 3] } }, "lights").drawn, false);
+  assert.equal(planFloor(null, "lights").items.length, 0);
+});
+
+test("marks stay inside their room and apart", () => {
+  const corners = planFloor(PLAN.floors[0], "lights").rooms[1].corners;
+  assert.ok(inPolygon(roomMiddle(corners), corners));
+  for (const count of [1, 2, 5, 9]) {
+    const places = spreadInRoom(corners, count, 60);
+    assert.equal(places.length, count);
+    assert.ok(places.every((at) => inPolygon(at, corners)));
+    assert.equal(new Set(places.map(String)).size, count);
+  }
+});
+
+test("the lights page counts, draws and escapes", () => {
+  const states = { "light.den": ["on", { brightness: 128, rgb_color: [1, 2, 3] }], "switch.den_2": ["off"], "light.porch": ["unavailable"], "switch.fence": ["on"] };
+  const { html } = planCard({ mode: "lights", floors: PLAN.floors }, planHass(states));
+  assert.match(html, /2 of 5 on/);
+  assert.match(html, /On, 50 %/);
+  assert.match(html, /rgb\(1,2,3\)/);
+  assert.match(html, /class="room on"/);
+  assert.match(html, /Not found in Home Assistant: light\.lost/);
+  assert.ok(!html.includes("<lamp>"));
+  assert.ok(!/NaN|undefined/.test(html));
+  assert.ok(!html.includes("data-toggle"));
+  const toggling = planCard({ mode: "lights", tap: "toggle", floors: PLAN.floors }, planHass(states)).html;
+  assert.match(toggling, /data-toggle="switch\.fence"/);
+  assert.match(toggling, /data-entity="light\.porch"/);
+});
+
+test("the alarm page tells open, motion and raised alarms apart", () => {
+  const states = { "binary_sensor.ct_den": ["on"], "binary_sensor.grenton_m_wicket": ["on"], "binary_sensor.nc": ["on"], "binary_sensor.o_fire": ["off"], "binary_sensor.o_armed": ["on"] };
+  const config = { mode: "sensors", floors: PLAN.floors, status: { "binary_sensor.o_fire": "Fire", "binary_sensor.o_armed": "Armed" } };
+  const { html } = planCard(config, planHass(states));
+  assert.match(html, /1 open/);
+  assert.match(html, /class="room motion"/);
+  assert.match(html, /aria-label="binary_sensor\.nc, Closed"/);
+  assert.ok(!/NaN|undefined/.test(html));
+  const fire = planCard(config, planHass({ ...states, "binary_sensor.o_fire": ["on"] })).html;
+  assert.match(fire, /var\(--bad\)"><\/i>Fire<\/span>/);
+  assert.deepEqual(alarmStatus(planHass(states), config.status).map((line) => line.level), ["alarm", "info"]);
+});
+
+test("the plan pages appear only when configured", async () => {
+  assert.deepEqual(floorPlanViews(undefined), []);
+  assert.deepEqual(floorPlanViews({ floors: [{ name: "Lower" }] }), []);
+  assert.deepEqual(floorPlanViews(PLAN).map((page) => page.title), ["Lights", "Alarm"]);
+  const only = { ...PLAN, floors: [PLAN.floors[1]], lights_title: "Lamps" };
+  assert.deepEqual(floorPlanViews(only).map((page) => page.title), ["Lamps"]);
+  const { views } = await generateDashboard({ floor_plan: PLAN }, { states: {}, entities: {}, devices: {}, areas: {} });
+  assert.ok(views.some((page) => page.path === "lights"));
 });

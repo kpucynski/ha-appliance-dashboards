@@ -165,6 +165,7 @@ Each page starts with a drawing of the appliance:
 - **Electrical Energy**: the power monitor and the load analysis, 24-hour history of power, current and voltage per phase, frequency
   and power factor, daily energy for 30 days, and the meter's registers (import, export, reactive, per phase and the
   tariffs in use, as far as their sensors are enabled).
+- **Lights** and **Alarm**: all lights, and all door, window and motion sensors, on your own floor plans. Shown only when `floor_plan` is configured.
 
 ## Installation
 
@@ -290,6 +291,52 @@ A pergola is drawn with its slats turning from flat at 0 % to upright at 100 %.
 
 Home Assistant reports the tilt in percent, not in degrees, so the angle is calculated with `tilt_angles`. Set them to what your blinds do, for
 example `[90, -45]`.
+
+### Lights and alarm on floor plans
+
+Two pages drawn from `floor_plan`: **Lights** when a floor lists `lights`, **Alarm** when one lists `sensors`. Plans, names, entities and places are
+all in your dashboard configuration; the card brings none of its own.
+
+```yaml
+strategy:
+  type: custom:appliances
+  floor_plan:
+    tap: toggle # a tap on a light switches it; without this line it opens the details
+    lights_title: Lights # names of the pages, optional
+    alarm_title: Alarm
+    alarm_status: # a row of states above the plans: a name, or { name, level: alarm, warning or info }
+      binary_sensor.alarm_armed: Armed
+      binary_sensor.alarm_fire: Fire
+      binary_sensor.alarm_trouble: { name: Trouble, level: warning }
+    floors:
+      - name: Ground floor
+        north: 0 # optional arrow: degrees clockwise from the top of the plan
+        rooms: # corners as x, y, x, y… in any unit, x to the right and y down
+          Living room: [0, 0, 500, 0, 500, 400, 0, 400]
+          Hall: [515, 0, 800, 0, 800, 400, 515, 400]
+        outline: [-25, -25, 825, -25, 825, 425, -25, 425] # optional, drawn behind the rooms as the walls
+        windows: # optional lines: x, y of both ends
+          - [100, -12, 250, -12]
+        doors:
+          - [507, 150, 507, 240]
+        lights:
+          switch.living_ceiling: Living room # somewhere in the room, next to its other lights
+          light.living_lamp: { room: Living room, name: Reading lamp }
+          light.porch: { at: [900, 200], name: Porch } # at this point
+        sensors:
+          binary_sensor.living_window: { at: [100, -12, 250, -12], name: Living room window } # a line: drawn as this window or door
+          binary_sensor.hall_motion: { room: Hall, type: motion }
+          binary_sensor.hall_door: { at: [507, 150, 507, 240], type: door, invert: true } # invert: off means open
+      - name: Garden # a floor without rooms is a list
+        lights:
+          switch.garden_path: { name: Path }
+```
+
+The sensor `type` (`door`, `window`, `gate`, `motion`, `smoke`, `water`, `mail`, `bell` or `other`) comes from the device class or the name; set it where
+that is wrong. Instead of `rooms` a floor can have an `image` with its `size: [width, height]`; places are then in the same unit as the size. Files in
+the `www` folder of Home Assistant can be opened by anyone who knows the address, without a login, so keep a plan you want private as `rooms`.
+
+The icons of the marks are from [Material Design Icons](https://pictogrammers.com/library/mdi/) (Apache License 2.0).
 
 ### Electrical energy (Hager)
 
