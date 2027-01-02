@@ -4,7 +4,7 @@
 // (appliances-air-quality-card, appliances-sun-card, appliances-air-analysis-card), and with a Hager energy meter an electrical energy page
 // (appliances-power-monitor-card, appliances-load-analysis-card), built from the entities of their integrations.
 
-export const VERSION = "0.6.0";
+export const VERSION = "0.7.0";
 
 const REPOS = "https://github.com/kpucynski";
 
@@ -2157,6 +2157,7 @@ const TERMS = {
   air_most: "From the lowest to the highest 5 % of the hours.",
   air_classes: "Share of the hours with each grade.",
   sun_compass: "The outer ring is the horizon, the middle straight up. Dots mark every second hour.",
+  wind: "The arrow on the compass shows where the wind blows from.",
   sun_today: "Calculated for the location of your home.",
   azimuth: "Compass direction of the sun: 90° is east, 180° south.",
   elevation: "Angle of the sun above the horizon.",
@@ -4470,7 +4471,48 @@ export function blindReading(hass, { entity, position, tilt }, [closedAngle, ope
   };
 }
 
+const WIND_UNITS = { "m/s": 1, "km/h": 1 / 3.6, mph: 0.44704, kn: 0.514444, "ft/s": 0.3048 };
+// Below this (m/s) the air is calm and its direction means little.
+const CALM = 0.3;
+
+// The wind as { speed, gust, unit, from, calm, limits, entity }; from is where it blows from, in degrees. config: a weather entity, or
+// { entity } or { speed, direction } (sensors), with unit and limits ({ speed: what happens above it }); null hides it.
+export function windReading(hass, config) {
+  if (config === null) return null;
+  const { entity, speed: speedId, direction: directionId, unit, limits } = typeof config === "string" ? { entity: config } : config ?? {};
+  const known = (id) => (hass.states[id] && !["unavailable", "unknown"].includes(hass.states[id].state) ? hass.states[id] : undefined);
+  const number = (value) => (value === null || value === undefined || value === "" ? NaN : Number(value));
+  const degrees = (value) => {
+    const point = COMPASS.indexOf(String(value).trim().toUpperCase());
+    return point < 0 ? turn(number(value)) : point * 22.5;
+  };
+  const found = entity ?? (speedId ? undefined : Object.keys(hass.states).filter((id) => id.startsWith("weather.") && !hass.entities?.[id]?.hidden && Number.isFinite(number(known(id)?.attributes?.wind_speed)))
+    .sort((a, b) => Number(hass.states[b].attributes.wind_bearing != null) - Number(hass.states[a].attributes.wind_bearing != null) || a.localeCompare(b))[0]);
+  const weather = known(found)?.attributes;
+  const sensor = known(speedId);
+  const own = (sensor ? sensor.attributes?.unit_of_measurement : weather?.wind_speed_unit) ?? "m/s";
+  const shown = unit in WIND_UNITS && own in WIND_UNITS ? unit : own;
+  const convert = (value) => (shown === own ? value : (value * WIND_UNITS[own]) / WIND_UNITS[shown]);
+  const speed = convert(number(sensor ? sensor.state : speedId ? undefined : weather?.wind_speed));
+  if (!Number.isFinite(speed)) return null;
+  const from = degrees(directionId ? known(directionId)?.state : weather?.wind_bearing);
+  const list = Object.entries(limits ?? {}).map(([above, text]) => ({ above: Number(above), text: String(text) })).filter(({ above }) => Number.isFinite(above));
+  return {
+    entity: sensor ? speedId : found, speed, gust: convert(number(speedId ? undefined : weather?.wind_gust_speed)), unit: shown, from,
+    calm: speed * (WIND_UNITS[own in WIND_UNITS ? shown : "m/s"]) < CALM, limits: list.sort((a, b) => a.above - b.above).map((limit) => ({ ...limit, reached: speed > limit.above })),
+  };
+}
+
+// The wind is on a wall that faces it within 67.5°: on one side, or on two when it comes over a corner.
+export const windOnWall = (wind, facing) => Boolean(wind) && !wind.calm && Math.cos((wind.from - facing) * RAD) > Math.cos(67.5 * RAD);
+
 const SUN_STYLE = `
+  .wind line { stroke: var(--wind); stroke-width: 4; stroke-linecap: round; } .wind path { fill: var(--wind); } .wind .touch { stroke: transparent; stroke-width: 28; }
+  text.wind-speed { font-weight: 600; fill: var(--wind); font-size: 13px; }
+  .side-head .windy { color: var(--wind); font-weight: 500; }
+  .wind-lines { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 0 28px; }
+  .wind-lines .check:first-of-type { border-top: 1px solid var(--line); padding-top: 7px; }
+  ha-card { --wind: #007f67; } ha-card.dark { --wind: #2cc7a5; }
   .compass svg { max-width: 460px; margin: 0 auto; } .compass svg.height { max-width: none; margin-top: 12px; }
   .check b { text-align: right; }
   .daylight { fill: var(--sun); opacity: 0.15; }
@@ -4485,7 +4527,7 @@ const SUN_STYLE = `
   .ray { stroke: var(--sun); stroke-width: 2; stroke-dasharray: 4 4; }
   .sun { fill: var(--sun); stroke: var(--card-background-color, #fff); stroke-width: 2; } .sun.down { fill: var(--muted); }
   ha-card { --sun: #f2a600; }
-  .side-head { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+  .side-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
   .side-head b { color: var(--primary-text-color); font-weight: 500; }
   .side-head .lamp.lit { background: var(--sun); }
   .blinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px; }
@@ -4524,13 +4566,14 @@ export class AppliancesSunCard extends MeasuredCard {
     const blinds = this._blinds().map((blind) => ({ ...blind, ...blindReading(this._hass, blind, range) }));
     // The sun moves a quarter of a degree a minute.
     const now = Math.floor(Date.now() / 60000) * 60000;
-    const signature = JSON.stringify([now, blinds, this._width, this._hass.themes?.darkMode, this._hass.locale, this._hass.config?.latitude, this._hass.config?.longitude]);
+    const wind = windReading(this._hass, this._config.wind);
+    const signature = JSON.stringify([now, blinds, wind, this._width, this._hass.themes?.darkMode, this._hass.locale, this._hass.config?.latitude, this._hass.config?.longitude]);
     if (signature === this._signature) return;
     this._signature = signature;
-    this._paint(this._html(blinds, now));
+    this._paint(this._html(blinds, now, wind));
   }
 
-  _html(all, now) {
+  _html(all, now, wind = null) {
     const blinds = all.filter((cover) => !cover.type);
     const { latitude, longitude, time_zone: home } = this._hass.config ?? {};
     const shell = (chip, content) => `<ha-card class="${this._hass.themes?.darkMode ? "dark" : ""}">
@@ -4554,7 +4597,7 @@ export class AppliancesSunCard extends MeasuredCard {
     const loose = blinds.filter((blind) => !blind.side);
     return shell(`<span class="chip"${entity}><i class="lamp" style="background:${up ? "var(--sun)" : "var(--muted)"}"></i>${up ? `Sun on the ${sunny.join(" and ")} ${sunny.length > 1 ? "sides" : "side"}` : "Sun is down"}</span>`, `
         <div class="panels monitor">
-          <div class="panel compass"><h3>${term("Sun and house", "sun_compass")} <span>north is up</span></h3>${this._compass(sun, day, walls, lit, up, garden, clock, fmt)}</div>
+          <div class="panel compass"><h3>${term(wind ? "Sun, wind and house" : "Sun and house", "sun_compass")} <span>north is up</span></h3>${this._compass(sun, day, walls, lit, up, garden, clock, fmt, wind)}</div>
           <div class="panel compass"><h3>${term("Sun today", "sun_today")} <span>${clock(now)}</span></h3>
             ${check(term("Direction", "azimuth"), `${fmt(sun.azimuth)}° ${compassPoint(sun.azimuth)}`)}
             ${check(term("Height", "elevation"), `${fmt(sun.elevation, 1)}°`, up ? "above the horizon" : "below the horizon", `highest today ${fmt(day.noon.elevation, 1)}°`)}
@@ -4562,10 +4605,21 @@ export class AppliancesSunCard extends MeasuredCard {
             ${Number.isFinite(length) && length > 0 ? check("Day length", `${Math.floor(length / 60)} h ${Math.round(length % 60)} min`) : ""}
             ${this._height(sun, day, now, up, half, clock, fmt)}
           </div>
-          ${SIDES.map((side) => this._side(side, walls[side], lit[side], sun, day.spans[side], blinds.filter((blind) => blind.side === side), clock, fmt)).join("")}
+          ${wind ? this._wind(wind, walls, fmt) : ""}
+          ${SIDES.map((side) => this._side(side, walls[side], lit[side], sun, day.spans[side], blinds.filter((blind) => blind.side === side), clock, fmt, windOnWall(wind, walls[side]) ? wind : null)).join("")}
           ${garden.length ? `<div class="panel full"><h3>${term("Garden", "garden")} <span>pergolas and screens</span></h3><div class="blinds">${garden.map((cover) => this._gardenCover(cover, lit[cover.side], up, fmt)).join("")}</div></div>` : ""}
           ${loose.length ? `<div class="panel full"><h3>${term("Blinds without a side", "blind_side")}</h3><div class="blinds">${loose.map((blind) => this._blind(blind, false, fmt)).join("")}</div></div>` : ""}
         </div>`);
+  }
+
+  // Speed, direction and the limits at which the home reacts.
+  _wind({ entity, speed, gust, unit, from, calm, limits }, walls, fmt) {
+    const sides = SIDES.filter((side) => windOnWall({ from, calm }, walls[side])).map((side) => SIDE_NAMES[side].toLowerCase());
+    const line = (name, value, detail = "", lamp = "") => `<div class="check"><i class="lamp ${lamp}"${lamp ? "" : ' style="visibility:hidden"'}></i><span>${name}</span><b>${value}</b><small>${detail}</small></div>`;
+    return `<div class="panel full" data-entity="${escapeHtml(entity)}"><h3>${term("Wind", "wind")} <span>${sides.length ? `on the ${sides.join(" and ")} ${sides.length > 1 ? "sides" : "side"}` : ""}</span></h3><div class="wind-lines">
+        ${line("Speed", `${fmt(speed, 1)} ${escapeHtml(unit)}`, Number.isFinite(gust) ? `gusts ${fmt(gust, 1)} ${escapeHtml(unit)}` : "")}
+        ${line("Blows from", calm ? "Calm" : Number.isFinite(from) ? `${fmt(from)}° ${compassPoint(from)}` : "–")}
+        ${limits.map(({ above, text, reached }) => line(escapeHtml(text), reached ? "Reached" : "Below", `above ${fmt(above, above % 1 ? 1 : 0)} ${escapeHtml(unit)}`, reached ? "warn" : "ok")).join("")}</div></div>`;
   }
 
   // A pergola from the side with its slats, or a screen from the front; the side of the house decides on sun or shade.
@@ -4603,7 +4657,7 @@ export class AppliancesSunCard extends MeasuredCard {
   }
 
   // Sky seen from above: the horizon is the outer ring, straight up is the middle.
-  _compass(sun, day, walls, lit, up, garden, clock, fmt) {
+  _compass(sun, day, walls, lit, up, garden, clock, fmt, wind) {
     const [c, radius] = [200, 150];
     const at = (azimuth, r) => [c + r * Math.sin(azimuth * RAD), c - r * Math.cos(azimuth * RAD)];
     const text = (values) => values.map((value) => value.toFixed(1)).join(",");
@@ -4643,19 +4697,28 @@ export class AppliancesSunCard extends MeasuredCard {
     const distance = Math.hypot(x - c, y - c);
     const reach = garden.some((cover) => cover.side) ? 58 : 50;
     const ray = up && distance > reach + 20 ? `<path class="ray" d="M${text([x, y])} L${text([c + ((x - c) * reach) / distance, c + ((y - c) * reach) / distance])}"/>` : "";
-    return `<svg viewBox="0 0 400 400" role="img" aria-label="Sun at ${fmt(sun.azimuth)} degrees, ${fmt(sun.elevation)} degrees high, over the house on a compass">
+    // An arrow from the horizon towards the house, where the wind comes from.
+    const blows = wind && !wind.calm && Number.isFinite(wind.from);
+    const said = wind ? `${fmt(wind.speed, 1)} ${wind.unit}` : "";
+    const [wx, wy] = blows ? at(wind.from + 15, 116) : [0, 0];
+    const arrow = blows
+      ? `<g class="wind" data-entity="${escapeHtml(wind.entity)}" data-tip="${escapeHtml(`Wind ${said}\nfrom ${fmt(wind.from)}° ${compassPoint(wind.from)}`)}"><g transform="rotate(${wind.from.toFixed(1)} ${c} ${c})"><line x1="${c}" y1="${c - 146}" x2="${c}" y2="${c - 96}"/><path d="M${c},${c - 78} l-10,-20 h20 Z"/><line class="touch" x1="${c}" y1="${c - 146}" x2="${c}" y2="${c - 80}"/></g>
+        <text class="wind-speed halo" x="${wx.toFixed(1)}" y="${(wy + 4).toFixed(1)}" text-anchor="middle">${escapeHtml(said)}</text></g>`
+      : "";
+    const spoken = blows ? `, wind ${said} from ${compassPoint(wind.from)}` : "";
+    return `<svg viewBox="0 0 400 400" role="img" aria-label="Sun at ${fmt(sun.azimuth)} degrees, ${fmt(sun.elevation)} degrees high, over the house on a compass${escapeHtml(spoken)}">
         <circle class="sky" cx="${c}" cy="${c}" r="${radius}"/>${[0, 30, 60].map((height) => `<circle class="ring" cx="${c}" cy="${c}" r="${(radius * (90 - height)) / 90}"/>`).join("")}
         ${[30, 60].map((height) => `<text class="small" x="${c + 3}" y="${(c - (radius * (90 - height)) / 90 - 3).toFixed(1)}">${height}°</text>`).join("")}
-        ${ticks}${points}${runs.filter((run) => run.length > 1).map((run) => `<path class="path" d="M${run.map((step) => text(sky(step))).join(" L")}"/>`).join("")}${ray}${house}${hours}
+        ${ticks}${points}${runs.filter((run) => run.length > 1).map((run) => `<path class="path" d="M${run.map((step) => text(sky(step))).join(" L")}"/>`).join("")}${ray}${house}${hours}${arrow}
         <circle class="sun${up ? "" : " down"}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="11" data-tip="Sun ${fmt(sun.azimuth)}° ${compassPoint(sun.azimuth)}\n${fmt(Math.abs(sun.elevation), 1)}° ${up ? "above" : "below"} the horizon"/>
       </svg>`;
   }
 
-  _side(side, facing, lit, sun, spans, blinds, clock, fmt) {
+  _side(side, facing, lit, sun, spans, blinds, clock, fmt, wind) {
     const hours = spans.length ? `sun today ${spans.map(([from, to]) => `${clock(from)}–${clock(to)}`).join(", ")}` : "no sun today";
     const off = Math.abs(((sun.azimuth - facing + 540) % 360) - 180);
     return `<div class="panel half"><h3>${SIDE_NAMES[side]} <span>faces ${fmt(facing)}° ${compassPoint(facing)}</span></h3>
-        <div class="side-head"><i class="lamp${lit ? " lit" : ""}"></i><b>${lit ? "In the sun" : sun.elevation > HORIZON ? "In the shade" : "Sun is down"}</b><span>${lit ? `${fmt(off)}° from straight on, ` : ""}${term(hours, "sun_hours")}</span></div>
+        <div class="side-head"><i class="lamp${lit ? " lit" : ""}"></i><b>${lit ? "In the sun" : sun.elevation > HORIZON ? "In the shade" : "Sun is down"}</b><span>${lit ? `${fmt(off)}° from straight on, ` : ""}${term(hours, "sun_hours")}</span>${wind ? `<span class="windy">Wind ${fmt(wind.speed, 1)} ${escapeHtml(wind.unit)}</span>` : ""}</div>
         ${blinds.length ? `<div class="blinds">${blinds.map((blind) => this._blind(blind, lit, fmt)).join("")}</div>` : '<div class="note">No blinds on this side.</div>'}</div>`;
   }
 

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
-  AppliancesFloorPlanCard, alarmStatus, floorPlanViews, inPolygon, planFloor, roomMiddle, spreadInRoom,
+  windOnWall, windReading, AppliancesFloorPlanCard, alarmStatus, floorPlanViews, inPolygon, planFloor, roomMiddle, spreadInRoom,
   AppliancesHeatingCurveCard,
   AppliancesLoadAnalysisCard,
   AppliancesParticleCard,
@@ -1530,6 +1530,46 @@ test("pergolas and screens are a group of their own, on their side of the house"
   assert.ok(!day.slice(0, day.indexOf("pergolas and screens")).includes("60 % open"));
   assert.equal((day.match(/class="pergola/g) ?? []).length, 2);
   for (const text of [day, html("2026-12-21T23:00:00Z")]) assert.ok(!/undefined|NaN|Infinity/.test(text));
+});
+
+test("the wind comes from a weather entity or from sensors, in the wanted unit", () => {
+  const states = {
+    "weather.calm_source": { state: "sunny", attributes: {} },
+    "weather.home": { state: "cloudy", attributes: { wind_speed: 36, wind_gust_speed: 54, wind_bearing: 350, wind_speed_unit: "km/h" } },
+    "sensor.mast": { state: "4", attributes: { unit_of_measurement: "m/s" } }, "sensor.vane": { state: "SW", attributes: {} },
+  };
+  const hass = { states };
+  const found = windReading(hass);
+  assert.deepEqual([found.entity, found.speed, found.unit, found.from], ["weather.home", 36, "km/h", 350]);
+  const metric = windReading(hass, { unit: "m/s", limits: { 12: "Raise all", 7.5: "Close the screen" } });
+  assert.ok(Math.abs(metric.speed - 10) < 1e-9 && Math.abs(metric.gust - 15) < 1e-9);
+  assert.deepEqual(metric.limits.map(({ above, reached }) => [above, reached]), [[7.5, true], [12, false]]);
+  const mast = windReading(hass, { speed: "sensor.mast", direction: "sensor.vane" });
+  assert.deepEqual([mast.entity, mast.speed, mast.from], ["sensor.mast", 4, 225]);
+  assert.equal(windReading(hass, null), null);
+  assert.equal(windReading(hass, "weather.missing"), null);
+  assert.equal(windReading({ states: {} }), null);
+  const walls = houseWalls(0);
+  const on = (wind) => Object.keys(walls).filter((side) => windOnWall(wind, walls[side]));
+  assert.deepEqual(on(found), ["north"]);
+  assert.deepEqual(on(mast), ["south", "west"]);
+  assert.deepEqual(on({ ...mast, calm: true }), []);
+});
+
+test("the sun card draws the wind", () => {
+  const hass = blindHome();
+  const card = new AppliancesSunCard();
+  Object.assign(card, { _hass: hass, _config: {} });
+  const html = (wind) => card._html(houseBlinds(hass).map((blind) => ({ ...blind, ...blindReading(hass, blind) })), Date.parse("2026-06-21T09:00:00Z"), wind);
+  const wind = { entity: "weather.home", speed: 6.2, gust: NaN, unit: "m/s", from: 0, calm: false, limits: [{ above: 6, text: "Close <it>", reached: true }] };
+  const windy = html(wind);
+  for (const expected of ["Sun, wind and house", 'class="wind"', "6.2 m/s", "on the north side", "Close &#60;it&#62;", "Reached", "0° N"]) assert.ok(windy.includes(expected), expected);
+  const still = html({ ...wind, speed: 0, calm: true });
+  assert.ok(still.includes("Calm") && !still.includes('class="wind"') && !still.includes('class="windy"'));
+  const blind = html({ ...wind, from: NaN });
+  assert.ok(!blind.includes('class="wind"'));
+  assert.ok(!html(null).includes("Wind"));
+  for (const text of [windy, still, blind, html(null)]) assert.ok(!/undefined|NaN|Infinity/.test(text));
 });
 
 test("the sun card can be configured and hidden", async () => {
